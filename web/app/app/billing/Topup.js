@@ -2,12 +2,12 @@
 import { useEffect, useState, useRef } from 'react';
 import { credit } from '@/components/format';
 
-const PRESETS = [20_000, 50_000, 130_000, 260_000, 500_000];
+const PRESETS = [20_000, 50_000, 150_000, 300_000, 500_000];
 
 /** Nạp credit: chọn số tiền → hiện VietQR → tự cập nhật khi SePay báo đã nhận tiền. */
 export default function Topup({ balance, onPaid, email }) {
   const [info, setInfo] = useState(null);
-  const [amount, setAmount] = useState(130_000);
+  const [amount, setAmount] = useState(150_000);
   const [qr, setQr] = useState(null);
   const [err, setErr] = useState('');
   const [paid, setPaid] = useState(null);

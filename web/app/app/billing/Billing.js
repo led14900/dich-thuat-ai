@@ -5,7 +5,7 @@ import { credit, dt, LEDGER_KIND } from '@/components/format';
 import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
 
-export default function Billing({ vndPerCredit, marketVnd }) {
+export default function Billing({ vndPerCredit, promo }) {
   const [d, setD] = useState(null);
   useEffect(() => { fetch('/api/me', { cache: 'no-store' }).then(r => r.json()).then(setD); }, []);
   if (!d) return <main className="mx-auto max-w-4xl px-4 py-16 text-center text-muted">Đang tải…</main>;
@@ -17,7 +17,7 @@ export default function Billing({ vndPerCredit, marketVnd }) {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
-      <PromoBanner vndPerCredit={vndPerCredit} marketVnd={marketVnd} className="mb-6" />
+      <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-6">
           <p className="text-sm text-muted">Số dư hiện tại</p>

@@ -90,15 +90,15 @@ test('SePay: cộng đúng credit, không cộng trùng, giữ giao dịch khôn
   assert.strictEqual(pay.checkWebhookAuth('Apikey sai'), false);
 
   const before = billing.getUserByEmail('a@gmail.com').balance_micro;
-  const body = { id: 9001, gateway: 'MBBank', transferType: 'in', transferAmount: 13000,
+  const body = { id: 9001, gateway: 'MBBank', transferType: 'in', transferAmount: 15000,
     content: `MBVCB.123 ${code.toLowerCase()} chuyen tien`, accountNumber: '111' };
   assert.strictEqual(pay.handleSepayWebhook(body).status, 'matched');
   assert.strictEqual(pay.handleSepayWebhook(body).status, 'duplicate');
-  // 13.000đ / 1.300đ = 10 credit
+  // 15.000đ / 1.500đ = 10 credit
   assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before + 10_000_000);
 
   assert.strictEqual(pay.handleSepayWebhook({ id: 9002, transferType: 'out', transferAmount: 5 }).status, 'ignored');
-  assert.strictEqual(pay.handleSepayWebhook({ id: 9003, transferType: 'in', transferAmount: 2600, content: 'khong co ma' }).status, 'unmatched');
+  assert.strictEqual(pay.handleSepayWebhook({ id: 9003, transferType: 'in', transferAmount: 3000, content: 'khong co ma' }).status, 'unmatched');
   const p = getDb().prepare("SELECT id FROM payments WHERE sepay_id = '9003'").get();
   assert.strictEqual(pay.assignPayment(p.id, 'a@gmail.com', 'admin'), 2_000_000);
   assert.throws(() => pay.assignPayment(p.id, 'a@gmail.com', 'admin'), /đã được cộng/);

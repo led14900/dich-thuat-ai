@@ -265,7 +265,7 @@ function Settings() {
     <form onSubmit={save} className="card grid max-w-2xl gap-4 p-6 sm:grid-cols-2">
       <div><label className="label">Credit tặng khi đăng ký</label><input name="bonus" className="input" defaultValue={bonusCredit} inputMode="decimal" /></div>
       <div><label className="label">Giá nạp (VNĐ / credit)</label><input name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
-      <div><label className="label">Giá USD thị trường (VNĐ)</label><input name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Banner khuyến mại tính % = giá nạp ÷ giá này.</p></div>
+      <div><label className="label">Giá USD thị trường (VNĐ)</label><input name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Banner khuyến mại hiện giá gốc này gạch ngang; giá nạp thấp hơn thì banner mới hiện.</p></div>
       <div><label className="label">Dung lượng file tối đa (MB)</label><input name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
       <div><label className="label">Nạp tối thiểu (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
       <div><label className="label">Số trang PDF tối đa</label><input name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>

@@ -21,7 +21,7 @@ const FAQ = [
   ['Bản dịch có giữ nguyên định dạng không?', 'Có. Tiêu đề, bảng biểu, danh sách, chữ in đậm/in nghiêng được dựng lại đúng cấu trúc trong file Word. Mỗi trang gốc là một trang Word riêng, chân trang ghi số trang gốc để đối chiếu.'],
   ['Credit tính như thế nào?', 'Credit trừ đúng bằng chi phí token thật của model bạn chọn: token vào × giá vào + token ra × giá ra. 1 credit = 1 USD. Không thuê bao, không làm tròn theo trang.'],
   ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã dịch vẫn tải được. Nạp thêm credit rồi bấm "Dịch tiếp", các trang đã dịch không bị tính tiền lại.'],
-  ['Nạp credit bằng cách nào?', 'Chuyển khoản ngân hàng bằng mã VietQR trong trang Credit, credit được cộng tự động sau khoảng 1 phút. Đang khuyến mại: nạp credit chỉ mất 5% giá USD.'],
+  ['Nạp credit bằng cách nào?', 'Chuyển khoản ngân hàng bằng mã VietQR trong trang Credit, credit được cộng tự động sau khoảng 1 phút. Đang khuyến mại: nạp 100 credit chỉ 150.000đ.'],
   ['Tài liệu của tôi có an toàn không?', 'File và bản dịch chỉ chủ tài khoản tải được. Tài liệu không được dùng để huấn luyện mô hình AI.'],
 ];
 
@@ -37,6 +37,9 @@ export default async function Home() {
   const bonus = Number(getSetting('signup_bonus_micro'));
   const vnd = Number(getSetting('vnd_per_credit'));
   const market = Number(getSetting('market_vnd_per_usd'));
+  // Banner khuyến mại: số trang 100 credit dịch được với model mặc định (model đầu bảng).
+  const promo = { vndPerCredit: vnd, marketVnd: market, modelLabel: models[0]?.label,
+    pageMicro: models[0] ? estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: models[0] }) : 0 };
   const cta = user ? '/app' : '/login';
 
   return (
@@ -52,7 +55,7 @@ export default async function Home() {
               Tải PDF hoặc Word lên, nhận lại file Word đã dịch với bảng biểu và tiêu đề như bản gốc.
               Trả theo token thật, không thuê bao.
             </p>
-            <PromoBanner vndPerCredit={vnd} marketVnd={market} className="mt-6 max-w-md" />
+            <PromoBanner {...promo} className="mt-6 max-w-md" />
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href={cta} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</Link>
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
@@ -118,7 +121,7 @@ export default async function Home() {
           Credit trừ đúng bằng chi phí token thật của nhà cung cấp AI: <i>token vào × giá vào + token ra × giá ra</i>.
           Giá mỗi trang là ước tính cho một trang A4 chữ dày, dịch song ngữ.
         </p>
-        <PromoBanner vndPerCredit={vnd} marketVnd={market} className="mx-auto mt-6 max-w-xl" />
+        <PromoBanner {...promo} className="mx-auto mt-6 max-w-xl" />
         <div className="card mt-10 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">

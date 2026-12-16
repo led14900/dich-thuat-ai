@@ -35,7 +35,7 @@ function parseUserId(...texts) {
 }
 
 function vndToMicro(vnd) {
-  const rate = Number(getSetting('vnd_per_credit')) || 1300;
+  const rate = Number(getSetting('vnd_per_credit')) || 1500;
   return Math.floor((vnd * MICRO) / rate);
 }
 
@@ -120,7 +120,7 @@ function topupInfo(userId) {
     enabled: !!(bank && acc && process.env.SEPAY_WEBHOOK_KEY),
     bank, account_number: acc, account_name: process.env.SEPAY_ACCOUNT_NAME || '',
     code: paymentCode(userId),
-    vnd_per_credit: Number(getSetting('vnd_per_credit')) || 1300,
+    vnd_per_credit: Number(getSetting('vnd_per_credit')) || 1500,
     min_vnd: Number(getSetting('topup_min_vnd')) || 0,
     market_vnd_per_usd: Number(getSetting('market_vnd_per_usd')) || 26000,
   };
