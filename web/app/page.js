@@ -13,7 +13,7 @@ const FEATURES = [
   ['18 chuyên ngành', 'Y khoa, pháp lý, tài chính, kỹ thuật, logistics, xây dựng... dùng đúng thuật ngữ.'],
   ['Dịch được bản scan', 'PDF scan, ảnh chụp bằng điện thoại vẫn dịch được.'],
   ['Trả theo token', 'Không thuê bao. Hết credit giữa chừng vẫn tải được phần đã dịch.'],
-  ['Riêng tư', 'Chỉ bạn tải được file gốc và bản dịch.'],
+  ['Máy chủ không giữ tài liệu', 'File gốc xoá ngay khi dịch xong. Bản dịch lưu trên trình duyệt của bạn.'],
 ];
 
 const FAQ = [
@@ -22,7 +22,7 @@ const FAQ = [
   ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: token vào × giá vào + token ra × giá ra. Không thuê bao.'],
   ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
   ['Nạp credit thế nào?', 'Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng. Đang khuyến mại: 100 credit chỉ 150.000đ.'],
-  ['Tài liệu có bị người khác xem không?', 'Không. File gốc và bản dịch chỉ chủ tài khoản tải được.'],
+  ['Tài liệu có bị lưu trên máy chủ không?', 'Không lâu. File gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa 24 giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bạn cũng tự xoá được bất cứ lúc nào.'],
 ];
 
 const STEPS = [

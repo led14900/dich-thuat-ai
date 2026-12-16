@@ -138,6 +138,8 @@ const DEFAULT_SETTINGS = {
   max_upload_mb: '50',
   max_pdf_pages: '500',
   topup_min_vnd: '20000',
+  // Giờ máy chủ giữ bản dịch chờ trình duyệt tải về (và giữ file gốc của job dừng giữa chừng).
+  result_ttl_hours: '24',
 };
 
 // Bảng giá model chat của ProxyAI (proxyai.mailpilot.vn/#bang-gia, lấy ngày 16/12/2026),
@@ -199,6 +201,10 @@ function migrate(db) {
   const unitCols = db.prepare('PRAGMA table_info(job_units)').all().map(c => c.name);
   if (!unitCols.includes('live_text')) db.exec('ALTER TABLE job_units ADD COLUMN live_text TEXT');
   if (!unitCols.includes('live_stage')) db.exec('ALTER TABLE job_units ADD COLUMN live_stage TEXT');
+  // Không lưu tài liệu lâu trên máy chủ (xem server/retention.js).
+  const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
+  if (!jobCols.includes('source_deleted_at')) db.exec('ALTER TABLE jobs ADD COLUMN source_deleted_at TEXT');
+  if (!jobCols.includes('content_purged_at')) db.exec('ALTER TABLE jobs ADD COLUMN content_purged_at TEXT');
 
   // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
   const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');

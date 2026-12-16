@@ -8,7 +8,7 @@ export const GET = handler(async () => {
   const u = await requireUser();
   const jobs = getDb().prepare(
     `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
-       cost_micro, estimate_micro, error, created_at, finished_at
+       cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
      FROM jobs WHERE user_id = ? ORDER BY id DESC LIMIT 50`
   ).all(u.id);
   return json({ jobs });

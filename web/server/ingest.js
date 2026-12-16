@@ -102,7 +102,8 @@ async function createJob(user, input, opts) {
       if (text.length < 2) throw new UserError('Hãy dán văn bản cần dịch.');
       if (text.length > 200_000) throw new UserError('Văn bản quá dài (tối đa 200.000 ký tự). Hãy tải lên dạng file.');
       kind = 'text';
-      fileName = text.slice(0, 40).replace(/\s+/g, ' ') + (text.length > 40 ? '…' : '');
+      // Không lấy chữ trong văn bản làm tên: tên job được giữ lâu dài để tính tiền.
+      fileName = `Văn bản dán (${text.length.toLocaleString('vi-VN')} ký tự)`;
       units = chunkMarkdown(text).map(s => ({ source: s }));
       chars = text.length;
     } else {

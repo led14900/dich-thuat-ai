@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { credit, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
+import { listDocIds } from '@/components/localDocs';
 
-export default function JobList() {
+export default function JobList({ userId }) {
   const [jobs, setJobs] = useState(null);
+  const [saved, setSaved] = useState(new Set()); // job có bản dịch trong trình duyệt này
 
   useEffect(() => {
     let timer;
@@ -14,6 +16,7 @@ export default function JobList() {
       if (r.ok) {
         const { jobs } = await r.json();
         setJobs(jobs);
+        listDocIds(userId).then(setSaved).catch(() => {});
         const active = jobs.some(j => j.status === 'queued' || j.status === 'running');
         timer = setTimeout(load, active ? 3000 : 15000);
       }
@@ -45,6 +48,11 @@ export default function JobList() {
                 <div className="mt-1 flex justify-between text-xs text-muted">
                   <span>{KIND[j.kind]} · {j.units_done}/{j.units_total} · {dt(j.created_at)}</span>
                   <span>{credit(j.cost_micro)} cr</span>
+                </div>
+                <div className="mt-0.5 text-xs">
+                  {saved.has(j.id) ? <span className="text-emerald-700">Đã lưu trên trình duyệt này</span>
+                    : j.content_purged_at ? <span className="text-muted">Không có trên trình duyệt này</span>
+                    : j.status === 'done' ? <span className="text-accent-dark">Mở để lưu bản dịch</span> : null}
                 </div>
                 {j.status === 'running' && (
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">

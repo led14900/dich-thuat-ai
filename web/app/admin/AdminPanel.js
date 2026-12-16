@@ -256,7 +256,7 @@ function Settings() {
     try {
       await api('/api/admin/settings', { method: 'POST', body: {
         signup_bonus_micro: Math.round(Number(f.get('bonus')) * 1e6),
-        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'), market_vnd_per_usd: f.get('market'),
+        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'), market_vnd_per_usd: f.get('market'), result_ttl_hours: f.get('ttl'),
       } });
       alert('Đã lưu');
     } catch (err) { alert(err.message); }
@@ -268,6 +268,7 @@ function Settings() {
       <div><label className="label">Giá USD thị trường (VNĐ)</label><input name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Banner khuyến mại hiện giá gốc này gạch ngang; giá nạp thấp hơn thì banner mới hiện.</p></div>
       <div><label className="label">Dung lượng file tối đa (MB)</label><input name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
       <div><label className="label">Nạp tối thiểu (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
+      <div><label className="label">Giữ bản dịch chờ tải về (giờ)</label><input name="ttl" className="input" defaultValue={s.result_ttl_hours} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.</p></div>
       <div><label className="label">Số trang PDF tối đa</label><input name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>
       <div className="sm:col-span-2"><button className="btn-primary">Lưu cài đặt</button></div>
     </form>

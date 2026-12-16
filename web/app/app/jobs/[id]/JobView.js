@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Markdown from '@/components/Markdown';
 import { parseLive } from '@/components/liveText';
 import { Spinner, IconDownload, IconFile, IconBack } from '@/components/Icons';
+import { getDoc, putDoc, deleteDoc, askPersist, saveBlob } from '@/components/localDocs';
 import { credit, num, dt, usd, STATUS, KIND, MODE_LABEL } from '@/components/format';
 
 const isActive = (s) => s === 'queued' || s === 'running';
@@ -34,6 +35,9 @@ export default function JobView({ id }) {
   const [poll, setPoll] = useState(0);        // tăng để khởi động lại vòng cập nhật
   const [, tick] = useState(0);
   const [justDone, setJustDone] = useState(false);
+  const [local, setLocal] = useState(undefined); // bản dịch trong IndexedDB: undefined = chưa kiểm tra, null = không có
+  const [saving, setSaving] = useState(false);
+  const [storeErr, setStoreErr] = useState('');
   const offset = useRef(0);                   // giờ máy chủ − giờ máy người dùng
   const sawActive = useRef(false);
   const router = useRouter();
@@ -47,6 +51,63 @@ export default function JobView({ id }) {
     return d;
   }, [id]);
 
+  /**
+   * Job đã dừng: lấy bản dịch từ IndexedDB; chưa có thì tải từ máy chủ về lưu.
+   * Job xong và đã lưu được thì báo máy chủ xoá bản của nó.
+   */
+  const syncLocal = useCallback(async (d) => {
+    if (!d?.is_owner || isActive(d.job.status)) return;
+    const uid = d.viewer_id, j = d.job;
+    const purged = !!j.content_purged_at;
+    const markPurged = () => setData(prev => (prev ? { ...prev, job: { ...prev.job, content_purged_at: prev.job.content_purged_at || 'now' } } : prev));
+    const purgeServer = async () => {
+      const r = await fetch(`/api/jobs/${j.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'saved' }) });
+      if (r.ok && (await r.json()).purged) markPurged();
+    };
+    try {
+      const have = await getDoc(uid, j.id);
+      // Có bản lưu và không có gì mới hơn trên máy chủ (VD vừa "Dịch tiếp" thêm trang) thì dùng luôn.
+      if (have && (purged || have.units_done === j.units_done)) {
+        setLocal(have);
+        if (!purged && j.status === 'done') await purgeServer();
+        return;
+      }
+      if (purged || !d.units.some(u => u.status === 'done')) { setLocal(have || null); return; }
+      setSaving(true); setStoreErr('');
+      const [docx, md] = await Promise.all(['docx', 'md'].map(async (f) => {
+        const r = await fetch(`/api/jobs/${j.id}/download?format=${f}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error('Không tải được bản dịch từ máy chủ.');
+        return r.blob();
+      }));
+      const doc = {
+        id: j.id, file_name: j.file_name, kind: j.kind, mode: j.mode, target_lang: j.target_lang,
+        units_done: j.units_done, units_total: j.units_total, saved_at: new Date().toISOString(),
+        units: d.units.map(({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error }) =>
+          ({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error })),
+        docx, md,
+      };
+      await putDoc(uid, doc);
+      askPersist();
+      setLocal(doc);
+      if (j.status === 'done') await purgeServer();
+    } catch (e) {
+      setStoreErr(`${e.message || e} Bản dịch vẫn còn trên máy chủ tới khi hết hạn, hãy tải file về máy.`);
+      setLocal(null);
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  async function removeLocal() {
+    if (!confirm('Xoá bản dịch này khỏi trình duyệt? Máy chủ cũng không giữ bản nào, xoá rồi không lấy lại được.')) return;
+    try {
+      await deleteDoc(data.viewer_id, data.job.id);
+      await fetch(`/api/jobs/${data.job.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }) });
+      setLocal(null);
+      setData(prev => ({ ...prev, job: { ...prev.job, content_purged_at: prev.job.content_purged_at || 'now' } }));
+    } catch (e) { setMsg(e.message || 'Không xoá được'); }
+  }
+
   // Vòng cập nhật: hỏi /live liên tục; số trang xong hoặc trạng thái đổi thì tải lại đầy đủ.
   useEffect(() => {
     let alive = true, timer;
@@ -57,7 +118,7 @@ export default function JobView({ id }) {
         const d = await loadFull();
         if (!d) return;
         last = d.job;
-        if (!isActive(d.job.status)) { setLive(null); return; }
+        if (!isActive(d.job.status)) { setLive(null); syncLocal(d); return; }
         sawActive.current = true;
       }
       try {
@@ -74,6 +135,7 @@ export default function JobView({ id }) {
             if (d && !isActive(d.job.status)) {
               setLive(null);
               if (sawActive.current && d.job.status === 'done') setJustDone(true);
+              syncLocal(d);
               return;
             }
           }
@@ -83,7 +145,7 @@ export default function JobView({ id }) {
     };
     step();
     return () => { alive = false; clearTimeout(timer); };
-  }, [id, loadFull, router, poll]);
+  }, [id, loadFull, router, poll, syncLocal]);
 
   // Đồng hồ "đã chạy" nhảy mỗi giây khi đang dịch.
   const running = data && isActive((live?.job || data.job).status);
@@ -108,11 +170,15 @@ export default function JobView({ id }) {
 
   const job = { ...data.job, ...(live?.job || {}) };
   const liveByIdx = new Map((live?.running || []).map(u => [u.idx, u]));
-  const units = data.units.map(u => (liveByIdx.has(u.idx) ? { ...u, status: 'running', ...liveByIdx.get(u.idx) } : u));
+  // Job đã dừng và có bản trong trình duyệt: xem từ đó (máy chủ có thể đã xoá).
+  const baseUnits = !isActive((live?.job || data.job).status) && local ? local.units : data.units;
+  const units = baseUnits.map(u => (liveByIdx.has(u.idx) ? { ...u, status: 'running', ...liveByIdx.get(u.idx) } : u));
   const [label, cls] = STATUS[job.status] || [job.status, ''];
   const active = isActive(job.status);
   const pct = job.units_total ? Math.round((job.units_done / job.units_total) * 100) : 0;
-  const hasOutput = !active && units.some(u => u.status === 'done');
+  const purged = !!job.content_purged_at;
+  const hasOutput = !active && units.some(u => u.status === 'done') && (!!local || !purged);
+  const fileBase = `${(job.file_name || 'ban-dich').replace(/\.[^.]+$/, '').slice(0, 80)} - ${job.target_lang}`;
   const unitName = job.kind === 'pdf' ? 'Trang' : 'Phần';
   const runningUnits = units.filter(u => u.status === 'running');
 
@@ -206,8 +272,17 @@ export default function JobView({ id }) {
         <div className="mt-5 flex flex-col gap-2 border-t border-line pt-5 sm:flex-row sm:flex-wrap sm:gap-3">
           {hasOutput && (
             <>
-              <a href={`/api/jobs/${job.id}/download?format=docx`} className={`btn-accent ${justDone ? 'ring-4 ring-accent/25' : ''}`}><IconDownload width={18} height={18} /> Tải file Word (.docx)</a>
-              <a href={`/api/jobs/${job.id}/download?format=md`} className="btn-ghost"><IconFile width={18} height={18} /> Tải Markdown</a>
+              {local ? (
+                <>
+                  <button onClick={() => saveBlob(local.docx, `${fileBase}.docx`)} className={`btn-accent ${justDone ? 'ring-4 ring-accent/25' : ''}`}><IconDownload width={18} height={18} /> Tải file Word (.docx)</button>
+                  <button onClick={() => saveBlob(local.md, `${fileBase}.md`)} className="btn-ghost"><IconFile width={18} height={18} /> Tải Markdown</button>
+                </>
+              ) : (
+                <>
+                  <a href={`/api/jobs/${job.id}/download?format=docx`} className={`btn-accent ${justDone ? 'ring-4 ring-accent/25' : ''}`}><IconDownload width={18} height={18} /> Tải file Word (.docx)</a>
+                  <a href={`/api/jobs/${job.id}/download?format=md`} className="btn-ghost"><IconFile width={18} height={18} /> Tải Markdown</a>
+                </>
+              )}
             </>
           )}
           {active && (
@@ -215,11 +290,15 @@ export default function JobView({ id }) {
               {!!(acting || job.cancel_requested) && <Spinner />} {job.cancel_requested ? 'Đang dừng…' : 'Huỷ'}
             </button>
           )}
-          {['out_of_credit', 'cancelled', 'failed'].includes(job.status) && units.some(u => u.status !== 'done') && (
+          {local && data.is_owner && (
+            <button onClick={removeLocal} className="btn-ghost text-red-700 sm:ml-auto">Xoá bản dịch</button>
+          )}
+          {!purged && ['out_of_credit', 'cancelled', 'failed'].includes(job.status) && units.some(u => u.status !== 'done') && (
             <button onClick={() => act('resume')} disabled={acting} className="btn-primary">{acting && <Spinner />} Dịch tiếp phần còn lại</button>
           )}
-          {job.status === 'out_of_credit' && <Link href="/app/billing" className="btn-ghost">Nạp credit</Link>}
+          {job.status === 'out_of_credit' && !purged && <Link href="/app/billing" className="btn-ghost">Nạp credit</Link>}
         </div>
+        <StorageNote active={active} saving={saving} local={local} purged={purged} isOwner={data.is_owner} err={storeErr} status={job.status} />
       </div>
 
       <div className="card mt-6 overflow-hidden md:grid md:grid-cols-[170px_1fr]">
@@ -401,4 +480,34 @@ function Interleaved({ sections, live }) {
       ))}
     </div>
   );
+}
+
+/** Cho người dùng biết bản dịch đang nằm ở đâu. */
+function StorageNote({ active, saving, local, purged, isOwner, err, status }) {
+  if (active) return null;
+  const box = 'mt-4 flex items-start gap-2 rounded-lg p-3 text-sm';
+  if (saving) return <p className={`${box} bg-accent/5 text-accent-dark`}><Spinner className="mt-0.5 h-4 w-4" /> Đang lưu bản dịch vào trình duyệt…</p>;
+  if (err) return <p className={`${box} bg-amber-50 text-amber-900`} role="alert">{err}</p>;
+  if (local) {
+    return (
+      <p className={`${box} bg-paper text-muted`}>
+        <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        <span>
+          Bản dịch đã lưu trên trình duyệt này, chỉ tài khoản của bạn mở được.
+          {purged ? ' Máy chủ không giữ bản sao nào.' : status === 'done' ? '' : ' Máy chủ giữ tạm phần đã dịch để bạn dịch tiếp, quá hạn sẽ xoá.'}
+          {' '}Mở bằng trình duyệt hoặc máy khác sẽ không thấy.
+        </span>
+      </p>
+    );
+  }
+  if (purged) {
+    return (
+      <p className={`${box} bg-amber-50 text-amber-900`}>
+        {isOwner
+          ? 'Trình duyệt này không có bản dịch. Máy chủ không giữ tài liệu sau khi dịch xong: bản dịch chỉ nằm trên trình duyệt đã mở nó lần đầu, hoặc đã bị xoá.'
+          : 'Nội dung tài liệu đã được xoá khỏi máy chủ.'}
+      </p>
+    );
+  }
+  return null;
 }

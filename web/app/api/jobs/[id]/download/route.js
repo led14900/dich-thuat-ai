@@ -16,6 +16,7 @@ export const GET = handler(async (req, { params }) => {
   const { id } = await params;
   const job = getJobForUser(Number(id), u.id, u.isAdmin);
   if (!job) return json({ error: 'Không tìm thấy' }, 404);
+  if (job.content_purged_at) return json({ error: 'Máy chủ không còn giữ bản dịch này. Bản dịch chỉ lưu trên trình duyệt đã mở nó.' }, 410);
   const format = new URL(req.url).searchParams.get('format') === 'md' ? 'md' : 'docx';
   const [file, type] = TYPES[format];
   const full = path.join(jobDir(job.id), file);

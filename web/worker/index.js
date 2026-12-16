@@ -17,6 +17,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 
 const { getDb, tx, jobDir } = require('../server/db');
+const retention = require('../server/retention');
 const { chargeUnit } = require('../server/billing');
 
 const LIB = path.join(__dirname, '..', '..', 'lib');
@@ -241,7 +242,10 @@ async function runJob(job) {
     if (stopReason === 'cancelled') finishJob(job.id, 'cancelled', 'Đã huỷ. Phần đã dịch vẫn tải được.');
     else if (stopReason === 'out_of_credit') finishJob(job.id, 'out_of_credit', 'Hết credit giữa chừng. Nạp thêm rồi bấm "Dịch tiếp".');
     else if (stopReason === 'failed') finishJob(job.id, 'failed', fatal);
-    else finishJob(job.id, 'done', failedCount ? `${failedCount} phần bị lỗi, không tính tiền phần lỗi.` : null);
+    else {
+      finishJob(job.id, 'done', failedCount ? `${failedCount} phần bị lỗi, không tính tiền phần lỗi.` : null);
+      retention.deleteSource(job.id); // dịch xong: xoá file gốc ngay
+    }
   } catch (err) {
     log(`job #${job.id} lỗi hệ thống:`, err);
     finishJob(job.id, 'failed', 'Lỗi hệ thống khi xử lý tài liệu.');
@@ -273,6 +277,10 @@ async function main() {
 
   let running = 0;
   let stopping = false;
+  // Dọn tài liệu quá hạn trên máy chủ: lúc khởi động và mỗi 10 phút.
+  const sweep = () => { try { const n = retention.sweep(); if (n) log(`đã xoá nội dung ${n} job quá hạn`); } catch (e) { log('dọn dẹp lỗi:', e.message); } };
+  sweep();
+  setInterval(sweep, 10 * 60 * 1000).unref();
   const stop = () => { stopping = true; log('đang dừng worker...'); if (running === 0) process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

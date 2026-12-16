@@ -103,3 +103,38 @@ test('SePay: cộng đúng credit, không cộng trùng, giữ giao dịch khôn
   assert.strictEqual(pay.assignPayment(p.id, 'a@gmail.com', 'admin'), 2_000_000);
   assert.throws(() => pay.assignPayment(p.id, 'a@gmail.com', 'admin'), /đã được cộng/);
 });
+
+test('máy chủ xoá file gốc khi xong, xoá bản dịch khi lưu về trình duyệt hoặc quá hạn', () => {
+  const { deleteSource, purgeJob, sweep } = require('../server/retention');
+  const { jobDir } = require('../server/db');
+  const u = billing.getUserByEmail('a@gmail.com');
+  const d = getDb();
+  const mk = (status, finishedAgo) => {
+    const id = Number(d.prepare(`INSERT INTO jobs(user_id, kind, status, model_id, target_lang, input_price_per_m, output_price_per_m, units_total, finished_at)
+      VALUES (?, 'pdf', ?, 'google/x', 'Vietnamese', 1, 2, 1, datetime('now', ?))`).run(u.id, status, finishedAgo).lastInsertRowid);
+    d.prepare("INSERT INTO job_units(job_id, idx, status, source_text, markdown) VALUES (?, 0, 'done', 'gốc', 'dịch')").run(id);
+    fs.mkdirSync(jobDir(id), { recursive: true });
+    fs.writeFileSync(path.join(jobDir(id), 'source.pdf'), 'x');
+    fs.writeFileSync(path.join(jobDir(id), 'ban-dich.docx'), 'y');
+    return id;
+  };
+
+  const a = mk('done', '-1 minutes');
+  deleteSource(a);
+  assert.ok(!fs.existsSync(path.join(jobDir(a), 'source.pdf')));
+  assert.ok(fs.existsSync(path.join(jobDir(a), 'ban-dich.docx')), 'bản dịch còn chờ trình duyệt tải');
+  assert.strictEqual(d.prepare('SELECT source_text FROM job_units WHERE job_id = ?').get(a).source_text, null);
+
+  purgeJob(a);
+  assert.ok(!fs.existsSync(jobDir(a)));
+  const unit = d.prepare('SELECT markdown, sections_json FROM job_units WHERE job_id = ?').get(a);
+  assert.strictEqual(unit.markdown, null);
+  assert.ok(d.prepare('SELECT content_purged_at FROM jobs WHERE id = ?').get(a).content_purged_at);
+
+  const fresh = mk('out_of_credit', '-1 hours');   // còn trong hạn 24 giờ: giữ để dịch tiếp
+  const stale = mk('done', '-30 hours');           // quá hạn: xoá
+  sweep();
+  assert.ok(fs.existsSync(path.join(jobDir(fresh), 'source.pdf')));
+  assert.ok(!fs.existsSync(jobDir(stale)));
+  assert.strictEqual(d.prepare('SELECT markdown FROM job_units WHERE job_id = ?').get(stale).markdown, null);
+});

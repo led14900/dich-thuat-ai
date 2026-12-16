@@ -14,5 +14,5 @@ export const GET = handler(async (req, { params }) => {
      FROM job_units WHERE job_id = ? ORDER BY idx`
   ).all(job.id);
   // now: giờ máy chủ, để trình duyệt tính thời gian đã chạy mà không lệ thuộc đồng hồ máy người dùng.
-  return json({ job, units, now: new Date().toISOString() });
+  return json({ job, units, now: new Date().toISOString(), viewer_id: u.id, is_owner: job.user_id === u.id });
 });

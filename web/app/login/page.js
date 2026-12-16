@@ -72,7 +72,7 @@ export default async function LoginPage({ searchParams }) {
         )}
         <LoginButtons google={!!process.env.GOOGLE_CLIENT_ID} dev={devLoginEnabled()} />
         <p className="mt-6 text-xs text-muted">
-          Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Tài liệu chỉ bạn tải được.
+          Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Máy chủ không giữ tài liệu: bản dịch lưu trên trình duyệt của bạn.
         </p>
       </section>
     </main>

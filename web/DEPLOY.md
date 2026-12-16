@@ -16,6 +16,7 @@ web/
 `credit trừ = token vào × giá vào + token ra × giá ra` (giá USD / 1M token admin nhập, hệ số lãi = 1).
 
 - Trừ sau **mỗi trang/đoạn** theo `usage` proxy trả về. Proxy không trả usage thì ước lượng theo số ký tự để không bao giờ dịch miễn phí ngoài ý muốn.
+- Máy chủ không giữ tài liệu (`server/retention.js`): file gốc xoá ngay khi dịch xong; bản dịch được trình duyệt tải về lưu vào IndexedDB (riêng từng tài khoản) rồi máy chủ xoá. Không ai mở lại thì xoá sau **Quản trị → Cài đặt → Giữ bản dịch chờ tải về** (mặc định 24 giờ). Job dừng giữa chừng giữ file gốc tới hạn đó để "Dịch tiếp". Database chỉ còn thông tin tính tiền (tên file, số trang, token, credit).
 - Giá được chốt vào job lúc tạo; admin đổi giá không ảnh hưởng job đang chạy.
 - Hết credit giữa chừng: job dừng, phần đã dịch vẫn tải được; nạp thêm rồi bấm **Dịch tiếp** (không tính lại phần đã xong).
 - Trang lỗi không tính tiền. Mọi thay đổi số dư nằm trong bảng `ledger`.
