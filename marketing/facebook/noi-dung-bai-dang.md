@@ -1,12 +1,12 @@
 # Nội dung đăng Facebook cho Dịch AI
 
-Ảnh đi kèm (cùng thư mục):
+Ảnh đi kèm (cùng thư mục), xuất 4K, cạnh ngang 3840px. Tỉ lệ đúng chuẩn Facebook (4:5, 1:1, 1,91:1); Facebook tự thu nhỏ khi hiển thị:
 
 | File | Dùng cho |
 |---|---|
-| `banner-portrait-1080x1350.png` | Bài đăng trên trang/nhóm, quảng cáo bảng tin. Chiếm nhiều màn hình điện thoại nhất. |
-| `banner-square-1080x1080.png` | Bài đăng, quảng cáo băng chuyền, Instagram. |
-| `banner-landscape-1200x628.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. |
+| `banner-portrait-3840x4800.png` | Bài đăng trên trang/nhóm, quảng cáo bảng tin. Chiếm nhiều màn hình điện thoại nhất. |
+| `banner-square-3840x3840.png` | Bài đăng, quảng cáo băng chuyền, Instagram. |
+| `banner-landscape-3840x2010.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. |
 
 Mã QR trên banner dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên bài đăng vẫn cần có link.
 
