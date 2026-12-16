@@ -81,10 +81,51 @@ body { @apply bg-paper text-ink antialiased; }
 .fade-up { animation: fade-up 0.3s ease-out both; }
 .check-draw { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 0.45s 0.15s ease-out forwards; }
 
+/* ── Trang chủ: hiệu ứng dịch / kết nối / AI ─────────────────────────────── */
+@keyframes net-flow { 0% { stroke-dashoffset: 100; opacity: 0; } 10% { opacity: 1; } 70% { opacity: 1; } 100% { stroke-dashoffset: -14; opacity: 0; } }
+@keyframes net-pulse { 0%, 100% { transform: scale(.6); opacity: .15; } 50% { transform: scale(1.4); opacity: .7; } }
+@keyframes beam { 0% { transform: translateY(-4rem); } 100% { transform: translateY(16rem); } }
+@keyframes live-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(14 159 154 / .55); } 70% { box-shadow: 0 0 0 6px rgb(14 159 154 / 0); } }
+@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes travel { 0% { left: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@keyframes travel-y { 0% { top: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+@keyframes gradient-pan { to { background-position: 200% center; } }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+.net-bg { mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 78%); }
+.net-flow { stroke-dasharray: 14 86; animation: net-flow 4s ease-in-out infinite; }
+.net-pulse { transform-box: fill-box; transform-origin: center; animation: net-pulse 4s ease-in-out infinite; }
+.scan-beam {
+  background: linear-gradient(180deg, transparent, rgb(14 159 154 / .14) 70%, rgb(14 159 154 / .55) 96%, transparent);
+  animation: beam 2.2s linear infinite;
+}
+.live-dot { animation: live-dot 1.4s ease-out infinite; }
+.caret-blink { animation: caret 1s steps(1) infinite; }
+.marquee { animation: marquee 38s linear infinite; }
+.marquee-wrap:hover .marquee { animation-play-state: paused; }
+.float-y { animation: float-y 3.2s ease-in-out infinite; }
+.travel-dot { animation: travel 2.6s ease-in-out infinite; }
+.travel-dot-y { animation: travel-y 2.6s ease-in-out infinite; }
+.text-shine {
+  background: linear-gradient(90deg, var(--color-accent-dark), #22c3bd, var(--color-ink-2), var(--color-accent-dark));
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: gradient-pan 6s linear infinite;
+}
+.orbit { animation: orbit 14s linear infinite; }
+.orbit-rev { animation: orbit 14s linear infinite reverse; }
+/* Hiện dần khi cuộn tới (trình duyệt hỗ trợ scroll-driven animation); trình duyệt cũ hiện bình thường. */
+@supports (animation-timeline: view()) {
+  .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+}
+
 /* Người dùng bật "giảm chuyển động" trong hệ điều hành: tắt hết hiệu ứng lặp. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .check-draw { stroke-dashoffset: 0; }
+  .reveal { animation: none !important; }
+  .scan-beam, .net-flow { display: none; }
 }
 
 /* Thanh điều hướng dưới cùng trên điện thoại chừa chỗ vùng an toàn (iPhone có tai thỏ/thanh home). */

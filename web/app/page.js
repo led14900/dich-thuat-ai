@@ -4,8 +4,28 @@ import { getSetting } from '@/server/db';
 import { currentUser } from '@/server/session';
 import { credit, usd } from '@/components/format';
 import PromoBanner from '@/components/PromoBanner';
+import LiveDemo from '@/components/home/LiveDemo';
+import NetworkBg from '@/components/home/NetworkBg';
 
 export const dynamic = 'force-dynamic';
+
+// Biểu tượng nét mảnh cho từng tính năng (24×24, stroke = currentColor).
+const ICONS = {
+  layout: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16M3 9h18" /></>,
+  math: <><path d="M4 6h7M7.5 3v6M14 5l6 6M20 5l-6 6M4 17h7M15 15.5h5M15 18.5h5" /></>,
+  domain: <><path d="M12 3l8 4-8 4-8-4 8-4z" /><path d="M4 12l8 4 8-4M4 17l8 4 8-4" /></>,
+  scan: <><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" /><path d="M4 12h16" /></>,
+  token: <><circle cx="12" cy="12" r="8" /><path d="M9.5 9.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.7c0 2.4-5 1.2-5 3.7 0 1 1 1.7 2.5 1.7s2.5-.6 2.5-1.6M12 6.5v1.4M12 16v1.5" /></>,
+  shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
+};
+const Ico = ({ name, className = 'h-5 w-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{ICONS[name]}</svg>
+);
+const FEATURE_ICON = ['layout', 'math', 'domain', 'scan', 'token', 'shield'];
+
+// Dải ngôn ngữ chạy ngang: minh hoạ dịch qua lại nhiều thứ tiếng.
+// Đúng các ngôn ngữ có trong form dịch (server/ingest.js LANGUAGES), viết bằng chữ của chính ngôn ngữ đó.
+const LANGS = ['English', '简体中文', '繁體中文', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский', 'ไทย', 'Bahasa Indonesia', 'ພາສາລາວ', 'ភាសាខ្មែរ', 'Português', 'Italiano', 'العربية', 'हिन्दी'];
 
 const FEATURES = [
   ['Giữ định dạng', 'Tiêu đề, bảng, danh sách giữ nguyên trong file Word. Chọn song ngữ 2 cột, xen kẽ, hoặc chỉ bản dịch.'],
@@ -51,16 +71,19 @@ export default async function Home() {
 
   return (
     <main>
-      <section className="border-b border-line bg-white">
-        <div className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
-          <div>
+      <section className="relative overflow-hidden border-b border-line bg-white">
+        <NetworkBg />
+        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/10 blur-3xl" aria-hidden />
+        <div className="wrap relative grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
+          <div className="fade-up min-w-0">
             <span className="badge bg-accent/10 text-accent-dark">PDF · Word · Ảnh · Văn bản</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
-              Dịch tài liệu bằng AI,<br /><span className="text-accent">giữ nguyên định dạng.</span>
+              Dịch tài liệu bằng AI,<br /><span className="text-shine">giữ nguyên định dạng.</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
               Tải PDF hay Word lên rồi nhận về file Word đã dịch, bảng và tiêu đề vẫn nằm đúng chỗ như bản gốc.
             </p>
+            <LangFlow />
             <PromoBanner {...promo} className="mt-6 max-w-md" />
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href={cta} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</Link>
@@ -70,36 +93,34 @@ export default async function Home() {
               <p className="mt-4 text-sm text-muted">Đăng nhập Gmail, nhận <b>{credit(bonus, 2)} credit</b> dịch thử.</p>
             )}
           </div>
-          <div className="card overflow-hidden shadow-sm">
-            <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" />
-              <span className="ml-2 text-xs text-muted">huong-dan-su-dung.pdf → Tiếng Việt · Song ngữ 2 cột</span>
-            </div>
-            <div className="grid grid-cols-2 divide-x divide-line text-sm">
-              <div className="space-y-2 p-5">
-                <p className="font-semibold">3. Getting started</p>
-                <p className="text-muted">Charge the device for 2 hours before first use. The light turns green when fully charged.</p>
-                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Mode</td><td className="border border-line p-1">Battery</td></tr><tr><td className="border border-line p-1">Eco</td><td className="border border-line p-1">8 hours</td></tr></tbody></table>
-              </div>
-              <div className="space-y-2 bg-accent/5 p-5">
-                <p className="font-semibold">3. Bắt đầu sử dụng</p>
-                <p className="text-muted">Sạc thiết bị 2 giờ trước lần dùng đầu tiên. Đèn chuyển sang màu xanh khi sạc đầy.</p>
-                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Chế độ</td><td className="border border-line p-1">Pin</td></tr><tr><td className="border border-line p-1">Tiết kiệm</td><td className="border border-line p-1">8 giờ</td></tr></tbody></table>
-              </div>
-            </div>
-            <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-muted">
-              <span>Trang 3/12 · 4.812 token</span><span className="font-semibold text-accent-dark">−0,0031 credit</span>
-            </div>
+          <div className="relative min-w-0">
+            <div className="pointer-events-none absolute -inset-6 -z-0 rounded-[2rem] bg-gradient-to-br from-accent/15 via-transparent to-ink/10 blur-2xl" aria-hidden />
+            <div className="relative"><LiveDemo /></div>
           </div>
         </div>
       </section>
 
+      <div className="marquee-wrap overflow-hidden border-b border-line bg-ink py-3 text-sm text-white/80" aria-label="Ngôn ngữ hỗ trợ">
+        <div className="marquee flex w-max gap-3">
+          {[...LANGS, ...LANGS].map((l, k) => (
+            <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2" aria-hidden={k >= LANGS.length || undefined}>
+              {l}<svg viewBox="0 0 20 10" className="h-2.5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 5h17M14 1l4 4-4 4" /></svg>
+              <b className="font-semibold text-white">Tiếng Việt</b><span className="ml-3 text-white/25">•</span>
+            </span>
+          ))}
+        </div>
+      </div>
+
       <section className="wrap py-14 sm:py-20">
         <h2 className="text-center text-3xl font-bold">3 bước là xong</h2>
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {STEPS.map(([n, t, d]) => (
-            <div key={n} className="card p-6">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-ink font-bold text-white">{n}</span>
+        <div className="relative mt-10 grid gap-6 md:grid-cols-3">
+          {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
+          <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
+            <span className="travel-dot absolute -top-[3px] h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" />
+          </div>
+          {STEPS.map(([n, t, d], k) => (
+            <div key={n} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
+              <span className="float-y relative grid h-9 w-9 place-items-center rounded-full bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
               <h3 className="mt-4 font-semibold">{t}</h3>
               <p className="mt-1 text-sm text-muted">{d}</p>
             </div>
@@ -111,10 +132,15 @@ export default async function Home() {
         <div className="wrap py-14 sm:py-20">
           <h2 className="text-center text-3xl font-bold">Làm được gì</h2>
           <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
-            {FEATURES.map(([t, d]) => (
-              <div key={t}>
-                <h3 className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 rounded-full bg-accent" />{t}</h3>
-                <p className="mt-1.5 text-sm text-muted">{d}</p>
+            {FEATURES.map(([t, d], k) => (
+              <div key={t} className="reveal group flex gap-4">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-dark transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
+                  <Ico name={FEATURE_ICON[k]} />
+                </span>
+                <div>
+                  <h3 className="font-semibold">{t}</h3>
+                  <p className="mt-1 text-sm text-muted">{d}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -175,6 +201,28 @@ export default async function Home() {
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(FAQ, bonus) }} />
     </main>
+  );
+}
+
+/** Chuỗi ngôn ngữ nguồn bay vào "lõi AI" rồi ra Tiếng Việt. */
+function LangFlow() {
+  const src = ['EN', '中', '日', '한', 'FR'];
+  return (
+    <div className="mt-6 flex items-center gap-2 sm:gap-3" aria-hidden>
+      <div className="flex -space-x-1.5">
+        {src.map((l, k) => (
+          <span key={l} className="float-y grid h-8 w-8 place-items-center rounded-full border border-line bg-white text-[11px] font-bold text-ink shadow-sm" style={{ animationDelay: `${k * 0.25}s` }}>{l}</span>
+        ))}
+      </div>
+      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-dot absolute -top-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span>
+      <span className="relative grid h-10 w-10 place-items-center rounded-full bg-ink text-white">
+        <span className="orbit absolute inset-0 rounded-full border border-dashed border-accent/70" />
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" /></svg>
+      </span>
+      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-dot absolute -top-[2px] h-[5px] w-[5px] rounded-full bg-accent" style={{ animationDelay: '1.3s' }} /></span>
+      <span className="grid h-8 place-items-center rounded-full bg-accent-dark px-3 text-[11px] font-bold text-white shadow-sm">VI</span>
+      <span className="ml-1 hidden text-xs text-muted sm:inline">18 ngôn ngữ</span>
+    </div>
   );
 }
 

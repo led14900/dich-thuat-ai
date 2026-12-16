@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }) {
   const bonus = Number(getSetting('signup_bonus_micro')) / 1e6;
 
   return (
-    <main className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-16 md:grid-cols-2">
+    <main className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-16">
       <section className="order-2 md:order-1">
         <h2 className="text-2xl font-bold">Dịch tài liệu bằng AI, giữ nguyên định dạng</h2>
         <ul className="mt-5 space-y-3 text-muted">

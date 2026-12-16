@@ -53,7 +53,7 @@ export default function StorageManager({ userId }) {
   const cur = Math.min(page, pages); // xoá bớt ở trang cuối: tự lùi trang
   const shown = (docs || []).slice((cur - 1) * SIZE, cur * SIZE);
   return (
-    <div className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <div className="wrap py-6 sm:py-10">
       <h1 className="text-2xl font-bold">Bản dịch đã lưu</h1>
       <p className="mt-1 text-sm text-muted">Bản dịch nằm trong trình duyệt này, máy chủ không giữ bản nào. Xoá bớt cho nhẹ máy; file đã tải về máy vẫn còn.</p>
 

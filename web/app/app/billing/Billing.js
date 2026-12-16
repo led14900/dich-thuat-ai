@@ -51,7 +51,7 @@ export default function Billing({ vndPerCredit, promo }) {
     : { ...r, label: LEDGER_KIND[r.kind] || r.kind });
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
+    <main className="wrap py-6 sm:py-10">
       <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-6">
@@ -67,7 +67,7 @@ export default function Billing({ vndPerCredit, promo }) {
         <h2 className="border-b border-line px-5 py-4 font-bold">Lịch sử credit</h2>
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
-            <tr><th className="hidden px-5 py-3 sm:table-cell">Thời gian</th><th className="px-4 py-3 sm:px-5">Nội dung</th><th className="px-4 py-3 text-right sm:px-5">Credit</th></tr>
+            <tr><th className="hidden w-48 px-5 py-3 sm:table-cell">Thời gian</th><th className="px-4 py-3 sm:px-5">Nội dung</th><th className="px-4 py-3 text-right sm:px-5">Credit</th></tr>
           </thead>
           <tbody>
             {!hist && <tr><td colSpan={3} className="px-5 py-8 text-center text-muted">{histErr ? <>{histErr} <button onClick={() => loadHist(page)} className="font-medium text-accent-dark underline">Thử lại</button></> : 'Đang tải…'}</td></tr>}
