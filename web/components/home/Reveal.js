@@ -1,0 +1,29 @@
+'use client';
+import { useEffect } from 'react';
+
+/**
+ * Bật hiệu ứng "hiện dần khi cuộn tới" cho mọi phần tử .reveal trên trang.
+ * Chạy bằng IntersectionObserver nên dùng được trên Chrome, Firefox, Safari.
+ * Chưa chạy JavaScript thì không ẩn gì cả (lớp reveal-on chỉ gắn khi component này chạy).
+ */
+export default function Reveal() {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+    const els = [...document.querySelectorAll('.reveal')];
+    // Phần tử đã nằm trong màn hình lúc mở trang: hiện luôn, không nháy.
+    const vh = window.innerHeight;
+    els.forEach(el => { if (el.getBoundingClientRect().top < vh * 0.9) el.classList.add('in'); });
+    root.classList.add('reveal-on');
+    const show = el => { el.classList.add('in'); io.unobserve(el); };
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      // Cuộn nhanh/nhảy bằng liên kết có thể bỏ qua phần tử ở giữa: hiện luôn mọi thứ đã nằm phía trên màn hình.
+      const bottom = window.innerHeight;
+      for (const el of els) if (!el.classList.contains('in') && el.getBoundingClientRect().top < bottom) show(el);
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+    els.forEach(el => { if (!el.classList.contains('in')) io.observe(el); });
+    return () => { io.disconnect(); root.classList.remove('reveal-on'); };
+  }, []);
+  return null;
+}

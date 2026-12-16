@@ -13,9 +13,9 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
   // Làm tròn xuống cho khỏi hứa quá: 5.847 → 5.800
   const roundPages = pages >= 1000 ? Math.floor(pages / 100) * 100 : pages;
   return (
-    <div className={`overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-4 ${className}`}>
+    <div className={`shine overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-4 ${className}`}>
       <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-amber-400 text-white shadow-sm" aria-hidden="true">
+        <span className="float-y grid h-11 w-11 shrink-0 place-items-center rounded-full bg-amber-400 text-white shadow-sm" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></svg>
         </span>
         <div className="text-sm leading-relaxed text-amber-950">

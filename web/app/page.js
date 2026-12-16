@@ -6,6 +6,7 @@ import { credit, usd } from '@/components/format';
 import PromoBanner from '@/components/PromoBanner';
 import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
+import Reveal from '@/components/home/Reveal';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,9 @@ export default async function Home() {
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
   const FAQ = buildFaq({ vnd, market, ttl });
   const STEPS = steps(bonus);
+  const perPage = models.map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
+  const minPage = perPage.length ? Math.min(...perPage) : 0;
+  const maxPage = Math.max(1, ...perPage);
 
   return (
     <main>
@@ -112,14 +116,14 @@ export default async function Home() {
       </div>
 
       <section className="wrap py-14 sm:py-20">
-        <h2 className="text-center text-3xl font-bold">3 bước là xong</h2>
+        <h2 className="reveal text-center text-3xl font-bold">3 bước là xong<span className="h-bar" /></h2>
         <div className="relative mt-10 grid gap-6 md:grid-cols-3">
           {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
           <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
             <span className="travel-dot absolute -top-[3px] h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" />
           </div>
           {STEPS.map(([n, t, d], k) => (
-            <div key={n} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
+            <div key={n} style={{ '--d': `${k * 120}ms` }} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
               <span className="float-y relative grid h-9 w-9 place-items-center rounded-full bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
               <h3 className="mt-4 font-semibold">{t}</h3>
               <p className="mt-1 text-sm text-muted">{d}</p>
@@ -128,13 +132,16 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="border-y border-line bg-white">
-        <div className="wrap py-14 sm:py-20">
-          <h2 className="text-center text-3xl font-bold">Làm được gì</h2>
+      <section className="relative overflow-hidden border-y border-line bg-white">
+        <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden />
+        <div className="blob pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-accent/10 blur-3xl" aria-hidden />
+        <div className="blob pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-ink/5 blur-3xl" style={{ animationDelay: '-8s' }} aria-hidden />
+        <div className="wrap relative py-14 sm:py-20">
+          <h2 className="reveal text-center text-3xl font-bold">Làm được gì<span className="h-bar" /></h2>
           <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
             {FEATURES.map(([t, d], k) => (
-              <div key={t} className="reveal group flex gap-4">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-dark transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
+              <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
+                <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-dark transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
                   <Ico name={FEATURE_ICON[k]} />
                 </span>
                 <div>
@@ -147,30 +154,37 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="bang-gia" className="wrap scroll-mt-20 py-14 sm:py-20">
-        <h2 className="text-center text-3xl font-bold">Bảng giá theo model</h2>
-        <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
+      <section id="bang-gia" className="relative scroll-mt-20 overflow-hidden">
+        <div className="blob pointer-events-none absolute left-1/2 top-24 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" aria-hidden />
+        <div className="wrap relative py-14 sm:py-20">
+        <h2 className="reveal text-center text-3xl font-bold">Bảng giá theo model<span className="h-bar" /></h2>
+        <p className="reveal mx-auto mt-3 max-w-2xl text-center text-muted">
           Credit trừ đúng chi phí token: <i>(token vào × giá vào + token ra × giá ra) / 1.000.000</i>, giá tính theo 1 triệu token.
           Giá mỗi trang ước tính cho trang A4 nhiều chữ, dịch song ngữ.
         </p>
-        <PromoBanner {...promo} className="mx-auto mt-6 max-w-xl" />
-        <div className="card mt-10 overflow-x-auto">
+        <div className="reveal mx-auto mt-6 max-w-xl"><PromoBanner {...promo} /></div>
+        <div className="reveal card mt-10 overflow-x-auto shadow-sm">
           <table className="w-full text-sm">
             <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
               <tr><th className="px-4 py-3 sm:px-5">Model</th><th className="hidden px-5 py-3 sm:table-cell">Giá vào / 1M token</th><th className="hidden px-5 py-3 sm:table-cell">Giá ra / 1M token</th><th className="px-4 py-3 text-right sm:px-5 sm:text-left">≈ mỗi trang</th></tr>
             </thead>
             <tbody>
               {models.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-muted">Đang cập nhật bảng giá.</td></tr>}
-              {models.map(m => { const page = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }); return (
-                <tr key={m.id} className="border-t border-line">
+              {models.map((m, k) => { const page = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }); return (
+                <tr key={m.id} style={{ '--d': `${k * 70}ms` }} className="reveal border-t border-line transition-colors hover:bg-accent/5">
                   <td className="px-4 py-4 sm:px-5">
-                    <div className="font-semibold">{m.label}</div><div className="text-xs text-muted">{m.description}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-semibold">{m.label}
+                      {page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-dark"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
+                    </div><div className="text-xs text-muted">{m.description}</div>
                     <div className="text-xs text-muted sm:hidden">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</div>
                   </td>
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.input_price_per_m)}</td>
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.output_price_per_m)}</td>
                   <td className="whitespace-nowrap px-4 py-4 text-right sm:px-5 sm:text-left">
                     <div className="font-semibold text-accent-dark">~{credit(page)} credit</div>
+                    <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-line sm:ml-0" aria-hidden>
+                      <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
+                    </div>
                     {vnd > 0 && <div className="text-xs text-muted">≈ {Math.max(1, Math.round(page / 1e6 * vnd)).toLocaleString('vi-VN')}đ</div>}
                   </td>
                 </tr>
@@ -178,27 +192,29 @@ export default async function Home() {
             </tbody>
           </table>
         </div>
-        <div className="mt-10 text-center">
-          <Link href={cta} className="btn-accent px-6 py-3 text-base">Bắt đầu dịch</Link>
+        <div className="reveal mt-10 text-center">
+          <Link href={cta} className="btn-accent shine overflow-hidden px-6 py-3 text-base">Bắt đầu dịch</Link>
+        </div>
         </div>
       </section>
 
       <section id="hoi-dap" className="scroll-mt-20 border-t border-line bg-white">
         <div className="mx-auto max-w-3xl px-4 py-20">
-          <h2 className="text-center text-3xl font-bold">Câu hỏi thường gặp</h2>
+          <h2 className="reveal text-center text-3xl font-bold">Câu hỏi thường gặp<span className="h-bar" /></h2>
           <div className="mt-10 divide-y divide-line">
-            {FAQ.map(([q, a]) => (
-              <details key={q} className="group py-5">
+            {FAQ.map(([q, a], k) => (
+              <details key={q} style={{ '--d': `${k * 60}ms` }} className="reveal group py-5">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
-                  {q}<span className="text-accent transition group-open:rotate-45">+</span>
+                  {q}<span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent transition duration-300 group-open:rotate-45 group-open:bg-accent group-open:text-white group-hover:scale-110">+</span>
                 </summary>
-                <p className="mt-3 text-muted">{a}</p>
+                <p className="faq-a mt-3 text-muted">{a}</p>
               </details>
             ))}
           </div>
         </div>
       </section>
 
+      <Reveal />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(FAQ, bonus) }} />
     </main>
   );
