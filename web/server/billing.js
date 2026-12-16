@@ -182,7 +182,17 @@ function estimateMicro({ kind, units, chars, bilingual, model }) {
   return costMicro(inTok, outTok, model.input_price_per_m, model.output_price_per_m);
 }
 
-module.exports = {
+/** Model rẻ nhất (theo ước tính 1 trang PDF song ngữ) trong các model đang bật, dùng cho banner khuyến mại. */
+function cheapestModelPromo() {
+  let best = null;
+  for (const m of listModels({ enabledOnly: true })) {
+    const micro = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m });
+    if (micro > 0 && (!best || micro < best.pageMicro)) best = { modelLabel: m.label, pageMicro: micro };
+  }
+  return best || { modelLabel: null, pageMicro: 0 };
+}
+
+module.exports = { cheapestModelPromo,
   costMicro, toCredit, fromCredit, isAdminEmail, adminEmails,
   upsertUserOnLogin, getUserByEmail, adminAdjust, topup, chargeUnit,
   listModels, getModel, saveModel, deleteModel, estimateMicro,

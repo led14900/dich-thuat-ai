@@ -1,6 +1,6 @@
 /**
  * Banner khuyến mại: "Nạp 100 credit chỉ 150k. Tha hồ dịch hàng nghìn trang".
- * Số tiền lấy từ cài đặt Giá nạp; số trang tính từ ước tính/trang của model mặc định,
+ * Số tiền lấy từ cài đặt Giá nạp; số trang tính từ ước tính/trang của model rẻ nhất đang bật,
  * nên admin đổi giá hay đổi model thì banner tự đúng theo.
  * Chỉ hiện khi giá nạp rẻ hơn giá USD thị trường.
  */
@@ -24,7 +24,7 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
             {' '}<span className="text-sm font-normal text-amber-800/70 line-through">{vnd(example * marketVnd)}</span>
           </p>
           <p className="mt-0.5">
-            Tha hồ dịch hàng nghìn trang
+            Tha hồ dịch {roundPages >= 10000 ? 'hàng chục nghìn' : 'hàng nghìn'} trang
             {roundPages > 0 && <>: khoảng <b>{roundPages.toLocaleString('vi-VN')} trang</b>{modelLabel ? ` với ${modelLabel}` : ''}</>}.
           </p>
         </div>

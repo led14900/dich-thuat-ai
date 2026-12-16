@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { listModels, estimateMicro } from '@/server/billing';
+import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
 import { getSetting } from '@/server/db';
 import { currentUser } from '@/server/session';
 import { credit, usd } from '@/components/format';
@@ -37,9 +37,8 @@ export default async function Home() {
   const bonus = Number(getSetting('signup_bonus_micro'));
   const vnd = Number(getSetting('vnd_per_credit'));
   const market = Number(getSetting('market_vnd_per_usd'));
-  // Banner khuyến mại: số trang 100 credit dịch được với model mặc định (model đầu bảng).
-  const promo = { vndPerCredit: vnd, marketVnd: market, modelLabel: models[0]?.label,
-    pageMicro: models[0] ? estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: models[0] }) : 0 };
+  // Banner khuyến mại: số trang 100 credit dịch được với model rẻ nhất đang bật.
+  const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
   const cta = user ? '/app' : '/login';
 
   return (
