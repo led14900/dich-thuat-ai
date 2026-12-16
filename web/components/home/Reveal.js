@@ -23,7 +23,19 @@ export default function Reveal() {
       for (const el of els) if (!el.classList.contains('in') && el.getBoundingClientRect().top < bottom) show(el);
     }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
     els.forEach(el => { if (!el.classList.contains('in')) io.observe(el); });
-    return () => { io.disconnect(); root.classList.remove('reveal-on'); };
+    // Cuộn tới cuối trang (hoặc nhảy tới vùng không có khối .reveal nào): khối thấp sát đáy có thể
+    // không bao giờ đạt ngưỡng của observer — hiện mọi thứ đã vào màn hình.
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const bottom = window.innerHeight;
+        for (const el of els) if (!el.classList.contains('in') && el.getBoundingClientRect().top < bottom) show(el);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { io.disconnect(); window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); root.classList.remove('reveal-on'); };
   }, []);
   return null;
 }

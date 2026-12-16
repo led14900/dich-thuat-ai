@@ -37,15 +37,20 @@ export default function StorageManager({ userId }) {
   }, [userId]);
   useEffect(() => { load(); }, [load]);
 
+  // Job dừng giữa chừng (huỷ, hết credit, lỗi) còn bản trên máy chủ: xoá luôn. Job đã xoá thì bỏ qua lỗi.
+  const purgeServer = (id) => fetch(`/api/jobs/${id}/purge`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }),
+  }).catch(() => {});
+
   async function removeOne(d) {
     if (!confirm(`Xoá bản dịch "${d.file_name}" khỏi trình duyệt này? Máy chủ không giữ bản sao nên sẽ không mở lại được.`)) return;
     setBusy(true);
-    try { await deleteDoc(userId, d.id); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { await purgeServer(d.id); await deleteDoc(userId, d.id); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   async function removeAll() {
     if (!confirm(`Xoá toàn bộ ${docs.length} bản dịch đã lưu trên trình duyệt này? Máy chủ không giữ bản sao nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
     setBusy(true);
-    try { await clearDocs(userId); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { for (const d of docs) await purgeServer(d.id); await clearDocs(userId); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
   const total = (docs || []).reduce((n, d) => n + d.size, 0);

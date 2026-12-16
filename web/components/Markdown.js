@@ -51,7 +51,7 @@ function extractMath(src) {
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => put(t, true))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => put(t, false))
     .replace(/(^|[^\\])\$(?=\S)((?:\\.|[^$\\\n])+?)(?<=\S)\$(?!\d)/g, (_, pre, t) => pre + put(t, false));
-  s = s.replace(/(\d+)/g, (_, i) => codes[Number(i)]);
+  s = s.replace(/(\d+)/g, (_, i) => codes[Number(i)] ?? '');
   return { text: s, maths };
 }
 
@@ -65,9 +65,18 @@ function mathHtml({ latex, display }) {
 }
 
 function render(text) {
-  const { text: masked, maths } = extractMath(String(text || ''));
+  // Tài liệu tự chứa ký tự giữ chỗ (PDF có font ký hiệu): bỏ đi, kẻo bị hiểu nhầm là công thức/đoạn code.
+  const { text: masked, maths } = extractMath(String(text || '').replace(/[-]/g, ''));
   let html = md.parse(masked);
-  if (maths.length) html = html.replace(/(\d+)/g, (_, i) => mathHtml(maths[Number(i)]));
+  if (maths.length) {
+    // Chỉ dựng MathML ở phần chữ; công thức lọt vào trong thẻ (VD trong địa chỉ liên kết) để dạng chữ đã thoát.
+    const ph = /(\d+)/g;
+    html = html.split(/(<[^>]*>)/).map((part, k) => part.replace(ph, (_, i) => {
+      const m = maths[Number(i)];
+      if (!m) return '';
+      return k % 2 ? esc(m.latex) : mathHtml(m);
+    })).join('');
+  }
   // Bảng nhiều cột cuộn ngang trong khung riêng thay vì bị cắt mất.
   return html.replace(/<table>/g, '<div class="doc-table"><table>').replace(/<\/table>/g, '</table></div>');
 }

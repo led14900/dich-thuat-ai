@@ -38,7 +38,9 @@ export default function InstallHint() {
     setMode(null);
   };
   const install = async () => {
-    try { evt.prompt(); const { outcome } = await evt.userChoice; if (outcome === 'accepted') setMode(null); } catch { setMode(null); }
+    // Sự kiện cài đặt chỉ dùng được một lần: dùng xong thì ẩn gợi ý, lần sau trình duyệt sẽ báo lại.
+    try { await evt.prompt(); await evt.userChoice; } catch { /* trình duyệt từ chối */ }
+    setEvt(null); setMode(null);
   };
 
   return (
