@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS job_units (
 `;
 
 const DEFAULT_SETTINGS = {
-  signup_bonus_micro: String(Math.round(0.5 * MICRO)),
+  signup_bonus_micro: String(Math.round(5 * MICRO)),
   // Giá nạp khuyến mại: 1 credit (= 1 USD dùng dịch) = 1.500đ → 100 credit = 150.000đ.
   vnd_per_credit: '1500',
   // Giá USD thị trường, chỉ để banner khuyến mại hiện giá gốc gạch ngang.
@@ -224,6 +224,13 @@ function migrate(db) {
   if (!done) {
     db.prepare("UPDATE settings SET value = '1500' WHERE key = 'vnd_per_credit' AND value IN ('26000', '1300')").run();
     db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('promo_150k_applied', '1')").run();
+  }
+
+  // Quà đăng ký tăng từ 0,5 lên 5 credit: database còn mức mặc định cũ thì đổi, một lần.
+  // Mức admin tự đặt khác 0,5 thì giữ nguyên. Chỉ áp cho tài khoản đăng ký từ nay, không cộng bù tài khoản cũ.
+  if (!db.prepare("SELECT 1 FROM settings WHERE key = 'bonus_5_applied'").get()) {
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'signup_bonus_micro' AND value = ?").run(String(5 * MICRO), String(Math.round(0.5 * MICRO)));
+    db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('bonus_5_applied', '1')").run();
   }
 }
 

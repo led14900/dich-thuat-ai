@@ -72,7 +72,7 @@ Bản sao lưu có thể còn tài liệu của khách chưa tới hạn xoá v�
 1. Lần chạy đầu, web tự nạp 15 model chat với giá của ProxyAI (lấy ngày 16/12/2026). 12 model bật sẵn; tắt sẵn `gemini-4-argon` (Google đã chuyển sang Carbon) và 2 model deep research (không dùng để dịch). Danh sách nằm ở `MODEL_CATALOG` trong `server/db.js`. Web chỉ ghi vào model còn giá 0 và đang tắt, nên giá admin đã nhập được giữ nguyên.
 2. Đăng nhập bằng email quản trị (`ADMIN_EMAILS` trong `web/.env`, cách nhau dấu phẩy) → **Quản trị → Model & giá** để xem, sửa giá, bật/tắt từng model.
 3. Khi ProxyAI đổi giá: bấm **Sửa** ở từng model và nhập giá mới (USD / 1M token). PDF/ảnh cần model có tick **Đọc được ảnh**.
-4. **Quản trị → Cài đặt**: credit tặng khi đăng ký (mặc định 0,5), tỷ giá hiển thị, giới hạn file.
+4. **Quản trị → Cài đặt**: credit tặng khi đăng ký (mặc định 5), tỷ giá hiển thị, giới hạn file.
 5. Cộng credit cho khách: **Quản trị → Người dùng** → chọn người → nhập số credit + ghi chú → **Cộng**.
 
 ## Vận hành

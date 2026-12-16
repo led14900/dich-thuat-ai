@@ -52,8 +52,10 @@ function buildFaq({ vnd, market, ttl }) {
   ];
 }
 
+const bonusText = (bonus) => (bonus / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+
 const steps = (bonus) => [
-  ['1', 'Đăng nhập Gmail', bonus > 0 ? 'Có sẵn credit để dịch thử.' : 'Không cần mật khẩu riêng.'],
+  ['1', 'Đăng nhập Gmail', bonus > 0 ? `Tặng ngay ${bonusText(bonus)} credit để dịch thử.` : 'Không cần mật khẩu riêng.'],
   ['2', 'Tải file lên', 'Chọn ngôn ngữ, kiểu bản dịch và model.'],
   ['3', 'Tải bản dịch', 'Nhận file Word và Markdown. Credit trừ theo token đã dùng.'],
 ];
@@ -96,7 +98,10 @@ export default async function Home() {
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
             {bonus > 0 && !user && (
-              <p className="mt-4 text-sm text-muted">Đăng nhập Gmail, nhận <b>{credit(bonus, 2)} credit</b> dịch thử.</p>
+              <p className="mt-4 text-sm text-muted">
+                🎁 Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dịch thử
+                {promo.pageMicro > 0 && Math.floor(bonus / promo.pageMicro) >= 10 && <> (khoảng {(Math.floor(bonus / promo.pageMicro / 10) * 10).toLocaleString('vi-VN')} trang với {promo.modelLabel})</>}.
+              </p>
             )}
           </div>
           <div className="relative min-w-0">

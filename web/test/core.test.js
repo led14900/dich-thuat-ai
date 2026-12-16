@@ -24,13 +24,13 @@ test('tặng credit khi đăng ký đúng một lần', () => {
   const u1 = billing.upsertUserOnLogin({ email: 'A@gmail.com', name: 'A' });
   const u2 = billing.upsertUserOnLogin({ email: 'a@gmail.com', name: 'A' });
   assert.strictEqual(u1.id, u2.id);
-  assert.strictEqual(u2.balance_micro, 500000);
+  assert.strictEqual(u2.balance_micro, 5_000_000); // quà đăng ký mặc định 5 credit
 });
 
 test('admin không trừ quá số dư', () => {
   const u = billing.getUserByEmail('a@gmail.com');
   assert.throws(() => billing.adminAdjust(u.id, -10_000_000, 'x', 'admin'), /Số dư không đủ/);
-  assert.strictEqual(billing.adminAdjust(u.id, 1_000_000, 'nạp', 'admin'), 1_500_000);
+  assert.strictEqual(billing.adminAdjust(u.id, 1_000_000, 'nạp', 'admin'), 6_000_000);
 });
 
 test('nạp tự động không cộng trùng mã giao dịch', () => {

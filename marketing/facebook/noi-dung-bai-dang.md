@@ -10,7 +10,7 @@
 
 Mã QR trên banner dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên bài đăng vẫn cần có link.
 
-Các con số trong bài lấy theo cài đặt hiện tại của trang: nạp 1.500đ/credit, tặng 0,5 credit khi đăng ký, 18 ngôn ngữ. Đổi giá trong trang quản trị thì sửa lại bài cho khớp.
+Các con số trong bài lấy theo cài đặt hiện tại của trang: nạp 1.500đ/credit, tặng 5 credit khi đăng ký, 18 ngôn ngữ. Đổi giá trong trang quản trị thì sửa lại bài cho khớp.
 
 ---
 
@@ -29,7 +29,7 @@ Tải PDF, Word hoặc ảnh chụp lên, chọn ngôn ngữ, vài phút sau nh�
 
 Tính tiền theo trang đã dịch, không thuê bao. Hết credit giữa chừng thì phần đã dịch vẫn tải về được.
 
-🎁 Đăng nhập bằng Gmail là có sẵn 0,5 credit để dịch thử.
+🎁 Đăng nhập bằng Gmail là có sẵn 5 credit để dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
 💰 Đang khuyến mại: nạp 100 credit chỉ 150.000đ.
 
 File gốc bị xoá khỏi máy chủ ngay khi dịch xong. Bản dịch lưu trong trình duyệt của bạn, bạn tự xoá lúc nào cũng được.
@@ -43,7 +43,7 @@ File gốc bị xoá khỏi máy chủ ngay khi dịch xong. Bản dịch lưu t
 Dịch PDF, Word, ảnh scan sang tiếng Việt mà bảng và công thức vẫn đúng chỗ.
 Nhận file Word, có bản song ngữ 2 cột để đối chiếu.
 
-Đăng nhập Gmail nhận 0,5 credit dịch thử. Nạp 100 credit chỉ 150k.
+Đăng nhập Gmail nhận ngay 5 credit dịch thử. Nạp 100 credit chỉ 150k.
 👉 https://dich.airender.vn
 
 ---
@@ -58,7 +58,7 @@ Dịch AI đọc công thức thành LaTeX, chỉ dịch phần chữ, giữ ngu
 
 Chọn song ngữ 2 cột để đọc bản gốc và bản dịch cạnh nhau. Bài giảng chụp bằng điện thoại cũng dịch được.
 
-Có sẵn 0,5 credit dịch thử khi đăng nhập Gmail.
+Đăng nhập Gmail là có sẵn 5 credit dịch thử.
 👉 https://dich.airender.vn
 
 ---
@@ -79,7 +79,7 @@ Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch 
 ## Quảng cáo trả phí (Meta Ads)
 
 **Văn bản chính** (hiện trên ảnh, nên dưới 125 ký tự):
-> Dịch PDF, Word, ảnh scan bằng AI. Bảng, tiêu đề, công thức giữ nguyên. Dịch thử miễn phí bằng Gmail.
+> Dịch PDF, Word, ảnh scan bằng AI. Bảng, tiêu đề, công thức giữ nguyên. Đăng nhập Gmail tặng 5 credit.
 
 **Phương án khác:**
 > Nhận file Word đã dịch, bố cục giống hệt bản gốc. 18 ngôn ngữ. Nạp 100 credit chỉ 150k.
@@ -87,7 +87,7 @@ Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch 
 **Dòng tiêu đề** (dưới ảnh, nên dưới 40 ký tự):
 - Dịch tài liệu, giữ nguyên định dạng
 - Dịch PDF sang Word trong vài phút
-- Có 0,5 credit dịch thử miễn phí
+- Tặng 5 credit dịch thử miễn phí
 
 **Mô tả:** dich.airender.vn · Trả theo trang, không thuê bao
 
@@ -102,7 +102,7 @@ Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch 
 ## Bình luận ghim (đặt ngay dưới bài)
 
 Link dịch thử: https://dich.airender.vn
-Đăng nhập Gmail là có 0,5 credit, đủ dịch thử vài trang. Ai gặp lỗi khi dịch cứ bình luận ở đây, mình xem ngay.
+Đăng nhập Gmail là có 5 credit, đủ dịch hàng nghìn trang với model rẻ nhất. Ai gặp lỗi khi dịch cứ bình luận ở đây, mình xem ngay.
 
 ---
 
