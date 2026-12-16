@@ -7,6 +7,7 @@ import PromoBanner from '@/components/PromoBanner';
 import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
+import TargetCycle from '@/components/home/TargetCycle';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ const FEATURE_ICON = ['layout', 'math', 'domain', 'scan', 'token', 'shield'];
 
 // Dải ngôn ngữ chạy ngang: minh hoạ dịch qua lại nhiều thứ tiếng.
 // Đúng các ngôn ngữ có trong form dịch (server/ingest.js LANGUAGES), viết bằng chữ của chính ngôn ngữ đó.
-const LANGS = ['English', '简体中文', '繁體中文', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский', 'ไทย', 'Bahasa Indonesia', 'ພາສາລາວ', 'ភាសាខ្មែរ', 'Português', 'Italiano', 'العربية', 'हिन्दी'];
+const LANGS = ['Tiếng Việt', 'English', '简体中文', '繁體中文', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский', 'ไทย', 'Bahasa Indonesia', 'ພາສາລາວ', 'ភាសាខ្មែរ', 'Português', 'Italiano', 'العربية', 'हिन्दी'];
 
 const FEATURES = [
   ['Giữ định dạng', 'Tiêu đề, bảng, danh sách giữ nguyên trong file Word. Chọn song ngữ 2 cột, xen kẽ, hoặc chỉ bản dịch.'],
@@ -69,6 +70,7 @@ export default async function Home() {
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
   const FAQ = buildFaq({ vnd, market, ttl });
   const STEPS = steps(bonus);
+  const PAIRS = langPairs();
   const perPage = models.map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
   const minPage = perPage.length ? Math.min(...perPage) : 0;
   const maxPage = Math.max(1, ...perPage);
@@ -106,10 +108,10 @@ export default async function Home() {
 
       <div className="marquee-wrap overflow-hidden border-b border-line bg-ink py-3 text-sm text-white/80" aria-label="Ngôn ngữ hỗ trợ">
         <div className="marquee flex w-max gap-3">
-          {[...LANGS, ...LANGS].map((l, k) => (
-            <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2" aria-hidden={k >= LANGS.length || undefined}>
-              {l}<svg viewBox="0 0 20 10" className="h-2.5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 5h17M14 1l4 4-4 4" /></svg>
-              <b className="font-semibold text-white">Tiếng Việt</b><span className="ml-3 text-white/25">•</span>
+          {[...PAIRS, ...PAIRS].map(([a, b], k) => (
+            <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2" aria-hidden={k >= PAIRS.length || undefined}>
+              {a}<svg viewBox="0 0 20 10" className="h-2.5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 5h17M14 1l4 4-4 4" /></svg>
+              <b className="font-semibold text-white">{b}</b><span className="ml-3 text-white/25">•</span>
             </span>
           ))}
         </div>
@@ -220,6 +222,22 @@ export default async function Home() {
   );
 }
 
+/**
+ * Cặp ngôn ngữ cho dải chạy ngang, xáo ngẫu nhiên mỗi lần tải trang:
+ * mỗi thứ tiếng có một cặp sang Việt, một cặp từ Việt sang, thêm vài cặp giữa hai ngôn ngữ khác.
+ */
+function langPairs() {
+  const [vi, ...others] = LANGS;
+  const pick = (arr, not) => { let x; do { x = arr[Math.floor(Math.random() * arr.length)]; } while (x === not); return x; };
+  const pairs = [
+    ...others.map(l => [l, vi]),
+    ...others.map(l => [vi, l]),
+    ...others.slice(0, 10).map(l => [l, pick(others, l)]),
+  ];
+  for (let k = pairs.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pairs[k], pairs[j]] = [pairs[j], pairs[k]]; }
+  return pairs;
+}
+
 /** Chuỗi ngôn ngữ nguồn bay vào "lõi AI" rồi ra Tiếng Việt. */
 function LangFlow() {
   const src = ['EN', '中', '日', '한', 'FR'];
@@ -236,7 +254,7 @@ function LangFlow() {
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" /></svg>
       </span>
       <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-dot absolute -top-[2px] h-[5px] w-[5px] rounded-full bg-accent" style={{ animationDelay: '1.3s' }} /></span>
-      <span className="grid h-8 place-items-center rounded-full bg-accent-dark px-3 text-[11px] font-bold text-white shadow-sm">VI</span>
+      <TargetCycle />
       <span className="ml-1 hidden text-xs text-muted sm:inline">18 ngôn ngữ</span>
     </div>
   );

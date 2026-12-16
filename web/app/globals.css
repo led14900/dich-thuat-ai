@@ -103,7 +103,7 @@ body { @apply bg-paper text-ink antialiased; }
 }
 .live-dot { animation: live-dot 1.4s ease-out infinite; }
 .caret-blink { animation: caret 1s steps(1) infinite; }
-.marquee { animation: marquee 38s linear infinite; }
+.marquee { animation: marquee 110s linear infinite; }
 .marquee-wrap:hover .marquee { animation-play-state: paused; }
 .float-y { animation: float-y 3.2s ease-in-out infinite; }
 .travel-dot { animation: travel 2.6s ease-in-out infinite; }

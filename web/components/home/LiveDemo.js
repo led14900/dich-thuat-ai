@@ -5,26 +5,53 @@ import { useEffect, useRef, useState } from 'react';
  * Khung minh hoạ ở trang chủ: quét bản gốc rồi "AI" trả bản dịch từng chữ, lần lượt qua vài ngôn ngữ.
  * Chỉ là hoạt cảnh, không gọi máy chủ. Người dùng bật "giảm chuyển động" thì hiện luôn bản dịch đầy đủ.
  */
+const VI = { to: 'Tiếng Việt', toFlag: 'VI' };
 const SAMPLES = [
-  {
+  { ...VI,
     file: 'huong-dan-su-dung.pdf', lang: 'English', flag: 'EN',
     src: ['3. Getting started', 'Charge the device for 2 hours before first use. The light turns green when fully charged.'],
     rows: [['Mode', 'Battery'], ['Eco', '8 hours']],
     dst: ['3. Bắt đầu sử dụng', 'Sạc thiết bị 2 giờ trước lần dùng đầu tiên. Đèn chuyển sang màu xanh khi sạc đầy.'],
     drows: [['Chế độ', 'Pin'], ['Tiết kiệm', '8 giờ']],
   },
-  {
+  { ...VI,
     file: 'hop-dong-mua-ban.docx', lang: '中文', flag: 'ZH',
     src: ['第五条 付款方式', '买方应在收到货物后三十日内支付全部货款。逾期付款的，按日支付万分之五的违约金。'],
     rows: [['期限', '金额'], ['30 天', '100%']],
     dst: ['Điều 5. Phương thức thanh toán', 'Bên mua thanh toán toàn bộ tiền hàng trong 30 ngày kể từ khi nhận hàng. Chậm trả thì chịu phạt 0,05% mỗi ngày.'],
     drows: [['Thời hạn', 'Số tiền'], ['30 ngày', '100%']],
   },
-  {
+  { ...VI,
     file: 'bai-giang-vat-ly.jpg', lang: '日本語', flag: 'JA',
     src: ['運動エネルギー', '質量 m の物体が速さ v で動くとき、運動エネルギーは次の式で表される。'],
     math: 'E = ½ m v²',
     dst: ['Động năng', 'Khi vật có khối lượng m chuyển động với tốc độ v, động năng của nó được tính theo công thức sau.'],
+  },
+  {
+    file: 'bao-cao-tai-chinh.pdf', lang: 'Tiếng Việt', flag: 'VI', to: 'English', toFlag: 'EN',
+    src: ['Kết quả kinh doanh quý III', 'Doanh thu thuần đạt 1.250 tỷ đồng, tăng 18% so với cùng kỳ nhờ mảng xuất khẩu.'],
+    rows: [['Chỉ tiêu', 'Quý III'], ['Lợi nhuận', '215 tỷ đồng']],
+    dst: ['Q3 business results', 'Net revenue reached VND 1,250 billion, up 18% year on year, driven by exports.'],
+    drows: [['Item', 'Q3'], ['Profit', 'VND 215 bn']],
+  },
+  {
+    file: 'product-manual.docx', lang: 'English', flag: 'EN', to: '日本語', toFlag: 'JA',
+    src: ['Safety notice', 'Do not expose the battery to temperatures above 60°C or leave it in direct sunlight.'],
+    rows: [['Item', 'Limit'], ['Temperature', '60°C']],
+    dst: ['安全上の注意', 'バッテリーを60°C以上の環境に置いたり、直射日光の当たる場所に放置したりしないでください。'],
+    drows: [['項目', '上限'], ['温度', '60°C']],
+  },
+  {
+    file: 'hoi-nghi.png', lang: '한국어', flag: 'KO', to: 'English', toFlag: 'EN',
+    src: ['회의록', '다음 회의는 3월 15일 오전 10시에 본사 대회의실에서 열립니다. 참석자는 자료를 미리 검토해 주십시오.'],
+    dst: ['Meeting minutes', 'The next meeting will be held on March 15 at 10 a.m. in the main conference room at head office. Please review the materials beforehand.'],
+  },
+  {
+    file: 'fiche-technique.pdf', lang: 'Français', flag: 'FR', to: '简体中文', toFlag: 'ZH',
+    src: ['Caractéristiques', "L'appareil fonctionne sous 220 V et consomme moins de 15 W en mode veille."],
+    rows: [['Tension', 'Veille'], ['220 V', '< 15 W']],
+    dst: ['技术参数', '本设备使用 220 V 电压，待机功耗低于 15 W。'],
+    drows: [['电压', '待机'], ['220 V', '< 15 W']],
   },
 ];
 
@@ -32,12 +59,21 @@ const PER_CHAR = 22;   // ms mỗi ký tự
 const HOLD = 2600;     // dừng lại sau khi dịch xong một trang
 
 export default function LiveDemo() {
-  const [i, setI] = useState(0);
+  const [order, setOrder] = useState(() => SAMPLES.map((_, k) => k)); // máy chủ và lần vẽ đầu giữ thứ tự cố định
+  const [step, setStep] = useState(0);
+  const i = order[step];
   const [n, setN] = useState(0);          // số ký tự bản dịch đã "trả về"
   const [reduce, setReduce] = useState(false);
   const timer = useRef();
   const s = SAMPLES[i];
   const full = s.dst.join('\n');
+
+  // Sau khi mở trang mới xáo ngẫu nhiên thứ tự (tránh lệch giữa HTML máy chủ và trình duyệt).
+  useEffect(() => {
+    const o = SAMPLES.map((_, k) => k);
+    for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
+    setOrder(o);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -51,9 +87,9 @@ export default function LiveDemo() {
     if (reduce) { setN(full.length); return; }
     clearTimeout(timer.current);
     if (n < full.length) timer.current = setTimeout(() => setN(n + 1 + (Math.random() < 0.3 ? 1 : 0)), n === 0 ? 900 : PER_CHAR);
-    else timer.current = setTimeout(() => { setN(0); setI((i + 1) % SAMPLES.length); }, HOLD);
+    else timer.current = setTimeout(() => { setN(0); setStep((step + 1) % SAMPLES.length); }, HOLD);
     return () => clearTimeout(timer.current);
-  }, [n, i, reduce, full.length]);
+  }, [n, step, reduce, full.length]);
 
   const shown = full.slice(0, n);
   const [title, ...rest] = shown.split('\n');
@@ -66,7 +102,7 @@ export default function LiveDemo() {
     <div className="card relative overflow-hidden shadow-xl shadow-ink/5" aria-label="Minh hoạ dịch tài liệu">
       <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]/70" />
-        <span key={s.file} className="fade-up ml-2 truncate text-xs text-muted">{s.file} → Tiếng Việt · Song ngữ 2 cột</span>
+        <span key={s.file} className="fade-up ml-2 truncate text-xs text-muted">{s.file} → {s.to} · Song ngữ 2 cột</span>
         <span className={`ml-auto flex shrink-0 items-center gap-1.5 text-[11px] font-semibold ${done ? 'text-accent-dark' : 'text-ink'}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${done ? 'bg-accent' : 'bg-accent live-dot'}`} />{done ? 'Đã dịch' : 'AI đang dịch'}
         </span>
@@ -85,7 +121,7 @@ export default function LiveDemo() {
 
         {/* Bản dịch trả về từng chữ */}
         <div className="relative min-h-[15rem] space-y-2 bg-accent/5 p-4 sm:p-5">
-          <span className="badge bg-accent/15 text-accent-dark">VI · Tiếng Việt</span>
+          <span key={'t' + i} className="pop-in badge bg-accent/15 text-accent-dark">{s.toFlag} · {s.to}</span>
           <p className="font-semibold">{title}{n > 0 && !body && !done && <Caret />}</p>
           {body && <p className="text-ink/80">{body}{!done && <Caret />}</p>}
           {done && s.drows && <div className="pop-in"><MiniTable rows={s.drows} /></div>}
@@ -103,7 +139,7 @@ export default function LiveDemo() {
           <div className={`h-full rounded-full bg-accent transition-[width] duration-150 ${done ? '' : 'progress-active'}`} style={{ width: `${pct}%` }} />
         </div>
         <div className="flex items-center justify-between">
-          <span>Trang {i + 3}/12 · <span className="tabular-nums">{tokens.toLocaleString('vi-VN')}</span> token</span>
+          <span>Trang {step + 3}/12 · <span className="tabular-nums">{tokens.toLocaleString('vi-VN')}</span> token</span>
           <span className="font-semibold tabular-nums text-accent-dark">−{(tokens * 0.00000064).toFixed(4).replace('.', ',')} credit</span>
         </div>
       </div>
