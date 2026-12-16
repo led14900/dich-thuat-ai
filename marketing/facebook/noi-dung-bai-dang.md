@@ -99,11 +99,16 @@ Vì là token dư nên giá rất mềm: nạp 100 credit chỉ 150.000đ, dịc
 
 Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch chỉ lưu trên trình duyệt của bạn.
 
-Dùng thấy được thì giới thiệu đồng nghiệp giúp mình nhé 🙏
+App mới ra nên chắc chắn còn chỗ chưa ổn. Mời anh em vào dùng thử, góp ý thẳng tay giúp mình: chỗ nào dịch chưa chuẩn, chỗ nào khó dùng, cần thêm tính năng gì cứ bình luận ngay dưới bài này 👇
+
+Nếu mọi người thấy okie, mình sẽ làm tiếp app trên điện thoại và thêm nhiều thứ hay ho nữa. Dùng thấy được thì ủng hộ mình bằng cách giới thiệu đồng nghiệp nhé 🙏
 👉 https://dich.airender.vn
 
 **Bản ngắn cho Meta Ads** (văn bản chính):
 > Dư nhiều token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. PDF, Word, ảnh scan ra file Word giữ nguyên bảng biểu. Tặng 5 credit dùng thử.
+
+**Phương án kêu gọi góp ý** (văn bản chính):
+> Dư token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. Mời anh em dùng thử, góp ý giúp. Okie mình làm tiếp app điện thoại.
 
 **Dòng tiêu đề:**
 - Dư token AI, làm app dịch giá gốc
