@@ -27,7 +27,7 @@ Tải PDF, Word hoặc ảnh chụp lên, chọn ngôn ngữ, vài phút sau nh�
 ✅ Chọn song ngữ 2 cột để đối chiếu, xen kẽ, hoặc chỉ bản dịch
 ✅ 18 ngôn ngữ, dịch qua lại theo chiều nào cũng được
 
-Tính tiền theo trang đã dịch, không thuê bao. Hết credit giữa chừng thì phần đã dịch vẫn tải về được.
+Chỉ trả cho phần đã dịch xong (theo token thực tế), không thuê bao. Hết credit giữa chừng thì phần đã dịch vẫn tải về được.
 
 🎁 Đăng nhập bằng Gmail là có sẵn 5 credit để dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
 💰 Đang khuyến mại: nạp 100 credit chỉ 150.000đ.
@@ -69,7 +69,7 @@ Hợp đồng, catalogue, hướng dẫn kỹ thuật bằng tiếng Trung, Nh�
 
 Tải file lên Dịch AI, chọn chuyên ngành (pháp lý, tài chính, logistics, kỹ thuật, y khoa...), nhận lại file Word giữ nguyên bố cục: bảng giá vẫn là bảng, điều khoản vẫn đánh số đúng. Cần dịch ngược từ tiếng Việt sang ngôn ngữ khác cũng được.
 
-Trả theo trang đã dịch. Nạp 100 credit chỉ 150.000đ.
+Chỉ trả cho phần đã dịch xong. Nạp 100 credit chỉ 150.000đ.
 Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch xong.
 
 👉 https://dich.airender.vn
@@ -97,7 +97,7 @@ Vì là token dư nên giá rất mềm: nạp 100 credit chỉ 150.000đ, dịc
 
 🎁 Đăng nhập Gmail là có sẵn 5 credit dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
 
-Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch chỉ lưu trên trình duyệt của bạn.
+Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch được lưu về trình duyệt của bạn rồi xoá khỏi máy chủ (chậm nhất sau 24 giờ).
 
 App mới ra nên chắc chắn còn chỗ chưa ổn. Mời anh em vào dùng thử, góp ý thẳng tay giúp mình: chỗ nào dịch chưa chuẩn, chỗ nào khó dùng, cần thêm tính năng gì cứ bình luận ngay dưới bài này 👇
 
@@ -132,7 +132,7 @@ Nếu mọi người thấy okie, mình sẽ làm tiếp app trên điện tho�
 - Dịch PDF sang Word trong vài phút
 - Tặng 5 credit dịch thử miễn phí
 
-**Mô tả:** dich.airender.vn · Trả theo trang, không thuê bao
+**Mô tả:** dich.airender.vn · Chỉ trả phần đã dịch, không thuê bao
 
 **Nút kêu gọi hành động:** Đăng ký (Sign up) hoặc Tìm hiểu thêm (Learn more)
 
