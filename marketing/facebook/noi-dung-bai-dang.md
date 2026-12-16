@@ -76,6 +76,44 @@ Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch 
 
 ---
 
+## Bài 5: Quảng cáo cho dân văn phòng, kể chuyện "dư token"
+
+Bài này nói thẳng vì sao giá rẻ, nên người đọc dễ tin hơn một bài khuyến mại thông thường. Hợp đăng trang cá nhân rồi chạy quảng cáo từ bài đó.
+
+**Bản đầy đủ:**
+
+Chuyện là mình đang dư khá nhiều token Gemini và GPT, để không thì phí. Nên mình viết luôn một ứng dụng dịch tài liệu cho anh em văn phòng dùng, tính đúng giá token chứ không cộng thêm.
+
+Ai làm văn phòng chắc gặp cảnh này rồi: khách gửi hợp đồng tiếng Trung, catalogue tiếng Nhật, báo giá tiếng Anh, sếp cần bản tiếng Việt trước giờ họp. Copy vào công cụ dịch thì bảng vỡ, điều khoản nhảy lung tung, dịch xong mất thêm cả tiếng ngồi căn lại.
+
+Dịch AI làm phần đó cho bạn:
+📄 Tải PDF, Word hoặc ảnh chụp lên, nhận lại file Word đã dịch
+📊 Bảng giá vẫn là bảng, điều khoản vẫn đánh số đúng, tiêu đề đúng chỗ
+🔁 Chọn song ngữ 2 cột để đối chiếu từng câu trước khi gửi đi
+🌏 18 ngôn ngữ, dịch tiếng Việt sang tiếng Anh, Trung, Nhật, Hàn... cũng được
+🏷️ Chọn chuyên ngành: pháp lý, tài chính, logistics, kỹ thuật, xây dựng...
+
+Vì là token dư nên giá rất mềm: nạp 100 credit chỉ 150.000đ, dịch một trang A4 chỉ từ vài đồng (tuỳ model bạn chọn). Không thuê bao, dịch bao nhiêu trả bấy nhiêu.
+
+🎁 Đăng nhập Gmail là có sẵn 5 credit dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
+
+Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch chỉ lưu trên trình duyệt của bạn.
+
+Dùng thấy được thì giới thiệu đồng nghiệp giúp mình nhé 🙏
+👉 https://dich.airender.vn
+
+**Bản ngắn cho Meta Ads** (văn bản chính):
+> Dư nhiều token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. PDF, Word, ảnh scan ra file Word giữ nguyên bảng biểu. Tặng 5 credit dùng thử.
+
+**Dòng tiêu đề:**
+- Dư token AI, làm app dịch giá gốc
+- Dịch hợp đồng, báo giá giữ nguyên bảng
+- Tặng 5 credit, dịch thử hàng nghìn trang
+
+**Nhắm đối tượng gợi ý:** 23–45 tuổi; nhân viên văn phòng, hành chính, thư ký, trợ lý, xuất nhập khẩu, mua hàng, kế toán, pháp chế; sở thích Microsoft Office, xuất nhập khẩu, thương mại quốc tế, tiếng Trung, tiếng Nhật, tiếng Hàn.
+
+---
+
 ## Quảng cáo trả phí (Meta Ads)
 
 **Văn bản chính** (hiện trên ảnh, nên dưới 125 ký tự):
