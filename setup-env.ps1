@@ -7,7 +7,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 $envFile = Join-Path $PSScriptRoot 'web\.env'
-if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $PSScriptRoot 'web\.env.example') $envFile }
+if (-not (Test-Path $envFile)) { New-Item -ItemType File -Path $envFile | Out-Null }
 
 $lines = [System.Collections.Generic.List[string]]::new()
 [IO.File]::ReadAllLines($envFile) | ForEach-Object { $lines.Add($_) }
@@ -24,15 +24,16 @@ function Set-Value([string]$key, [string]$value) {
   $lines.Add("$key=$value")
 }
 
-# Bo sung cac dong mac dinh con thieu (NEXTAUTH_URL, ADMIN_EMAILS, AI_BASE_URL...)
-# tu web\.env.example: file .env tao tu ban cu co the khong co.
-[IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'web\.env.example')) | ForEach-Object {
-  if ($_ -match '^([A-Z0-9_]+)=(.+)$') {
-    $k = $Matches[1]; $v = $Matches[2].Trim()
-    if (-not (Get-Value $k)) {
-      Set-Value $k $v
-      Write-Host "Them dong con thieu: $k=$v" -ForegroundColor Yellow
-    }
+# Bo sung cac dong mac dinh con thieu (file .env tao tu ban cu co the khong co).
+$defaults = [ordered]@{
+  'NEXTAUTH_URL' = 'https://dich.airender.vn'
+  'ADMIN_EMAILS' = 'led14900@gmail.com'
+  'AI_BASE_URL'  = 'https://par.airender.vn/v1'
+}
+foreach ($k in $defaults.Keys) {
+  if (-not (Get-Value $k)) {
+    Set-Value $k $defaults[$k]
+    Write-Host "Them dong con thieu: $k=$($defaults[$k])" -ForegroundColor Yellow
   }
 }
 

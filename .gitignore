@@ -14,6 +14,7 @@ Thumbs.db
 # Local settings / credentials (never commit)
 .env
 .env.*
+!.env.example
 *-settings.json
 service-account*.json
 
