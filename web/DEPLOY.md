@@ -56,11 +56,16 @@ Subdomain `dich`, Domain `airender.vn`, Type `HTTP`, URL `localhost:3100` → Sa
 cd C:\dich-thuat-ai; git pull; docker compose up -d --build
 ```
 
-**Sao lưu** database + file khách ra `C:\dich-thuat-ai\backup.tgz`:
+**Sao lưu** database (và khoá phiên `.nextauth-secret`, file của job chưa xoá) ra thư mục **ngoài** repo, ví dụ `C:\backup-dich`.
+Dừng hai container trước để file SQLite không đang ghi dở, chụp xong chạy lại:
 
 ```powershell
-cd C:\dich-thuat-ai; docker run --rm -v dich-thuat-ai_dich-data:/data -v ${PWD}:/backup alpine tar czf /backup/backup.tgz -C / data
+mkdir C:\backup-dich -Force; cd C:\dich-thuat-ai; docker compose stop
+docker run --rm -v dich-thuat-ai_dich-data:/data -v C:\backup-dich:/backup alpine tar czf /backup/dich-$(Get-Date -Format yyyyMMdd).tgz -C / data
+docker compose start
 ```
+
+Bản sao lưu có thể còn tài liệu của khách chưa tới hạn xoá và khoá ký phiên đăng nhập: giữ ở nơi chỉ bạn truy cập được, xoá bản cũ định kỳ (VD giữ 7 bản gần nhất).
 
 ## Việc cần làm lần đầu sau khi chạy
 
@@ -74,6 +79,9 @@ cd C:\dich-thuat-ai; docker run --rm -v dich-thuat-ai_dich-data:/data -v ${PWD}:
 
 - Log: `docker compose logs -f web` và `docker compose logs -f worker`.
 - Worker khởi động lại giữa chừng: job tự quay lại hàng đợi, trang đã dịch được giữ, không trừ tiền lần hai.
+- Chỉ chạy **một** tiến trình worker (mỗi lần khởi động, worker đưa mọi job đang chạy về hàng đợi). Muốn nhanh hơn thì tăng số job/trang song song bên dưới, đừng chạy thêm worker.
+- Mỗi tài khoản chạy một job một lúc; job thứ hai của cùng người chờ job trước xong.
+- Trang lỗi không tính tiền. Job có trang lỗi kết thúc ở trạng thái lỗi và giữ file gốc tới hạn xoá để khách bấm **Dịch tiếp** thử lại riêng các trang đó.
 - `AI_REASONING_EFFORT` (mặc định `low`): Gemini 3/4 luôn "suy nghĩ", token suy nghĩ tính vào token ra — tức tiền khách trả. `low` đủ cho dịch.
 - Chạy song song `WORKER_JOB_CONCURRENCY` (mặc định 2) job × `WORKER_UNIT_CONCURRENCY` (mặc định 3) trang. Giữ tích ≤ giới hạn `concurrency` của khoá proxy (xem `GET /v1/key`). Muốn đổi thì thêm dòng vào `web/.env`.
 
@@ -95,7 +103,8 @@ Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt → 
 3. Chạy lại `setup-env.ps1`, chọn `y` ở câu hỏi SePay và điền, hoặc sửa tay `web/.env`:
    ```
    SEPAY_WEBHOOK_KEY=<chuỗi API Key ở bước 2>
-   SEPAY_BANK=MBBank            # tên ngân hàng như SePay ghi: MBBank, Vietcombank, ACB, TPBank, ...
+   # SEPAY_BANK: tên ngân hàng như SePay ghi, VD MBBank, Vietcombank, ACB, TPBank
+   SEPAY_BANK=MBBank
    SEPAY_ACCOUNT_NUMBER=0123456789
    SEPAY_ACCOUNT_NAME=NGUYEN VAN A
    ```

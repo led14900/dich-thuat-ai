@@ -48,11 +48,33 @@ test('chargeUnit trừ đúng theo giá chốt của job', () => {
   const d = getDb();
   const id = Number(d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m, units_total)
     VALUES (?, 'text', 'google/x', 'Vietnamese', 1, 2, 1)`).run(u.id).lastInsertRowid);
-  d.prepare('INSERT INTO job_units(job_id, idx) VALUES (?, 0)').run(id);
+  d.prepare("INSERT INTO job_units(job_id, idx, status) VALUES (?, 0, 'running')").run(id);
   const before = billing.getUserByEmail('a@gmail.com').balance_micro;
   const r = billing.chargeUnit(id, 0, { inputTokens: 1000, outputTokens: 1000 }, { markdown: 'x' });
   assert.strictEqual(r.cost, 3000);
   assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before - 3000);
+  // Gọi lặp cho cùng trang (đã xong): không trừ tiền lần hai, không đếm thêm trang.
+  const again = billing.chargeUnit(id, 0, { inputTokens: 1000, outputTokens: 1000 }, { error: 'x' });
+  assert.strictEqual(again.cost, 0);
+  assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before - 3000);
+  const job = d.prepare('SELECT units_done, cost_micro FROM jobs WHERE id = ?').get(id);
+  assert.deepStrictEqual([job.units_done, job.cost_micro], [1, 3000]);
+  assert.strictEqual(d.prepare('SELECT status FROM job_units WHERE job_id = ?').get(id).status, 'done');
+});
+
+test('chi phí không thu thừa vì sai số dấu phẩy động', () => {
+  assert.strictEqual(billing.costMicro(100, 0, 0.07, 0), 7);
+  assert.strictEqual(billing.costMicro(0, 3, 0, 0.1), 1); // 0,3 micro vẫn làm tròn lên 1
+  assert.strictEqual(billing.costMicro(1000, 1000, 0.3, 2.5), 2800);
+});
+
+test('tài khoản âm vẫn được cộng credit từng phần; không bật model giá vô cực', () => {
+  const u = billing.upsertUserOnLogin({ email: 'am@gmail.com' });
+  const d = getDb();
+  d.prepare('UPDATE users SET balance_micro = -2000000 WHERE id = ?').run(u.id);
+  assert.strictEqual(billing.adminAdjust(u.id, 1_000_000, 'trả dần', 'admin'), -1_000_000);
+  assert.throws(() => billing.adminAdjust(u.id, -1, 'x', 'admin'), /Số dư không đủ/);
+  assert.throws(() => billing.saveModel({ id: 'google/inf', input_price_per_m: Infinity, output_price_per_m: 1 }), /Giá không hợp lệ/);
 });
 
 test('cắt văn bản theo đoạn, không mất chữ', () => {
@@ -104,6 +126,36 @@ test('SePay: cộng đúng credit, không cộng trùng, giữ giao dịch khôn
   assert.throws(() => pay.assignPayment(p.id, 'a@gmail.com', 'admin'), /đã được cộng/);
 });
 
+test('SePay: không cộng khi thiếu chiều giao dịch, sai/thiếu tài khoản nhận; đọc mã nạp chặt', () => {
+  const pay = require('../server/payments');
+  const u = billing.getUserByEmail('a@gmail.com');
+  const code = pay.paymentCode(u.id);
+  const before = billing.getUserByEmail('a@gmail.com').balance_micro;
+  // Thiếu transferType: không coi là tiền vào.
+  assert.strictEqual(pay.handleSepayWebhook({ id: 9101, transferAmount: 30000, content: code }).status, 'ignored');
+  process.env.SEPAY_ACCOUNT_NUMBER = '0123';
+  try {
+    assert.strictEqual(pay.handleSepayWebhook({ id: 9102, transferType: 'in', transferAmount: 30000, content: code, accountNumber: '999' }).status, 'ignored');
+    // Thiếu số tài khoản nhận: không tự cộng, chờ admin đối soát.
+    assert.strictEqual(pay.handleSepayWebhook({ id: 9103, transferType: 'in', transferAmount: 30000, content: code }).status, 'unmatched');
+    assert.strictEqual(pay.handleSepayWebhook({ id: 9104, transferType: 'in', transferAmount: 30000, content: code, accountNumber: '0123' }).status, 'matched');
+  } finally {
+    delete process.env.SEPAY_ACCOUNT_NUMBER;
+  }
+  assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before + 20_000_000);
+  // Giao dịch sai tài khoản (ignored) không gán được.
+  const ign = getDb().prepare("SELECT id FROM payments WHERE sepay_id = '9102'").get();
+  assert.throws(() => pay.assignPayment(ign.id, 'a@gmail.com', 'admin'), /chưa khớp mã/);
+
+  assert.strictEqual(pay.parseUserId('CK DICH000012 cam on'), 12);
+  assert.strictEqual(pay.parseUserId('dich 000012'), 12);
+  assert.strictEqual(pay.parseUserId('DICH1000000'), 1000000);  // mã khách 7 chữ số
+  assert.strictEqual(pay.parseUserId('DICH0000123'), null);     // 7 số có số 0 đầu: không phải mã hợp lệ
+  assert.strictEqual(pay.parseUserId('XDICH000012'), null);     // dính chữ phía trước
+  assert.strictEqual(pay.parseUserId('DICH000012', 'DICH000013'), null); // hai mã khác nhau: để admin gán
+  assert.strictEqual(pay.parseUserId('DICH000012', 'ck DICH000012'), 12);
+});
+
 test('máy chủ xoá file gốc khi xong, xoá bản dịch khi lưu về trình duyệt hoặc quá hạn', () => {
   const { deleteSource, purgeJob, sweep } = require('../server/retention');
   const { jobDir } = require('../server/db');
@@ -131,6 +183,12 @@ test('máy chủ xoá file gốc khi xong, xoá bản dịch khi lưu về trìn
   assert.strictEqual(unit.markdown, null);
   assert.ok(d.prepare('SELECT content_purged_at FROM jobs WHERE id = ?').get(a).content_purged_at);
 
+  // Job đã được đưa lại hàng đợi (Dịch tiếp) thì không xoá được.
+  const q = mk('queued', '-30 hours');
+  assert.strictEqual(purgeJob(q), false);
+  assert.ok(fs.existsSync(path.join(jobDir(q), 'source.pdf')));
+  assert.strictEqual(d.prepare('SELECT markdown FROM job_units WHERE job_id = ?').get(q).markdown, 'dịch');
+
   const fresh = mk('out_of_credit', '-1 hours');   // còn trong hạn 24 giờ: giữ để dịch tiếp
   const stale = mk('done', '-30 hours');           // quá hạn: xoá
   sweep();
@@ -151,4 +209,122 @@ test('công thức LaTeX: nhận $…$/$$…$$, không nhầm tiền đô, Word 
   assert.match(latexToOmml('\\frac{a}{b}'), /<m:f>/);
   assert.equal(latexToOmml('\\khongcolenhnay{x}'), null);
   assert.match(latexToOmml('a < b \\& c'), /a&lt;b&amp;c/); // từng làm hỏng file Word
+});
+
+test('cắt đoạn rất dài: không chunk nào vượt max, không mất chữ, không tách đôi emoji', () => {
+  const long = 'x'.repeat(2500);
+  const chunks = chunkMarkdown(long, 1000);
+  assert.ok(chunks.every(c => c.length <= 1000));
+  assert.strictEqual(chunks.join(''), long);
+  const emoji = '😀'.repeat(800); // 1600 đơn vị UTF-16
+  const e = chunkMarkdown(emoji, 999);
+  assert.ok(e.every(c => c.length <= 999 && !/[\ud800-\udbff]$/.test(c)));
+  assert.strictEqual(e.join(''), emoji);
+  const sentences = Array.from({ length: 100 }, (_, i) => `Câu số ${i} khá dài một chút.`).join(' ');
+  const s = chunkMarkdown(sentences, 500);
+  assert.ok(s.every(c => c.length <= 500 && c.endsWith('.')));
+});
+
+test('file Word thật (cả 3 chế độ) không còn ký tự Markdown', async () => {
+  const DocxGenerator = require('../../lib/docx-generator');
+  const JSZip = require('jszip');
+  const md = '# Hợp đồng\n\nBên Mua trả **30%** trong *7 ngày*, xem [điều 3](https://x.vn).\n\n- Mục một\n- Mục hai\n\n| Hạng mục | SL |\n|---|---|\n| **Thép** | 1200 |';
+  const sections = [{ original: '# Contract', translation: '# Hợp đồng' }, { original: 'Pay **30%**', translation: 'Trả **30%**' }];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docx-test-'));
+  for (const mode of ['clean', 'bilingual', 'two-column']) {
+    const out = path.join(dir, `${mode}.docx`);
+    await new DocxGenerator({ translateMode: mode, translateLanguage: 'Vietnamese', outputFont: 'Times New Roman', outputFontSize: 12, pageSize: 'A4' })
+      .generate([{ page: 1, markdown: md, bilingualSections: mode === 'clean' ? undefined : sections }], out);
+    const xml = await (await JSZip.loadAsync(fs.readFileSync(out))).file('word/document.xml').async('string');
+    const text = [...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map(m => m[1]).join('\n');
+    assert.ok(text.includes('Hợp đồng'), mode);
+    assert.doesNotMatch(text, /\*\*|^#+\s|\]\(|^\|.*\|$|^\s*[-*]\s/m, `${mode}: còn Markdown`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('bảng Markdown: giữ ô cuối khi thiếu |, giữ hàng "-", nhận bảng không có | đầu dòng', () => {
+  const { parseMarkdown } = require('../../lib/markdown-parser');
+  const t1 = parseMarkdown('| Mã | Giá\n|---|---\n| A | 1\n| - | - |')[0];
+  assert.strictEqual(t1.type, 'table');
+  assert.deepEqual(t1.rows.map(r => r.map(c => c.text)), [['Mã', 'Giá'], ['A', '1'], ['-', '-']]);
+  const t2 = parseMarkdown('A | B\n--- | ---\n1 | 2')[0];
+  assert.deepEqual(t2.rows.map(r => r.map(c => c.text)), [['A', 'B'], ['1', '2']]);
+});
+
+test('inline Markdown: dấu nhân không thành chữ nghiêng, liên kết/gạch ngang/trích dẫn không lọt ký tự', () => {
+  const { parseMarkdown, parseInline } = require('../../lib/markdown-parser');
+  assert.deepEqual(parseInline('2 * 3 = 6 và 4 * 5 = 20').map(r => r.text), ['2 * 3 = 6 và 4 * 5 = 20']);
+  const runs = parseInline('Xem [trang](https://x.com/a_b) ~~cũ~~ ![logo](a.png)');
+  const text = runs.map(r => r.text).join('');
+  assert.strictEqual(text, 'Xem trang (https://x.com/a_b) cũ [Hình ảnh: logo]');
+  assert.ok(runs.find(r => r.text === 'cũ').strike);
+  const q = parseMarkdown('> ⚠️ **Cảnh báo**\r\n')[0];
+  assert.strictEqual(q.type, 'paragraph');
+  assert.strictEqual(q.runs.map(r => r.text).join(''), '⚠️ Cảnh báo');
+  assert.strictEqual(stripStrayMarkdown('a__b 2**3'), 'a__b 2**3');
+});
+
+test('file Word: code nhiều dòng có ngắt dòng, không lọt ký tự Markdown, cột 2 cột vừa khổ giấy', async () => {
+  const DocxGenerator = require('../../lib/docx-generator');
+  const { reconstructBilingualSections } = DocxGenerator;
+  const { execFileSync } = require('child_process');
+  const md = '```\nline1\nline2\n```\n\n> ⚠️ **Lưu ý**\n\n- [link](https://a.b) ~~x~~ $x^2$\n\n| A | B\n|---|---\n| 1 | 2';
+  for (const mode of ['clean', 'bilingual', 'two-column']) {
+    const out = path.join(process.env.DATA_DIR, `t-${mode}.docx`);
+    await new DocxGenerator({ translateMode: mode, translateLanguage: 'Tiếng Việt' }).generate([
+      { page: 1, markdown: md, bilingualSections: [{ original: md, translation: '- `__init__` mục' }] },
+      { page: 2, markdown: 'y', bilingualSections: [{ original: 'y', translation: 'z' }] },
+    ], out);
+    const xml = execFileSync('unzip', ['-p', out, 'word/document.xml']).toString();
+    const texts = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]);
+    assert.ok(xml.includes('<w:br/>'), `${mode}: code block mất xuống dòng`);
+    assert.ok(!texts.some(t => /\*\*|~~|\]\(|^> |\n/.test(t)), `${mode}: lọt Markdown: ${texts.join('|')}`);
+    assert.match(xml, /<m:oMath/);
+    if (mode === 'two-column') {
+      assert.strictEqual((xml.match(/Mẹo: rê chuột/g) || []).length, 1, 'mẹo chỉ in một lần');
+      assert.ok(!xml.includes('w:w="4680"'), 'cột 2 cột rộng hơn vùng in A4');
+    }
+    if (mode === 'bilingual') assert.ok(texts.includes('__init__'), 'code trong bản dịch bị sửa');
+  }
+  // Đoạn gốc chỉ toàn chữ đậm không bị nhận nhầm là bản dịch.
+  assert.deepEqual(reconstructBilingualSections('**Tiêu đề**\n\n*Title*\n\nA\n\n***B đậm***'), [
+    { original: '**Tiêu đề**', translation: 'Title' },
+    { original: 'A', translation: '**B đậm**' },
+  ]);
+});
+
+test('tách bản dịch: không vứt chữ quanh khối code, giữ khối song ngữ bị cắt', () => {
+  const u = require('../../lib/providers/translate-utils');
+  const raw = 'Đầu\n\n```js\ncode\n```\n\nCuối';
+  assert.strictEqual(u.extractTranslation(raw, 'X'), raw);
+  assert.strictEqual(u.extractTranslation('<Translation>dở dang', 'X'), 'dở dang');
+  assert.strictEqual(u.extractTranslation('```markdown\n# A\n```', 'X'), '# A');
+  const secs = u.extractBilingualTranslation(
+    '<section><original>A</original><translation>a</translation></section>\n<original>B</original><translation>b</translation>\n<section><original>C</original><translation>c dở', '');
+  assert.deepEqual(secs.map(s => s.translation), ['a', 'b', 'c dở']);
+});
+
+test('provider: bỏ part suy luận của Gemini, không mất dòng SSE cuối, usage rỗng không ghi đè', async () => {
+  const GeminiAPIProvider = require('../../lib/providers/gemini-api');
+  const OpenAICompatibleProvider = require('../../lib/providers/openai-compatible');
+  const g = new GeminiAPIProvider('k', 'gemini-2.5-flash');
+  const c = g._parseStreamChunk({ candidates: [{ content: { parts: [{ text: 'nghĩ', thought: true }, { text: 'A' }, { text: 'B' }] } }],
+    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 2, thoughtsTokenCount: 3 } });
+  assert.strictEqual(c.text, 'AB');
+  assert.strictEqual(c.usage.outputTokens, 5);
+
+  const realFetch = global.fetch;
+  try {
+    global.fetch = async () => new Response(
+      'data: {"choices":[{"delta":{"content":"<translation>Xin chào</translation>"},"finish_reason":"stop"}]}\n\n' +
+      'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}\n\ndata: {"choices":[],"usage":{}}',
+      { headers: { 'content-type': 'text/event-stream' } });
+    const p = new OpenAICompatibleProvider('https://x/v1', 'k', 'm');
+    const r = await p.translateTextStream('Hello', 'vi', 'auto', false, null);
+    assert.strictEqual(r.text, 'Xin chào');
+    assert.strictEqual(r.usageStats.inputTokens, 10);
+  } finally {
+    global.fetch = realFetch;
+  }
 });

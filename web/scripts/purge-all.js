@@ -6,11 +6,11 @@
  *   docker compose exec worker node scripts/purge-all.js          # xem trước, chưa xoá
  *   docker compose exec worker node scripts/purge-all.js --yes    # xoá thật
  */
-require('../server/env');
+require('../server/env').loadEnv();
 const fs = require('fs');
 const path = require('path');
 const { getDb, DATA_DIR } = require('../server/db');
-const { purgeJob } = require('../server/retention');
+const { purgeJob, cleanupDirs } = require('../server/retention');
 
 const yes = process.argv.includes('--yes');
 const jobs = getDb().prepare(
@@ -35,12 +35,12 @@ if (!yes) {
   console.log('\nChưa xoá gì. Chạy lại với --yes để xoá.');
   process.exit(0);
 }
-for (const j of jobs) purgeJob(j.id);
-// Thư mục mồ côi (không còn job tương ứng trong database).
+// purgeJob kiểm tra lại trạng thái trong transaction: job vừa được "Dịch tiếp" thì bỏ qua.
+let n = 0;
+for (const j of jobs) if (purgeJob(j.id)) n++;
+// Thư mục còn sót: chỉ xoá khi job đã được đánh dấu xoá nội dung, hoặc không có job và đã cũ
+// (không xoá thư mục của job vừa tạo hay vừa dịch xong trong lúc script chạy).
+cleanupDirs();
 const jobsDir = path.join(DATA_DIR, 'jobs');
-const active = new Set(getDb().prepare("SELECT id FROM jobs WHERE status IN ('queued', 'running')").all().map(r => String(r.id)));
-if (fs.existsSync(jobsDir)) {
-  for (const d of fs.readdirSync(jobsDir)) if (!active.has(d)) fs.rmSync(path.join(jobsDir, d), { recursive: true, force: true });
-}
-getDb().exec('VACUUM'); // thu hồi chỗ trống trong file database sau khi xoá chữ
-console.log(`\nĐã xoá nội dung ${jobs.length} tài liệu. Thư mục jobs còn: ${mb(dirSize(jobsDir))}`);
+getDb().exec('VACUUM'); // thu hồi chỗ trống trong file database sau khi xoá chữ (khoá ghi vài giây)
+console.log(`\nĐã xoá nội dung ${n} tài liệu. Thư mục jobs còn: ${mb(dirSize(jobsDir))}`);

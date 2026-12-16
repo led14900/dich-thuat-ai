@@ -15,7 +15,8 @@ export async function POST(req) {
   }
   try {
     const r = handleSepayWebhook(body);
-    console.log('[sepay]', body.id, body.transferAmount, JSON.stringify(body.content), '→', r.status);
+    // Không ghi nội dung chuyển khoản vào log container (có tên, ghi chú của khách); chi tiết đã nằm trong bảng payments.
+    console.log('[sepay]', body.id, body.transferAmount, '→', r.status);
     return Response.json({ success: true, ...r });
   } catch (err) {
     console.error('[sepay] lỗi', err);

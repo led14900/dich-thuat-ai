@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS ledger (
   created_at          TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id, id DESC);
+-- Tổng tiền đã tiêu theo user / theo job (trang Credit, Quản trị → Người dùng).
+CREATE INDEX IF NOT EXISTS ledger_user_kind ON ledger(user_id, kind, job_id);
+CREATE INDEX IF NOT EXISTS ledger_kind ON ledger(kind);
 
 -- Đơn giá do admin nhập, USD / 1 triệu token.
 CREATE TABLE IF NOT EXISTS models (
@@ -220,7 +223,7 @@ function migrate(db) {
   const done = db.prepare("SELECT 1 FROM settings WHERE key = 'promo_150k_applied'").get();
   if (!done) {
     db.prepare("UPDATE settings SET value = '1500' WHERE key = 'vnd_per_credit' AND value IN ('26000', '1300')").run();
-    db.prepare("INSERT INTO settings(key, value) VALUES ('promo_150k_applied', '1')").run();
+    db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('promo_150k_applied', '1')").run();
   }
 }
 
@@ -229,15 +232,30 @@ let db;
 function getDb() {
   if (db) return db;
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
-  db.exec(SCHEMA);
-
-  const insSetting = db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)');
-  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
-  migrate(db);
-
-  applyModelCatalog(db);
+  // Chỉ gán biến dùng chung khi khởi tạo xong: lỗi giữa chừng thì lần gọi sau làm lại từ đầu.
+  const conn = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
+  try {
+    conn.exec('PRAGMA busy_timeout = 5000;');
+    conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    // Web và worker cùng khởi động trên database mới: khoá ghi trước khi đọc schema rồi nâng cấp,
+    // để hai tiến trình không cùng ALTER TABLE.
+    conn.exec('BEGIN IMMEDIATE');
+    try {
+      conn.exec(SCHEMA);
+      const insSetting = conn.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)');
+      for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
+      migrate(conn);
+      conn.exec('COMMIT');
+    } catch (e) {
+      conn.exec('ROLLBACK');
+      throw e;
+    }
+    applyModelCatalog(conn);
+  } catch (e) {
+    conn.close();
+    throw e;
+  }
+  db = conn;
   return db;
 }
 

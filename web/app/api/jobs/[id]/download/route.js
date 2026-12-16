@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { Readable } from 'stream';
 import { handler, requireUser, json } from '@/server/session';
 import { getJobForUser } from '@/server/ingest';
 import { jobDir } from '@/server/db';
@@ -23,8 +24,11 @@ export const GET = handler(async (req, { params }) => {
   if (!fs.existsSync(full)) return json({ error: 'Bản dịch chưa sẵn sàng' }, 404);
   const base = (job.file_name || 'ban-dich').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 80) || 'ban-dich';
   const name = `${base} - ${job.target_lang}.${format}`;
-  return new Response(fs.readFileSync(full), {
+  // Gửi dạng stream: file nhiều trăm trang không phải nạp cả vào RAM, không chặn server.
+  const size = fs.statSync(full).size;
+  return new Response(Readable.toWeb(fs.createReadStream(full)), {
     headers: {
+      'Content-Length': String(size),
       'Content-Type': type,
       'Content-Disposition': `attachment; filename="ban-dich.${format}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       'Cache-Control': 'private, no-store',

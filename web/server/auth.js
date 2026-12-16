@@ -14,18 +14,34 @@ function authSecret() {
   if (process.env.NEXTAUTH_SECRET) return process.env.NEXTAUTH_SECRET;
   const file = path.join(DATA_DIR, '.nextauth-secret');
   try {
-    return fs.readFileSync(file, 'utf8').trim();
-  } catch {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const secret = crypto.randomBytes(32).toString('base64');
-    fs.writeFileSync(file, secret, { mode: 0o600 });
+    const s = fs.readFileSync(file, 'utf8').trim();
+    if (s) return s;
+  } catch {}
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const secret = crypto.randomBytes(32).toString('base64');
+  try {
+    // 'wx': hai tiến trình cùng khởi động lần đầu thì chỉ một bên ghi, bên kia đọc lại khoá đó.
+    fs.writeFileSync(file, secret, { mode: 0o600, flag: 'wx' });
+    return secret;
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    const s = fs.readFileSync(file, 'utf8').trim();
+    if (s) return s;
+    fs.writeFileSync(file, secret, { mode: 0o600 }); // file rỗng (ghi dở lần trước): ghi lại
     return secret;
   }
 }
 
 /** Đăng nhập thử bằng email — chỉ khi DEV_LOGIN=1 VÀ site chạy ở localhost. */
 function devLoginEnabled() {
-  return process.env.DEV_LOGIN === '1' && /^http:\/\/(localhost|127\.0\.0\.1)/.test(process.env.NEXTAUTH_URL || '');
+  if (process.env.DEV_LOGIN !== '1') return false;
+  // So đúng tên máy sau khi phân tích URL: "http://localhost.evil.com" không được tính là localhost.
+  try {
+    const u = new URL(process.env.NEXTAUTH_URL || '');
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
+  }
 }
 
 const providers = [];
@@ -56,7 +72,8 @@ const authOptions = {
   pages: { signIn: '/login', error: '/login' },
   callbacks: {
     async signIn({ user, account, profile }) {
-      if (account?.provider === 'google' && profile?.email_verified === false) return false;
+      // Google luôn gửi email_verified; thiếu hoặc false đều từ chối.
+      if (account?.provider === 'google' && profile?.email_verified !== true) return false;
       if (!user?.email) return false;
       const u = upsertUserOnLogin({ email: user.email, name: user.name, image: user.image });
       return !u.is_blocked;

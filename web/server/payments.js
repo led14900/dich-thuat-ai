@@ -13,6 +13,7 @@
  */
 const crypto = require('crypto');
 const { getDb, tx, getSetting, MICRO } = require('./db');
+const { _applyLedger } = require('./billing');
 
 const PREFIX = () => (process.env.PAYMENT_PREFIX || 'DICH').toUpperCase().replace(/[^A-Z]/g, '') || 'DICH';
 
@@ -21,17 +22,25 @@ function paymentCode(userId) {
 }
 
 /**
- * Tìm mã khách trong nội dung chuyển khoản. Ngân hàng hay chèn thêm chữ,
- * bỏ dấu cách hoặc viết thường, nên so khớp không phân biệt hoa thường và
- * lấy đúng 6 chữ số ngay sau tiền tố.
+ * Tìm mã khách trong nội dung chuyển khoản. Ngân hàng hay chèn thêm chữ hoặc viết
+ * thường, nên so khớp không phân biệt hoa thường. Mã phải đứng riêng (không dính chữ/số
+ * phía trước, không có thêm chữ số phía sau) và đủ số chữ số như paymentCode tạo ra:
+ * 6 số, hoặc hơn khi mã khách từ 1.000.000 trở lên. Tìm ra hai mã khách KHÁC nhau
+ * thì coi như không khớp để admin gán tay, không đoán.
  */
 function parseUserId(...texts) {
-  const re = new RegExp(`${PREFIX()}\\s*(\\d{6})`, 'i');
+  const re = new RegExp(`(?<![A-Z0-9])${PREFIX()}\\s?(\\d{6,9})(?!\\d)`, 'gi');
+  const found = new Set();
   for (const t of texts) {
-    const m = String(t || '').match(re);
-    if (m) return Number(m[1]);
+    for (const m of String(t || '').matchAll(re)) {
+      const digits = m[1];
+      const id = Number(digits);
+      // Mã hơn 6 số thì không được có số 0 đứng đầu (paymentCode chỉ đệm 0 tới đủ 6 số).
+      if (digits.length > 6 && digits[0] === '0') continue;
+      if (id > 0) found.add(id);
+    }
   }
-  return null;
+  return found.size === 1 ? [...found][0] : null;
 }
 
 function vndToMicro(vnd) {
@@ -52,13 +61,8 @@ function checkWebhookAuth(header) {
 /** Cộng credit cho một giao dịch đã gắn với user. Gọi trong tx(). */
 function _credit(d, paymentId, userId, amountVnd, sepayId, note) {
   const micro = vndToMicro(amountVnd);
-  const user = d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(userId);
-  const after = user.balance_micro + micro;
-  d.prepare('UPDATE users SET balance_micro = ? WHERE id = ?').run(after, userId);
-  d.prepare(
-    `INSERT INTO ledger(user_id, kind, amount_micro, balance_after_micro, note, ref, created_by)
-     VALUES (?, 'topup', ?, ?, ?, ?, ?)`
-  ).run(userId, micro, after, note, `sepay:${sepayId}`, 'sepay');
+  // Dùng chung hàm ghi sổ cái với billing.js: một nguồn sự thật cho mọi biến động số dư.
+  _applyLedger(d, { userId, kind: 'topup', amountMicro: micro, note, ref: `sepay:${sepayId}`, createdBy: 'sepay' });
   d.prepare("UPDATE payments SET user_id = ?, credit_micro = ?, status = 'matched' WHERE id = ?").run(userId, micro, paymentId);
   return micro;
 }
@@ -70,10 +74,14 @@ function handleSepayWebhook(body) {
   const sepayId = String(body.id ?? '');
   const amount = Math.round(Number(body.transferAmount) || 0);
   if (!sepayId || !(amount > 0)) return { status: 'ignored', reason: 'thiếu id hoặc số tiền' };
-  if (String(body.transferType || 'in').toLowerCase() !== 'in') return { status: 'ignored', reason: 'giao dịch tiền ra' };
+  // SePay luôn gửi transferType: thiếu trường này thì không coi là tiền vào.
+  if (String(body.transferType || '').toLowerCase() !== 'in') return { status: 'ignored', reason: 'không phải giao dịch tiền vào' };
 
   const expectedAcc = (process.env.SEPAY_ACCOUNT_NUMBER || '').trim();
-  const wrongAccount = expectedAcc && body.accountNumber && String(body.accountNumber).trim() !== expectedAcc;
+  const gotAcc = String(body.accountNumber ?? '').trim();
+  const wrongAccount = !!(expectedAcc && gotAcc && gotAcc !== expectedAcc);
+  // Đã cấu hình số tài khoản mà webhook không ghi tài khoản nhận: không tự cộng, để admin đối soát.
+  const missingAccount = !!(expectedAcc && !gotAcc);
 
   return tx((d) => {
     const existing = d.prepare('SELECT id, status FROM payments WHERE sepay_id = ?').get(sepayId);
@@ -81,13 +89,15 @@ function handleSepayWebhook(body) {
 
     const userId = parseUserId(body.code, body.content, body.description);
     const user = userId ? d.prepare('SELECT id FROM users WHERE id = ?').get(userId) : null;
-    const status = wrongAccount ? 'ignored' : user ? 'pending' : 'unmatched';
+    const status = wrongAccount ? 'ignored' : (user && !missingAccount) ? 'pending' : 'unmatched';
+    const note = wrongAccount ? 'Sai số tài khoản nhận'
+      : missingAccount ? 'Webhook không ghi số tài khoản nhận, cần đối soát trước khi gán' : null;
 
     const r = d.prepare(
       `INSERT INTO payments(sepay_id, gateway, account_number, amount_vnd, content, reference, status, note, raw_json, transaction_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(sepayId, body.gateway || null, body.accountNumber || null, amount, body.content || null,
-      body.referenceCode || null, status, wrongAccount ? 'Sai số tài khoản nhận' : null,
+      body.referenceCode || null, status, note,
       JSON.stringify(body).slice(0, 4000), body.transactionDate || null);
     const paymentId = Number(r.lastInsertRowid);
 
@@ -104,6 +114,8 @@ function assignPayment(paymentId, email, adminEmail) {
     const p = d.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
     if (!p) throw new Error('Không tìm thấy giao dịch');
     if (p.status === 'matched') throw new Error('Giao dịch này đã được cộng credit');
+    // Giao dịch "ignored" (sai tài khoản nhận...) không phải tiền vào tài khoản của site: không cho gán.
+    if (p.status !== 'unmatched') throw new Error('Chỉ gán được giao dịch chưa khớp mã');
     const u = d.prepare('SELECT id FROM users WHERE email = ?').get(String(email || '').trim().toLowerCase());
     if (!u) throw new Error('Không tìm thấy người dùng với email này');
     const micro = _credit(d, p.id, u.id, p.amount_vnd, p.sepay_id,

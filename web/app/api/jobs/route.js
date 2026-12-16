@@ -1,6 +1,6 @@
 import { handler, requireUser, json } from '@/server/session';
 import { createJob } from '@/server/ingest';
-import { getDb } from '@/server/db';
+import { getDb, getSetting } from '@/server/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +16,12 @@ export const GET = handler(async () => {
 
 export const POST = handler(async (req) => {
   const u = await requireUser();
+  // Chặn file quá lớn TRƯỚC khi đọc cả request vào RAM (formData() đọc hết body).
+  // Content-Length có thể vắng (chunked); khi đó vẫn còn kiểm tra file.size bên dưới và trong createJob.
+  const maxMb = Number(getSetting('max_upload_mb')) || 50;
+  const maxBytes = maxMb * 1024 * 1024;
+  const len = Number(req.headers.get('content-length'));
+  if (len > maxBytes + 1024 * 1024) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
   const form = await req.formData();
   const opts = {
     modelId: String(form.get('modelId') || ''),
@@ -25,6 +31,7 @@ export const POST = handler(async (req) => {
     templateId: String(form.get('templateId') || 'default'),
   };
   const file = form.get('file');
+  if (file && typeof file === 'object' && file.size > maxBytes) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
   const input = file && typeof file === 'object' && file.size > 0
     ? { kind: 'file', fileName: file.name, buffer: Buffer.from(await file.arrayBuffer()) }
     : { kind: 'text', text: String(form.get('text') || '') };

@@ -11,7 +11,10 @@
 const { getDb, tx, getSetting, MICRO } = require('./db');
 
 function costMicro(inputTokens, outputTokens, inPricePerM, outPricePerM) {
-  return Math.ceil((inputTokens || 0) * inPricePerM + (outputTokens || 0) * outPricePerM);
+  const raw = (inputTokens || 0) * inPricePerM + (outputTokens || 0) * outPricePerM;
+  // Giá là số thực: 100 × 0,07 = 7,000000000000001 thì Math.ceil ra 8. Cắt sai số dấu phẩy động
+  // (giữ 12 chữ số có nghĩa) trước khi làm tròn lên để không thu thừa 1 micro mỗi trang.
+  return Math.ceil(Number(raw.toPrecision(12)));
 }
 
 const toCredit = (micro) => micro / MICRO;
@@ -33,7 +36,8 @@ function _applyLedger(d, { userId, kind, amountMicro, jobId = null, note = null,
   const user = d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(userId);
   if (!user) throw new Error('Không tìm thấy người dùng');
   const after = user.balance_micro + amountMicro;
-  if (after < 0 && !allowNegative) {
+  // Chỉ chặn khoản TRỪ làm số dư âm. Khoản cộng cho tài khoản đang âm (trả dần dư nợ) luôn hợp lệ.
+  if (amountMicro < 0 && after < 0 && !allowNegative) {
     throw new Error('Số dư không đủ');
   }
   d.prepare('UPDATE users SET balance_micro = ? WHERE id = ?').run(after, userId);
@@ -106,12 +110,17 @@ function chargeUnit(jobId, idx, usage, result) {
   return tx((d) => {
     const job = d.prepare('SELECT * FROM jobs WHERE id = ?').get(jobId);
     const cost = costMicro(usage.inputTokens, usage.outputTokens, job.input_price_per_m, job.output_price_per_m);
-    d.prepare(
+    // Chỉ quyết toán đơn vị đang chạy: gọi lặp (lỗi sau khi đã ghi, worker chạy lại...) không trừ tiền hai lần.
+    const upd = d.prepare(
       `UPDATE job_units SET status = ?, markdown = ?, sections_json = ?, input_tokens = ?, output_tokens = ?,
-         cost_micro = ?, error = ? WHERE job_id = ? AND idx = ?`
+         cost_micro = ?, error = ?, live_text = NULL, live_stage = NULL
+       WHERE job_id = ? AND idx = ? AND status = 'running'`
     ).run(result.error ? 'failed' : 'done', result.markdown || null,
       result.sections ? JSON.stringify(result.sections) : null,
       usage.inputTokens || 0, usage.outputTokens || 0, cost, result.error || null, jobId, idx);
+    if (Number(upd.changes) !== 1) {
+      return { cost: 0, balance: d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(job.user_id).balance_micro, skipped: true };
+    }
     d.prepare(
       `UPDATE jobs SET units_done = units_done + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
          cost_micro = cost_micro + ? WHERE id = ?`
@@ -120,7 +129,7 @@ function chargeUnit(jobId, idx, usage, result) {
     if (cost > 0) {
       balance = _applyLedger(d, {
         userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId, allowNegative: true,
-        note: `Job #${jobId}, phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra`,
+        note: `Job #${jobId}, phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra${usage.estimated ? ' (ước tính, proxy không trả usage)' : ''}`,
       });
     }
     return { cost, balance };
@@ -142,7 +151,7 @@ function saveModel(m) {
   const inP = Number(m.input_price_per_m);
   const outP = Number(m.output_price_per_m);
   if (!/^[a-z0-9]+\/[\w.\-:()]+$/i.test(m.id || '')) throw new Error('Model ID phải có tiền tố, VD google/gemini-3.8-flash');
-  if (!(inP >= 0) || !(outP >= 0)) throw new Error('Giá không hợp lệ');
+  if (!Number.isFinite(inP) || !Number.isFinite(outP) || inP < 0 || outP < 0) throw new Error('Giá không hợp lệ');
   // Bật model giá 0 = cho dịch miễn phí bằng tiền của bạn. Chặn để tránh nhầm.
   if (m.enabled && (inP <= 0 || outP <= 0)) throw new Error(`Nhập giá vào/ra lớn hơn 0 trước khi bật ${m.id}`);
   getDb().prepare(
@@ -186,13 +195,14 @@ function estimateMicro({ kind, units, chars, bilingual, model }) {
 function cheapestModelPromo() {
   let best = null;
   for (const m of listModels({ enabledOnly: true })) {
+    if (!m.vision) continue; // model không đọc được ảnh thì không dịch được PDF
     const micro = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m });
     if (micro > 0 && (!best || micro < best.pageMicro)) best = { modelLabel: m.label, pageMicro: micro };
   }
   return best || { modelLabel: null, pageMicro: 0 };
 }
 
-module.exports = { cheapestModelPromo,
+module.exports = { cheapestModelPromo, _applyLedger,
   costMicro, toCredit, fromCredit, isAdminEmail, adminEmails,
   upsertUserOnLogin, getUserByEmail, adminAdjust, topup, chargeUnit,
   listModels, getModel, saveModel, deleteModel, estimateMicro,

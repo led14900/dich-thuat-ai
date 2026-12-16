@@ -16,9 +16,13 @@ export const POST = handler(async (req, { params }) => {
   const { id } = await params;
   const job = getJobForUser(Number(id), u.id, false);
   if (!job) return json({ error: 'Không tìm thấy' }, 404);
-  const { reason } = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => null);
+  const reason = body && body.reason;
+  // Xoá là không lấy lại được: yêu cầu sai hoặc thiếu lý do thì từ chối, không mặc định xoá.
+  if (reason !== 'saved' && reason !== 'delete') return json({ error: 'Yêu cầu không hợp lệ' }, 400);
   if (job.status === 'queued' || job.status === 'running') return json({ error: 'Tài liệu đang dịch, hãy huỷ trước khi xoá.' }, 400);
   if (reason === 'saved' && job.status !== 'done') return json({ ok: true, purged: false });
-  purgeJob(job.id);
+  // purgeJob kiểm tra lại trạng thái trong transaction (phòng khi vừa bấm "Dịch tiếp" ở tab khác).
+  if (!purgeJob(job.id)) return json({ error: 'Tài liệu đang dịch, hãy huỷ trước khi xoá.' }, 409);
   return json({ ok: true, purged: true });
 });

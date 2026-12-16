@@ -52,10 +52,13 @@ function unitMarkdown(unit, mode, targetLabel) {
  */
 function buildMarkdown(units, job) {
   const label = job.kind === 'pdf' ? 'Trang' : 'Phần';
+  // Tiêu đề cột bản dịch bằng tiếng Việt như cột "Bản gốc" (VD "Tiếng Anh" thay vì "English").
+  const { LANGUAGES } = require('./ingest');
+  const targetLabel = (LANGUAGES.find(l => l[0] === job.target_lang) || [])[1] || job.target_lang;
   const multi = units.length > 1;
   return units.map(u => {
     let body;
-    if (u.status === 'done') body = unitMarkdown(u, job.mode, job.target_lang);
+    if (u.status === 'done') body = unitMarkdown(u, job.mode, targetLabel);
     else if (u.status === 'failed') body = `> Lỗi khi dịch ${label.toLowerCase()} ${u.idx + 1}: ${u.error || ''}`;
     else body = `> ${label} ${u.idx + 1} chưa được dịch.`;
     return multi ? `<!-- ${label} ${u.idx + 1} -->\n\n${body}` : body;

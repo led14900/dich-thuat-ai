@@ -36,7 +36,8 @@ function handler(fn) {
       if (err instanceof Response) return err;
       if (err?.name === 'UserError' || err?.constructor?.name === 'UserError') return json({ error: err.message }, 400);
       console.error(err);
-      return json({ error: err.message || 'Lỗi máy chủ' }, 500);
+      // Không trả err.message cho trình duyệt: có thể chứa câu SQL, đường dẫn trên máy chủ.
+      return json({ error: 'Lỗi máy chủ, vui lòng thử lại.' }, 500);
     }
   };
 }

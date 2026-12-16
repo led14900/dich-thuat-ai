@@ -37,12 +37,21 @@ function chunkMarkdown(md, max = CHUNK_CHARS) {
   const push = () => { if (cur.trim()) chunks.push(cur.trim()); cur = ''; };
   for (let p of paras) {
     while (p.length > max) {
-      // Đoạn quá dài: cắt tại dấu câu gần nhất trước giới hạn.
-      let cut = Math.max(p.lastIndexOf('. ', max), p.lastIndexOf('\n', max));
-      if (cut < max * 0.5) cut = max;
+      // Đoạn quá dài: cắt sau dấu câu (kể cả 。！？ của tiếng Trung/Nhật) hoặc xuống dòng gần nhất
+      // trước giới hạn; không có thì sau dấu cách; vẫn không có thì cắt cứng đúng max ký tự.
+      // end là vị trí kết thúc (không gồm), luôn ≤ max.
+      const at = (needle) => { const i = p.lastIndexOf(needle, max - needle.length); return i < 0 ? -1 : i + needle.length; };
+      let end = Math.max(at('. '), at('\n'), at('。'), at('！'), at('？'));
+      if (end < max * 0.5) end = at(' ');
+      if (end < max * 0.5) {
+        end = max;
+        // Không cắt đôi ký tự ngoài BMP (emoji, chữ Hán hiếm) là cặp surrogate UTF-16.
+        const c = p.charCodeAt(end - 1);
+        if (c >= 0xd800 && c <= 0xdbff) end--;
+      }
       push();
-      chunks.push(p.slice(0, cut + 1).trim());
-      p = p.slice(cut + 1).trim();
+      chunks.push(p.slice(0, end).trim());
+      p = p.slice(end).trim();
     }
     if (cur && cur.length + p.length + 2 > max) push();
     cur += (cur ? '\n\n' : '') + p;
@@ -67,9 +76,13 @@ async function pdfPageCount(file) {
 
 async function docxToMarkdown(file) {
   const mammoth = require('mammoth');
-  const { value } = await mammoth.convertToMarkdown({ path: file });
-  // mammoth thoát mọi ký tự đặc biệt bằng "\", làm bản dịch đầy dấu chéo ngược.
-  return value.replace(/\\([.\-()!#+_*[\]])/g, '$1').replace(/!\[[^\]]*\]\(data:[^)]*\)/g, '[Hình ảnh]');
+  // Không đọc ảnh nhúng (mặc định mammoth mã hoá base64 cả ảnh vào RAM rồi mới bị bỏ đi).
+  const convertImage = mammoth.images.imgElement(() => ({ src: 'HINHANH' }));
+  const { value } = await mammoth.convertToMarkdown({ path: file }, { convertImage });
+  return value
+    .replace(/!\[(?:[^\]\\]|\\.)*\]\(HINHANH\)/g, '[Hình ảnh]')
+    // mammoth thoát mọi ký tự đặc biệt bằng "\", làm bản dịch đầy dấu chéo ngược.
+    .replace(/\\([\\`*_{}[\]()#+\-.!<>&])/g, '$1');
 }
 
 function validateOptions(opts) {
@@ -78,6 +91,8 @@ function validateOptions(opts) {
   if (!LANG_SET.has(opts.targetLang)) throw new UserError('Ngôn ngữ đích không hợp lệ.');
   if (opts.sourceLang !== 'auto' && !LANG_SET.has(opts.sourceLang)) throw new UserError('Ngôn ngữ nguồn không hợp lệ.');
   if (!MODES.includes(opts.mode)) throw new UserError('Chế độ dịch không hợp lệ.');
+  // Chuyên ngành lạ thì dùng mặc định (worker cũng làm vậy), không lưu chuỗi tuỳ ý vào database.
+  if (!/^[\w-]{1,64}$/.test(opts.templateId || '')) opts.templateId = 'default';
   return model;
 }
 
@@ -95,6 +110,7 @@ async function createJob(user, input, opts) {
   let kind, fileName, units = [], chars = 0, ext = '';
   const tmpDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dich-'));
   let srcPath = null;
+  let dir = null;
 
   try {
     if (input.kind === 'text') {
@@ -134,6 +150,7 @@ async function createJob(user, input, opts) {
       } else if (ext === '.txt' || ext === '.md') {
         kind = 'text';
         const text = input.buffer.toString('utf8');
+        if (text.includes('\u0000')) throw new UserError('File không phải văn bản thuần. Hãy kiểm tra lại đuôi file.');
         units = chunkMarkdown(text).map(s => ({ source: s }));
         chars = text.length;
       } else {
@@ -142,6 +159,11 @@ async function createJob(user, input, opts) {
     }
 
     if (!units.length) throw new UserError('Không có nội dung để dịch.');
+    // Giới hạn số phần cho mọi loại tài liệu (PDF đã kiểm tra số trang ở trên), cùng mức max_pdf_pages.
+    const maxUnits = Number(getSetting('max_pdf_pages')) || 500;
+    if (units.length > maxUnits) {
+      throw new UserError(`Tài liệu quá dài (${units.length} phần, tối đa ${maxUnits} phần mỗi lần). Hãy chia nhỏ file.`);
+    }
     if (model.vision === 0 && (kind === 'pdf' || kind === 'image')) {
       throw new UserError(`${model.label} không đọc được ảnh. Hãy chọn model khác cho PDF/ảnh.`);
     }
@@ -150,6 +172,8 @@ async function createJob(user, input, opts) {
       kind, units: units.length, chars, bilingual: opts.mode !== 'clean', model,
     });
 
+    // Chỉ PDF/ảnh cần giữ file gốc cho worker; DOCX/TXT đã nằm trong job_units.source_text.
+    const keepFile = srcPath && (kind === 'pdf' || kind === 'image');
     const jobId = tx((d) => {
       const r = d.prepare(
         `INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
@@ -160,13 +184,18 @@ async function createJob(user, input, opts) {
       const id = Number(r.lastInsertRowid);
       const ins = d.prepare('INSERT INTO job_units(job_id, idx, source_text) VALUES (?, ?, ?)');
       units.forEach((u, i) => ins.run(id, i, u.source));
+      // Ghi file gốc TRƯỚC khi commit: worker chỉ thấy job khi file đã sẵn sàng.
+      // Copy lỗi thì transaction rollback, job không bao giờ vào hàng đợi.
+      dir = jobDir(id);
+      fs.rmSync(dir, { recursive: true, force: true }); // thư mục sót lại từ lần tạo job hỏng cùng số
+      fs.mkdirSync(dir, { recursive: true });
+      if (keepFile) fs.copyFileSync(srcPath, path.join(dir, 'source' + ext));
       return id;
     });
-
-    const dir = jobDir(jobId);
-    fs.mkdirSync(dir, { recursive: true });
-    if (srcPath) fs.copyFileSync(srcPath, path.join(dir, 'source' + ext));
     return { jobId, estimateMicro: estimate, units: units.length };
+  } catch (err) {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

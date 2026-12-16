@@ -22,7 +22,11 @@ function priceOf(m) {
     [n(m.pricing?.prompt), n(m.pricing?.completion), 1e6],
   ];
   for (const [i, o, mul] of cands) {
-    if (i > 0 && o > 0) return { input: +(i * mul).toFixed(6), output: +(o * mul).toFixed(6) };
+    if (!(i > 0 && o > 0) || !Number.isFinite(i) || !Number.isFinite(o)) continue;
+    const input = +(i * mul).toFixed(6);
+    const output = +(o * mul).toFixed(6);
+    // Làm tròn mà ra 0 thì coi như không đọc được giá.
+    if (input > 0 && output > 0) return { input, output };
   }
   return null;
 }
@@ -30,24 +34,35 @@ function priceOf(m) {
 export const POST = handler(async () => {
   await requireAdmin();
   const base = (process.env.AI_BASE_URL || '').replace(/\/+$/, '');
+  if (!base || !process.env.AI_API_KEY) return json({ error: 'Chưa cấu hình AI_BASE_URL hoặc AI_API_KEY' }, 400);
   const headers = { Authorization: `Bearer ${process.env.AI_API_KEY}` };
-  const [mr, kr] = await Promise.all([
-    fetch(`${base}/models`, { headers, cache: 'no-store' }),
-    fetch(`${base}/key`, { headers, cache: 'no-store' }).catch(() => null),
-  ]);
+  let mr, kr;
+  try {
+    [mr, kr] = await Promise.all([
+      fetch(`${base}/models`, { headers, cache: 'no-store', signal: AbortSignal.timeout(15_000) }),
+      fetch(`${base}/key`, { headers, cache: 'no-store', signal: AbortSignal.timeout(15_000) }).catch(() => null),
+    ]);
+  } catch {
+    return json({ error: 'Không kết nối được proxy AI' }, 502);
+  }
   if (!mr.ok) return json({ error: `Proxy trả lỗi ${mr.status}: ${(await mr.text()).slice(0, 300)}` }, 502);
   const data = await mr.json();
   const ids = (data.data || []).map(m => m.id).filter(id => /^(google|codex)\//.test(id));
   // Bỏ model ảnh / video / nhạc / giọng nói — không dùng để dịch văn bản.
   const chatIds = ids.filter(id => !/image|banana|imagen|veo|lyria|tts|live|transcribe|embedding|music|video|audio/i.test(id));
   const ins = getDb().prepare('INSERT OR IGNORE INTO models(id, label, enabled, sort_order) VALUES (?, ?, 0, 200)');
-  const setPrice = getDb().prepare('UPDATE models SET input_price_per_m = ?, output_price_per_m = ? WHERE id = ?');
+  // Chỉ tự điền giá cho model chưa có giá và đang tắt. Giá admin đã nhập / model đang bật thì giữ nguyên:
+  // giá đọc từ proxy có thể sai đơn vị, admin kiểm tra rồi mới bật.
+  const setPrice = getDb().prepare(
+    `UPDATE models SET input_price_per_m = ?, output_price_per_m = ?
+     WHERE id = ? AND enabled = 0 AND input_price_per_m = 0 AND output_price_per_m = 0`
+  );
   const byId = Object.fromEntries((data.data || []).map(m => [m.id, m]));
   let added = 0, priced = 0;
   for (const id of chatIds) {
     added += Number(ins.run(id, id.split('/')[1]).changes);
     const p = priceOf(byId[id]);
-    if (p) { setPrice.run(p.input, p.output, id); priced++; }
+    if (p) priced += Number(setPrice.run(p.input, p.output, id).changes);
   }
   let key = null;
   if (kr && kr.ok) key = await kr.json().catch(() => null);

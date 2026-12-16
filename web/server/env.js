@@ -7,7 +7,12 @@ function loadEnv(file = path.join(__dirname, '..', '.env')) {
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (!m || process.env[m[1]] !== undefined) continue;
-    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    let v = m[2];
+    // Giá trị có ngoặc thì lấy nguyên trong ngoặc; không ngoặc thì bỏ chú thích " # ..." cuối dòng
+    // (giống dotenv của Next.js và env_file của Docker Compose).
+    const q = v.match(/^(['"])(.*)\1\s*(?:#.*)?$/);
+    v = q ? q[2] : v.replace(/\s+#.*$/, '').trim();
+    process.env[m[1]] = v;
   }
 }
 

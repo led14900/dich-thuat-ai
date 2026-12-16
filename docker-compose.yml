@@ -13,6 +13,12 @@ services:
     ports:
       - "127.0.0.1:3100:3000"
     restart: unless-stopped
+    # Giới hạn log container (không giữ log vô hạn trên máy).
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   worker:
     image: dich-ai:latest
@@ -23,9 +29,11 @@ services:
     volumes:
       - dich-data:/data
     command: ["node", "--disable-warning=ExperimentalWarning", "worker/index.js"]
-    # Cho trang đang dịch dở thời gian dừng gọn.
-    stop_grace_period: 30s
+    # Nhận lệnh dừng: worker không nhận trang mới, đợi trang đang dịch xong rồi đưa job về hàng đợi.
+    # Một lượt gọi AI có thể mất cả phút nên cho 2 phút; quá hạn Docker mới giết, trang dở được dịch lại sau.
+    stop_grace_period: 120s
     restart: unless-stopped
+    logging: *logging
 
 # Named volume (không bind vào ổ Windows): SQLite ở chế độ WAL cần file system Linux thật.
 volumes:
