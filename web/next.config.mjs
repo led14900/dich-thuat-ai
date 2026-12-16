@@ -11,6 +11,18 @@ const nextConfig = {
   // Code server dùng CommonJS + node:sqlite; để Node tự require, không bundle.
   serverExternalPackages: ['mammoth'],
   poweredByHeader: false,
+  // Header bảo mật cơ bản: không cho nhúng trang vào iframe (chống clickjacking trang nạp tiền),
+  // trình duyệt không tự đoán kiểu file tải về, không gửi đường dẫn đầy đủ sang trang khác.
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      ],
+    }];
+  },
   experimental: {
     serverActions: { bodySizeLimit: '60mb' },
   },

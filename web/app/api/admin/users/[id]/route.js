@@ -30,6 +30,8 @@ export const POST = handler(async (req, { params }) => {
     }
   }
   if (body.action === 'block' || body.action === 'unblock') {
+    // Không cho tự khoá chính mình (đăng nhập bị chặn thì không ai mở lại được trên giao diện).
+    if (body.action === 'block' && Number(id) === Number(admin.id)) return json({ error: 'Không thể tự khoá tài khoản của mình.' }, 400);
     getDb().prepare('UPDATE users SET is_blocked = ? WHERE id = ?').run(body.action === 'block' ? 1 : 0, Number(id));
     return json({ ok: true });
   }

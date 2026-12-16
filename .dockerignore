@@ -3,6 +3,12 @@
 web/.next
 web/data
 web/.env
+**/.env.*
+!web/.env.example
+**/.nextauth-secret
+marketing
+review
+web/test
 dist
 build
 screenshots
