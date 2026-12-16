@@ -546,6 +546,7 @@ ipcMain.on('ai:abortAll', () => {
 // Single page extract text / OCR (in main process — has access to AI SDKs)
 ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer, settings, requestId }) => {
   const { buildProvider, DEFAULT_EXTRACT_PROMPT } = require('./lib/ai-translate-engine');
+  const { withMathRule } = require('./lib/providers/translate-utils');
   const provider = buildProvider(settings.aiProvider, settingsManager);
 
   // rawBuffer = fast path (ArrayBuffer from renderer, Node wraps to Buffer)
@@ -554,7 +555,7 @@ ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer,
     ? Buffer.from(new Uint8Array(rawBuffer))
     : Buffer.from(base64, 'base64');
 
-  const prompt = settings.customPrompt || DEFAULT_EXTRACT_PROMPT;
+  const prompt = withMathRule(settings.customPrompt || DEFAULT_EXTRACT_PROMPT);
   
   const controller = new AbortController();
   activeAbortControllers.set(requestId, controller);

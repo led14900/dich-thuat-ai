@@ -138,3 +138,16 @@ test('máy chủ xoá file gốc khi xong, xoá bản dịch khi lưu về trìn
   assert.ok(!fs.existsSync(jobDir(stale)));
   assert.strictEqual(d.prepare('SELECT markdown FROM job_units WHERE job_id = ?').get(stale).markdown, null);
 });
+
+test('công thức LaTeX: nhận $…$/$$…$$, không nhầm tiền đô, Word ra phương trình thật', async () => {
+  const { parseMarkdown } = require('../../lib/markdown-parser');
+  const p = parseMarkdown('Ta có $E=mc^2$ và **$x_1$**, giá $5 và $10');
+  const runs = p[0].runs;
+  assert.deepEqual(runs.filter(r => r.math).map(r => r.text), ['E=mc^2', 'x_1']);
+  assert.ok(runs.find(r => r.math && r.text === 'x_1').bold);
+  assert.ok(runs.some(r => !r.math && r.text.includes('$5 và $10')));
+  assert.deepEqual(parseMarkdown('$$\n\\frac{a}{b}\n$$'), [{ type: 'math', latex: '\\frac{a}{b}' }]);
+  const { latexToOmml } = require('../../lib/docx-math');
+  assert.match(latexToOmml('\\frac{a}{b}'), /<m:f>/);
+  assert.equal(latexToOmml('\\khongcolenhnay{x}'), null);
+});

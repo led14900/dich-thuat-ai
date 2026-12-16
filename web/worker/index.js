@@ -25,6 +25,7 @@ const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-com
 const { DEFAULT_EXTRACT_PROMPT } = require(path.join(LIB, 'ai-translate-engine'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
+const { withMathRule } = require(path.join(LIB, 'providers', 'translate-utils'));
 const { buildMarkdown } = require('../server/markdown-export');
 
 const execFileP = promisify(execFile);
@@ -89,7 +90,7 @@ async function renderPdfPage(pdfPath, pageNum, outDir) {
 
 function extractPromptFor(templateId) {
   const t = PROMPT_TEMPLATES.find(x => x.id === templateId);
-  return (t && t.prompt) || DEFAULT_EXTRACT_PROMPT;
+  return withMathRule((t && t.prompt) || DEFAULT_EXTRACT_PROMPT);
 }
 
 /** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
