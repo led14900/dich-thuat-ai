@@ -193,7 +193,10 @@ function Models() {
     try {
       const d = await api('/api/admin/models/sync', { method: 'POST' });
       setModels(d.models);
-      setMsg(`Đã thêm ${d.added} model mới, tự lấy được giá ${d.priced} model (tổng ${d.total} model chat).${keySummary(d.key)}`);
+      const unpriced = d.added - d.priced;
+      setMsg(`Đã thêm ${d.added} model mới (tổng ${d.total} model chat).`
+        + (unpriced > 0 ? ` ${unpriced} model chưa có giá: bấm Sửa, nhập giá rồi mới bật được.` : '')
+        + keySummary(d.key));
     } catch (e) { setMsg(e.message); }
   }
 
@@ -204,7 +207,7 @@ function Models() {
         <button onClick={sync} className="btn-ghost">Lấy danh sách từ nhà cung cấp</button>
         <span className="text-sm text-muted">Giá = USD / 1 triệu token, đúng giá nhà cung cấp tính bạn. Model giá 0 không bật được.</span>
       </div>
-      {msg && <p className="rounded-lg bg-paper p-3 text-sm break-all">{msg}</p>}
+      {msg && <p className="rounded-lg bg-paper p-3 text-sm [overflow-wrap:anywhere]">{msg}</p>}
       {edit && <ModelForm key={edit.__new ? '__new__' : edit.id} m={edit} onSave={save} onCancel={() => setEdit(null)} />}
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
@@ -237,12 +240,18 @@ function keySummary(k) {
   const x = k?.data || k;
   if (!x || typeof x !== 'object') return '';
   const parts = [];
-  if (x.usage != null) parts.push(`đã dùng ${usdNum(x.usage)}`);
-  if (x.limit != null) parts.push(`hạn mức ${usdNum(x.limit)}`);
+  const u = x.usage;
+  if (u && typeof u === 'object') {
+    // Gateway par.airender.vn: usage = { today: { usd, requests }, month: {...}, total: {...} }.
+    if (u.today?.usd != null) parts.push(`hôm nay ${usdNum(u.today.usd)} (${Number(u.today.requests) || 0} lượt)`);
+    if (u.month?.usd != null) parts.push(`tháng này ${usdNum(u.month.usd)}`);
+  } else if (u != null) parts.push(`đã dùng ${usdNum(u)}`); // OpenRouter: usage là một số
+  if (x.limit != null && typeof x.limit !== 'object') parts.push(`hạn mức ${usdNum(x.limit)}`);
   if (x.limit_remaining != null) parts.push(`còn ${usdNum(x.limit_remaining)}`);
+  if (x.balance != null && typeof x.balance !== 'object') parts.push(`số dư ${usdNum(x.balance)}`);
   return parts.length ? ` Khoá API: ${parts.join(', ')}.` : '';
 }
-const usdNum = (n) => (Number.isFinite(Number(n)) ? '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(n));
+const usdNum = (n) => (Number.isFinite(Number(n)) ? '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '?');
 
 function ModelForm({ m, onSave, onCancel }) {
   const isNew = !!m.__new;
