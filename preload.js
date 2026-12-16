@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // ── Listener tracking (stays in preload scope, not exposed) ──
-const ALLOWED_CHANNELS = ['files:selected', 'nav:about', 'extract:chunk', 'translate:chunk', 'usage:stats'];
+const ALLOWED_CHANNELS = ['files:selected', 'nav:about', 'extract:chunk', 'translate:chunk', 'usage:stats', 'window:state'];
 const listenerRegistry = new Map(); // channel → [{callback, wrapped}]
 
 function addListener(channel, callback) {
@@ -23,6 +23,9 @@ function removeListener(channel, callback) {
 }
 
 function removeAllListeners(channel) {
+  // Cùng danh sách trắng với on(): không cho renderer gỡ listener nội bộ của
+  // ipcRenderer trên kênh tuỳ ý.
+  if (channel && !ALLOWED_CHANNELS.includes(channel)) return;
   if (channel) {
     ipcRenderer.removeAllListeners(channel);
     listenerRegistry.delete(channel);
@@ -139,7 +142,10 @@ contextBridge.exposeInMainWorld('api', {
   // vào mới có đường dẫn, nên renderer không tự cấp quyền cho đường dẫn tuỳ ý
   // được. Trả về '' nếu không phải PDF hợp lệ.
   getPathForFile: async (file) => {
-    const p = webUtils.getPathForFile(file);
+    // Đối tượng không phải File thật (hoặc File tạo trong renderer) làm
+    // webUtils ném lỗi: coi như không có đường dẫn.
+    let p = '';
+    try { p = webUtils.getPathForFile(file); } catch { return ''; }
     if (!p) return '';
     const ok = await ipcRenderer.invoke('fs:allowDroppedFile', p);
     return ok ? p : '';

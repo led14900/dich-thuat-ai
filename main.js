@@ -13,6 +13,20 @@ nativeTheme.themeSource = 'light';
 
 app.setName('AI Translate');
 
+// Chỉ một tiến trình app được chạy: hai cửa sổ cùng giữ cache cài đặt, lịch sử,
+// thống kê, checkpoint trong RAM và cùng ghi vào userData sẽ ghi đè mất dữ
+// liệu của nhau. Mở lần hai thì đưa cửa sổ đang có lên trước.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+}
+
 // Register 'localfile:' as a privileged custom scheme BEFORE app is ready.
 // Required so that dynamic import() calls from renderer can load local ESM modules
 // (pdfjs-dist) without needing webSecurity:false.
@@ -77,7 +91,28 @@ function createWindow() {
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   }
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  // Báo trạng thái phóng to cho thanh tiêu đề tự vẽ (nhấp đúp, Win+↑/↓ cũng
+  // đổi trạng thái mà renderer không biết).
+  const sendWindowState = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:state', { maximized: mainWindow.isMaximized() });
+    }
+  };
+  mainWindow.on('maximize', sendWindowState);
+  mainWindow.on('unmaximize', sendWindowState);
+
+  // Trang bị tải lại (Ctrl+R), renderer sập, hay cửa sổ đóng: renderer mới
+  // không còn biết các yêu cầu AI cũ, để chúng chạy tiếp là tốn token vô ích.
+  const wc = mainWindow.webContents;
+  wc.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) abortAllActiveRequests();
+  });
+  wc.on('render-process-gone', () => abortAllActiveRequests());
+
+  mainWindow.on('closed', () => {
+    abortAllActiveRequests();
+    mainWindow = null;
+  });
 }
 
 let settingsManager;
@@ -88,6 +123,8 @@ let checkpointManager;
 // App Lifecycle
 // ────────────────────────────────────────
 app.whenReady().then(() => {
+  // Tiến trình thứ hai: đã gọi app.quit(), không khởi tạo gì nữa.
+  if (!gotSingleInstanceLock) return;
   // Settings and History (initialized after app is ready so safeStorage is available)
   const SettingsManager = require('./lib/settings-manager');
   settingsManager = new SettingsManager();
@@ -127,7 +164,12 @@ app.whenReady().then(() => {
       const allowedBase = path.join(projectRoot, 'node_modules');
 
       // Security: restrict to node_modules only — never allow traversal outside
-      if (!fullPath.startsWith(allowedBase + path.sep) && fullPath !== allowedBase) {
+      // So sánh không phân biệt hoa thường trên Windows (comparablePath): URL
+      // có thể mang "e:/" trong khi __dirname là "E:\" — so nguyên văn thì
+      // chặn nhầm và PDF.js không nạp được.
+      const fullKey = comparablePath(fullPath);
+      const baseKey = comparablePath(allowedBase);
+      if (!fullKey.startsWith(baseKey + path.sep) && fullKey !== baseKey) {
         console.error('[localfile] Blocked path traversal attempt:', fullPath);
         return new Response('Forbidden', { status: 403 });
       }
@@ -158,13 +200,16 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+app.on('before-quit', () => abortAllActiveRequests());
+
 // ────────────────────────────────────────
 // Menu
 // ────────────────────────────────────────
 function buildMenu() {
+  const isDev = process.argv.includes('--dev');
   const template = [
     {
-      label: 'File',
+      label: 'Tệp',
       submenu: [
         {
           label: 'Mở tài liệu...',
@@ -179,17 +224,34 @@ function buildMenu() {
         }
       ]
     },
+    // Không có menu Sửa thì trên macOS Cmd+C/V (dán API key) không chạy.
     {
-      label: 'View',
+      label: 'Chỉnh sửa',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
+        { role: 'undo', label: 'Hoàn tác' },
+        { role: 'redo', label: 'Làm lại' },
         { type: 'separator' },
-        { role: 'togglefullscreen' }
+        { role: 'cut', label: 'Cắt' },
+        { role: 'copy', label: 'Sao chép' },
+        { role: 'paste', label: 'Dán' },
+        { role: 'selectAll', label: 'Chọn tất cả' }
       ]
     },
     {
-      label: 'Help',
+      label: 'Hiển thị',
+      submenu: [
+        // Tải lại giữa lúc dịch làm mất trạng thái của lần dịch: chỉ cho ở
+        // chế độ phát triển (--dev).
+        ...(isDev ? [
+          { role: 'reload', label: 'Tải lại' },
+          { role: 'forceReload', label: 'Tải lại (bỏ cache)' },
+          { type: 'separator' },
+        ] : []),
+        { role: 'togglefullscreen', label: 'Toàn màn hình' }
+      ]
+    },
+    {
+      label: 'Trợ giúp',
       submenu: [
         {
           label: 'Về ứng dụng',
@@ -249,10 +311,12 @@ function registerRecentFiles() {
     const recent = settingsManager?.get('recentFiles');
     if (!Array.isArray(recent)) return;
 
+    // Không gọi fs.existsSync ở đây: đường dẫn trên ổ mạng đang mất kết nối
+    // làm treo khởi động cả chục giây. Đăng ký file không còn tồn tại cũng vô
+    // hại — chỉ quyền ĐỌC đúng file đó, và fs:readFile tự báo lỗi khi mở.
     for (const filePath of recent.slice(0, 50)) {
       if (typeof filePath !== 'string') continue;
       if (path.extname(filePath).toLowerCase() !== '.pdf') continue;
-      if (!fs.existsSync(filePath)) continue;
       registerAllowedPath(filePath);
     }
   } catch (err) {
@@ -273,14 +337,15 @@ function isPathAllowed(filePath, isWrite = false) {
     // 2. Safe system directories — allow writes to user's common document folders.
     //    This covers save dialogs that return paths outside explicitly registered dirs.
     //    Read access to .pdf files is ONLY granted from these safe dirs, not globally.
+    //    KHÔNG gồm cả thư mục home: userData (cài đặt có thông tin xác thực,
+    //    lịch sử) nằm trong đó. Mọi file người dùng chọn qua hộp thoại, kéo
+    //    thả hay File gần đây đã được cấp quyền theo từng file ở bước 1.
     const safeReadDirs = [
-      os.homedir(),
       app.getPath('documents'),
       app.getPath('downloads'),
       app.getPath('desktop'),
     ];
     const safeWriteDirs = [
-      os.homedir(),
       app.getPath('documents'),
       app.getPath('downloads'),
       app.getPath('desktop'),
@@ -335,6 +400,8 @@ async function openFilePicker() {
 }
 
 ipcMain.handle('dialog:openFiles', async () => {
+  // Cửa sổ đã đóng thì không có cửa sổ cha cho hộp thoại.
+  if (!mainWindow || mainWindow.isDestroyed()) return [];
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
     title: 'Chọn tài liệu cần dịch',
     filters: [
@@ -354,6 +421,7 @@ ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
   // handler này, trước đây bị ép bộ lọc .docx nên dễ lưu Markdown thành .docx.
   const name = typeof defaultName === 'string' && defaultName ? defaultName : 'output.docx';
   const isMarkdown = path.extname(name).toLowerCase() === '.md';
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     title: isMarkdown ? 'Lưu file Markdown' : 'Lưu file Word',
     defaultPath: name,
@@ -361,10 +429,14 @@ ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
       ? [{ name: 'Markdown', extensions: ['md'] }]
       : [{ name: 'Word Document', extensions: ['docx'] }]
   });
-  if (!canceled && filePath) {
-    registerAllowedPath(filePath, { write: true });
+  if (canceled || !filePath) return null;
+  // Chỉ cấp quyền ghi cho đuôi tài liệu. Gõ tay ".lnk", ".hta"... vào ô tên
+  // file thì không được cấp, nếu không shell:openPath sẽ mở được nó sau đó.
+  if (!SAVE_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) {
+    throw new Error('Chỉ lưu được file .docx, .md hoặc .txt.');
   }
-  return canceled ? null : filePath;
+  registerAllowedPath(filePath, { write: true });
+  return filePath;
 });
 
 ipcMain.handle('dialog:confirm', async (event, { message, title, type = 'question', buttons } = {}) => {
@@ -410,6 +482,10 @@ ipcMain.handle('fs:allowDroppedFile', async (event, filePath) => {
  * "Mở file Word" trong Lịch sử bị chặn với file ngoài thư mục người dùng.
  * Chỉ nhận đuôi tài liệu, không bao giờ nhận file thực thi.
  */
+// Đuôi tài liệu app được phép ghi (hộp thoại Lưu) và mở bằng ứng dụng mặc định.
+const SAVE_EXTENSIONS = ['.docx', '.md', '.txt'];
+const OPENABLE_EXTENSIONS = ['.pdf', ...SAVE_EXTENSIONS];
+
 async function isKnownOutputPath(filePath) {
   if (typeof filePath !== 'string' || !filePath || !historyManager) return false;
   const ext = path.extname(filePath).toLowerCase();
@@ -434,9 +510,10 @@ ipcMain.handle('shell:openPath', async (event, filePath) => {
       throw new Error('File không tồn tại.');
     }
     const ext = path.extname(resolvedPath).toLowerCase();
-    const dangerousExtensions = ['.exe', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.sh', '.msi', '.com', '.scr', '.pif'];
-    if (dangerousExtensions.includes(ext)) {
-      throw new Error('Không thể mở file thực thi vì lý do bảo mật.');
+    // Danh sách TRẮNG thay cho danh sách đen: trên Windows còn vô số đuôi chạy
+    // được (.lnk, .hta, .jar, .wsf, .reg, .url...) mà danh sách đen bỏ sót.
+    if (!OPENABLE_EXTENSIONS.includes(ext)) {
+      throw new Error('Chỉ mở được file tài liệu (.pdf, .docx, .md, .txt).');
     }
     // shell.openPath không ném lỗi: nó trả về chuỗi mô tả lỗi (rỗng = OK).
     const openError = await shell.openPath(resolvedPath);
@@ -523,10 +600,31 @@ ipcMain.handle('fs:stat', async (event, filePath) => {
 // "version" trong package.json) de khong bao gio lech voi ban da dong goi.
 ipcMain.handle('app:version', () => app.getVersion());
 
+/**
+ * recentFiles được nạp lại thành quyền ĐỌC lúc khởi động (registerRecentFiles),
+ * nên renderer không được tự thêm đường dẫn tuỳ ý vào đó. Chỉ giữ file đã có
+ * quyền đọc trong phiên này (người dùng chọn/thả) hoặc đã nằm sẵn trong danh
+ * sách trước đó.
+ */
+function sanitizeRecentFiles(list) {
+  if (!Array.isArray(list)) return list;
+  const prev = settingsManager.get('recentFiles');
+  const known = new Set((Array.isArray(prev) ? prev : [])
+    .filter(p => typeof p === 'string').map(comparablePath));
+  return list.filter(p => typeof p === 'string' && p
+    && (allowedReadPaths.has(comparablePath(p)) || known.has(comparablePath(p))));
+}
+
 ipcMain.handle('settings:load', () => settingsManager.getAll());
-ipcMain.handle('settings:save', (event, settings) => settingsManager.saveAll(settings));
+ipcMain.handle('settings:save', (event, settings) => {
+  if (settings && typeof settings === 'object' && 'recentFiles' in settings) {
+    settings = { ...settings, recentFiles: sanitizeRecentFiles(settings.recentFiles) };
+  }
+  return settingsManager.saveAll(settings);
+});
 ipcMain.handle('settings:get', (event, key) => settingsManager.get(key));
-ipcMain.handle('settings:set', (event, key, value) => settingsManager.set(key, value));
+ipcMain.handle('settings:set', (event, key, value) =>
+  settingsManager.set(key, key === 'recentFiles' ? sanitizeRecentFiles(value) : value));
 
 // AI Connection Test & Model Listing
 ipcMain.handle('ai:testConnection', async (event, { provider, model }) => {
@@ -541,27 +639,59 @@ ipcMain.handle('ai:listModels', async (event, { provider }) => {
 
 // History
 ipcMain.handle('history:getAll', (event, { page, pageSize } = {}) => historyManager.getAll(page, pageSize));
+// outputPath trong Lịch sử được isKnownOutputPath tin để cho mở file
+// (shell:openPath), nên chỉ nhận đích người dùng đã chọn trong hộp thoại Lưu.
+function acceptableOutputPath(p) {
+  return typeof p === 'string' && (p === '' || allowedWritePaths.has(comparablePath(p)));
+}
+
 ipcMain.handle('history:add', async (event, item) => {
+  if (item && !acceptableOutputPath(item.outputPath ?? '')) item = { ...item, outputPath: '' };
   const id = await historyManager.addEntry(item);
 
   // Lich su giu anh chup tong (nguoi dung thay "10/10 trang"), con thong ke
   // phai giu so gia tang cua rieng phien nay, khong thi "Chay tiep" cong lai
   // ca trang cua lan truoc.
-  await statsManager.addRecord({
-    ...item,
-    documentKey: documentKeyFor(item.inputFile),
-    pagesProcessed: item.pagesDelta ?? item.pagesProcessed,
-  });
+  // Mục Lịch sử đã ghi xong: lỗi ghi thống kê không được làm cả lệnh báo hỏng,
+  // nếu không renderer không nhận được id, giữ checkpoint và lần sau ghi thêm
+  // một mục Lịch sử trùng.
+  try {
+    await statsManager.addRecord({
+      ...item,
+      documentKey: documentKeyFor(item.inputFile),
+      pagesProcessed: item.pagesDelta ?? item.pagesProcessed,
+    });
+  } catch (err) {
+    console.error('Không ghi được thống kê cho mục lịch sử:', err);
+  }
   return id;
 });
-ipcMain.handle('history:updateOutputPath', (event, { id, outputPath }) => historyManager.updateOutputPath(id, outputPath));
-ipcMain.handle('history:updateEntry', (event, { id, fields }) => historyManager.updateEntry(id, fields));
+ipcMain.handle('history:updateOutputPath', (event, { id, outputPath }) => {
+  if (!acceptableOutputPath(outputPath)) {
+    throw new Error('Đường dẫn lưu file không hợp lệ hoặc không được phép.');
+  }
+  return historyManager.updateOutputPath(id, outputPath);
+});
+ipcMain.handle('history:updateEntry', (event, { id, fields } = {}) => {
+  if (fields && typeof fields === 'object' && 'outputPath' in fields
+      && !acceptableOutputPath(fields.outputPath)) {
+    const { outputPath, ...rest } = fields;
+    fields = rest;
+  }
+  return historyManager.updateEntry(id, fields);
+});
 ipcMain.handle('history:getMarkdown', (event, id) => historyManager.getMarkdown(id));
 // Xoá mục lịch sử thì xoá luôn checkpoint của lần dịch đó, nếu không phần đã
 // dịch vẫn nằm trên đĩa và app vẫn hỏi "Chạy tiếp" cho thứ người dùng đã xoá.
 ipcMain.handle('history:delete', async (event, id) => {
   const entry = await historyManager.deleteEntry(id);
-  if (entry?.runId) checkpointManager.clear(entry.runId);
+  // "Chạy tiếp" dùng lại runId nhưng mỗi phiên có mục Lịch sử riêng: còn mục
+  // khác cùng runId thì checkpoint vẫn là của nó (phần dịch dang dở mới hơn),
+  // không xoá. (clear() là hàm đồng bộ.)
+  if (entry?.runId) {
+    const { items } = await historyManager.getAll();
+    if (!items.some(h => h.runId === entry.runId)) checkpointManager.clear(entry.runId);
+  }
   // Xoá nốt phần thống kê, nếu không người dùng xoá mục trong Lịch sử xong mở
   // Thống kê vẫn thấy y nguyên chi phí của lần dịch đó.
   if (entry) await statsManager.deleteForHistoryEntries([entry]);
@@ -615,15 +745,49 @@ ipcMain.handle('docx:generate', async (event, { pages, settings, outputPath } = 
   return generator.generate(pages, outputPath);
 });
 
-// Track active AI requests for abort support
-const activeAbortControllers = new Map();
+// Track active AI requests for abort support. Dùng Set chứ không Map theo
+// requestId: requestId do renderer gửi, thiếu hoặc trùng thì controller trước
+// bị ghi đè và không bao giờ bị huỷ nữa.
+const activeAbortControllers = new Set();
 
-ipcMain.on('ai:abortAll', () => {
-  for (const [id, controller] of activeAbortControllers) {
-    controller.abort();
+function abortAllActiveRequests() {
+  for (const controller of activeAbortControllers) {
+    try { controller.abort(); } catch { /* bỏ qua */ }
   }
   activeAbortControllers.clear();
-});
+}
+
+ipcMain.on('ai:abortAll', () => abortAllActiveRequests());
+
+// SDK/provider có thể báo huỷ bằng tên khác hoặc bọc lại lỗi: tin vào chính
+// tín hiệu huỷ trước.
+function isAbortError(err, controller) {
+  return controller.signal.aborted || err?.name === 'AbortError' || err?.code === 'ABORT_ERR';
+}
+
+/**
+ * Model của LẦN DỊCH: renderer gửi kèm bản cài đặt chụp lúc bắt đầu. Đổi model
+ * trong Cài đặt giữa chừng thì các trang sau vẫn dùng đúng model đã ghi vào
+ * Lịch sử. (Khoá API / endpoint vẫn đọc từ cài đặt hiện tại.)
+ */
+function runModelOf(settings) {
+  const key = { 'vertex-ai': 'vertexAI', 'gemini-api': 'geminiAPI', 'openai-compatible': 'openaiCompatible' }[settings?.aiProvider];
+  const model = key ? settings?.[key]?.model : null;
+  return typeof model === 'string' && model.trim() ? model : null;
+}
+
+/** Ảnh trang từ renderer: dùng thẳng vùng nhớ, không chép hai lần. */
+function pageImageBuffer(rawBuffer, base64) {
+  if (rawBuffer) {
+    if (Buffer.isBuffer(rawBuffer)) return rawBuffer;
+    if (ArrayBuffer.isView(rawBuffer)) {
+      return Buffer.from(rawBuffer.buffer, rawBuffer.byteOffset, rawBuffer.byteLength);
+    }
+    if (rawBuffer instanceof ArrayBuffer) return Buffer.from(rawBuffer);
+  }
+  if (typeof base64 === 'string' && base64) return Buffer.from(base64, 'base64');
+  throw new Error('Thiếu dữ liệu ảnh trang.');
+}
 
 // ============================================================================
 // AI PROCESSING HANDLERS
@@ -640,18 +804,16 @@ ipcMain.on('ai:abortAll', () => {
 ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer, settings, requestId }) => {
   const { buildProvider, DEFAULT_EXTRACT_PROMPT } = require('./lib/ai-translate-engine');
   const { withMathRule } = require('./lib/providers/translate-utils');
-  const provider = buildProvider(settings.aiProvider, settingsManager);
+  const provider = buildProvider(settings.aiProvider, settingsManager, runModelOf(settings));
 
   // rawBuffer = fast path (ArrayBuffer from renderer, Node wraps to Buffer)
   // base64 = legacy fallback
-  const buf = rawBuffer
-    ? Buffer.from(new Uint8Array(rawBuffer))
-    : Buffer.from(base64, 'base64');
+  const buf = pageImageBuffer(rawBuffer, base64);
 
   const prompt = withMathRule(settings.customPrompt || DEFAULT_EXTRACT_PROMPT);
   
   const controller = new AbortController();
-  activeAbortControllers.set(requestId, controller);
+  activeAbortControllers.add(controller);
 
   try {
     const { text, usageStats } = await provider.processImageStream(buf, prompt, (chunk) => {
@@ -665,10 +827,10 @@ ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer,
 
     return text;
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Đã hủy');
+    if (isAbortError(err, controller)) throw new Error('Đã hủy');
     throw new Error(`Trích xuất lỗi: ${err.message}`);
   } finally {
-    activeAbortControllers.delete(requestId);
+    activeAbortControllers.delete(controller);
   }
 });
 
@@ -676,10 +838,10 @@ ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer,
 // Single page translation (in main process)
 ipcMain.handle('ai:translateText', async (event, { pageNum, text, targetLang, settings, requestId }) => {
   const { buildProvider } = require('./lib/ai-translate-engine');
-  const provider = buildProvider(settings.aiProvider, settingsManager);
+  const provider = buildProvider(settings.aiProvider, settingsManager, runModelOf(settings));
 
   const controller = new AbortController();
-  activeAbortControllers.set(requestId, controller);
+  activeAbortControllers.add(controller);
 
   try {
     const { text: resultText, bilingualSections, usageStats } = await provider.translateTextStream(
@@ -703,9 +865,9 @@ ipcMain.handle('ai:translateText', async (event, { pageNum, text, targetLang, se
 
     return result;
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Đã hủy');
-    throw new Error(`Dịch Lỗi: ${err.message}`);
+    if (isAbortError(err, controller)) throw new Error('Đã hủy');
+    throw new Error(`Dịch lỗi: ${err.message}`);
   } finally {
-    activeAbortControllers.delete(requestId);
+    activeAbortControllers.delete(controller);
   }
 });

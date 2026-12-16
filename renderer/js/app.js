@@ -4,7 +4,42 @@
  */
 window.App = (() => {
   let currentRecentPage = 1;
+  // Đang kiểm tra kết nối / khởi động lần dịch: trong lúc này cũng không được
+  // mở tài liệu khác (isRunning() của TranslateController chưa bật).
+  let startInProgress = false;
+  // Khôi phục lần dịch bị đứt chạy nền lúc mở app; bắt đầu dịch phải đợi nó
+  // xong, không thì "Chạy tiếp" cùng runId đụng lúc nó đang ghi Lịch sử.
+  let recoveryDone = Promise.resolve();
+  // Lần kiểm tra kết nối thành công gần nhất: mỗi lần kiểm tra là một yêu cầu
+  // thật tới model (tốn token, tốn lượt RPM), không cần gọi lại mỗi lần bấm dịch.
+  let lastConnectionOk = { key: null, at: 0 };
+  const CONNECTION_OK_TTL_MS = 10 * 60 * 1000;
+
+  /** Nạp lại danh sách mẫu prompt (người dùng có thể vừa sửa trong Cài đặt). */
+  function syncPromptTemplates(settings) {
+    const promptSelect = document.getElementById('preview-prompt-template');
+    if (!promptSelect || !Array.isArray(settings?.promptTemplates)) return;
+    // Tên mẫu prompt do người dùng đặt: escape trước khi đưa vào innerHTML.
+    const esc = UIManager.escapeHtml;
+    promptSelect.innerHTML = settings.promptTemplates.map(t =>
+      `<option value="${esc(t.id)}">${esc(t.name)}</option>`
+    ).join('');
+    promptSelect.value = settings.activePromptTemplate || 'default';
+    if (!promptSelect.value && promptSelect.options.length) promptSelect.selectedIndex = 0;
+  }
+
   async function init() {
+    // Window controls — gắn TRƯỚC mọi await: thanh tiêu đề tự vẽ, nếu đọc cài
+    // đặt / lịch sử lỗi mà nút chưa gắn thì không đóng được cửa sổ.
+    document.getElementById('btn-minimize')?.addEventListener('click', () => window.api.window.minimize());
+    document.getElementById('btn-maximize')?.addEventListener('click', () => window.api.window.maximize());
+    // Đồng bộ nhãn nút với trạng thái thật (nhấp đúp thanh tiêu đề, Win+↑/↓).
+    window.api.on('window:state', ({ maximized } = {}) => {
+      const btn = document.getElementById('btn-maximize');
+      if (btn) btn.title = maximized ? 'Khôi phục' : 'Phóng to';
+    });
+    document.getElementById('btn-close')?.addEventListener('click', () => window.api.window.close());
+
     // Load settings
     const settings = await window.api.settings.load();
 
@@ -13,26 +48,17 @@ window.App = (() => {
     if (window.DashboardUI) await DashboardUI.init();
 
     // Populate prompt templates dropdown
-    const promptSelect = document.getElementById('preview-prompt-template');
-    if (promptSelect && settings.promptTemplates) {
-      // Tên mẫu prompt do người dùng đặt: escape trước khi đưa vào innerHTML.
-      const esc = UIManager.escapeHtml;
-      promptSelect.innerHTML = settings.promptTemplates.map(t => 
-        `<option value="${esc(t.id)}">${esc(t.name)}</option>`
-      ).join('');
-      promptSelect.value = settings.activePromptTemplate || 'default';
-    }
-
-    // Window controls
-    document.getElementById('btn-minimize')?.addEventListener('click', () => window.api.window.minimize());
-    document.getElementById('btn-maximize')?.addEventListener('click', () => window.api.window.maximize());
-    document.getElementById('btn-close')?.addEventListener('click', () => window.api.window.close());
+    syncPromptTemplates(settings);
 
     // Nav items. Nút Lịch sử / Thống kê đã có listener riêng (HistoryUI,
     // DashboardUI tự gắn khi tạo nút) — gắn thêm ở đây là showView hai lần.
     document.querySelectorAll('.nav-item[data-view]:not(#nav-history):not(#nav-dashboard)').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const view = btn.dataset.view;
+        let view = btn.dataset.view;
+        // Đang dịch mà bấm "Xem trước": quay lại màn hình tiến độ. Sidebar không
+        // có mục riêng cho nó, rời đi lúc đang Tạm dừng là mất đường quay lại
+        // để Tiếp tục hay Huỷ.
+        if (view === 'preview' && TranslateController.isRunning?.()) view = 'convert';
         // Don't navigate to preview/convert/complete via nav if no file loaded
         if ((view === 'preview' || view === 'convert' || view === 'complete') && !PDFRenderer.getCurrentFilePath()) {
           UIManager.toast('Vui lòng chọn file tài liệu trước', 'warning');
@@ -42,6 +68,17 @@ window.App = (() => {
           await SettingsUI.loadAndRender();
         }
         UIManager.showView(view);
+      });
+    });
+
+    // Liên kết ngoài ở màn Giới thiệu: gắn bằng addEventListener thay cho
+    // onclick nội tuyến trong HTML (để sau này siết được CSP).
+    document.querySelectorAll('[data-external-url]').forEach(el => {
+      const open = () => window.api.shell.openExternal(el.dataset.externalUrl)
+        .catch(err => UIManager.toast(`Không mở được liên kết: ${err.message}`, 'error'));
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
       });
     });
 
@@ -84,7 +121,14 @@ window.App = (() => {
     // Start convert from preview
     // Khoá trong lúc kiểm tra kết nối / khởi động: bấm đúp (hoặc Ctrl+Enter
     // liên tục) từng mở hai lần dịch chồng nhau và gọi API hai lần.
-    let startInProgress = false;
+    const setStartButtonsBusy = (busy) => {
+      // Nút chính còn bị khoá khi chưa chọn trang nào (PDFRenderer quản lý).
+      const noPages = !PDFRenderer.getSelectedPages().length;
+      for (const id of ['btn-start-convert', 'btn-start-convert-header']) {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = busy || (id === 'btn-start-convert' && noPages);
+      }
+    };
     document.getElementById('btn-start-convert')?.addEventListener('click', async () => {
       if (startInProgress) return;
       if (TranslateController.isRunning?.()) {
@@ -99,10 +143,13 @@ window.App = (() => {
         UIManager.toast('Chưa chọn trang nào', 'warning'); return;
       }
       startInProgress = true;
+      // Cho thấy nút đang bận, khỏi tưởng bấm không ăn.
+      setStartButtonsBusy(true);
       try {
         await startConvertFromPreview(filePath, pages);
       } finally {
         startInProgress = false;
+        setStartButtonsBusy(false);
       }
     });
 
@@ -124,22 +171,34 @@ window.App = (() => {
 
       await window.api.settings.save(settings);
 
-      UIManager.toast('Đang kiểm tra kết nối AI...', 'info');
-      try {
-        // BUG-06 fix: use provider-specific model, not the stale global settings.model
-        const providerModel = ProviderUtils.resolveProviderModel(settings);
-        const testRes = await window.api.ai.testConnection({
-          provider: ProviderUtils.getProviderId(settings),
-          model: providerModel,
-        });
-        if (!testRes.success) {
-          UIManager.toast(`Lỗi AI: ${testRes.message}. Vui lòng kiểm tra Cài đặt!`, 'error');
+      // BUG-06 fix: use provider-specific model, not the stale global settings.model
+      const providerId = ProviderUtils.getProviderId(settings);
+      const providerModel = ProviderUtils.resolveProviderModel(settings);
+      // Khoá gồm cả cấu hình của provider (khoá API, endpoint...): đổi cấu
+      // hình là kiểm tra lại. Chỉ giữ trong bộ nhớ.
+      const connKey = JSON.stringify([providerId, providerModel,
+        settings[ProviderUtils.getProviderMeta(settings).configKey] || null]);
+      if (lastConnectionOk.key !== connKey || Date.now() - lastConnectionOk.at > CONNECTION_OK_TTL_MS) {
+        UIManager.toast('Đang kiểm tra kết nối AI...', 'info');
+        try {
+          const testRes = await window.api.ai.testConnection({
+            provider: providerId,
+            model: providerModel,
+          });
+          if (!testRes.success) {
+            lastConnectionOk = { key: null, at: 0 };
+            UIManager.toast(`Lỗi AI: ${testRes.message}. Vui lòng kiểm tra Cài đặt!`, 'error');
+            return;
+          }
+          lastConnectionOk = { key: connKey, at: Date.now() };
+        } catch (err) {
+          UIManager.toast(`Lỗi hệ thống: ${err.message}`, 'error');
           return;
         }
-      } catch (err) {
-        UIManager.toast(`Lỗi hệ thống: ${err.message}`, 'error');
-        return;
       }
+
+      // Đợi khôi phục lần dịch dang dở (lúc mở app) xong rồi mới bắt đầu.
+      await recoveryDone.catch(() => {});
 
       // Không chờ cả lần dịch: startConvert tự đánh dấu "đang chạy" ngay
       // trước await đầu tiên (isRunning() chặn lần bấm tiếp theo), còn khoá ở
@@ -190,7 +249,8 @@ window.App = (() => {
 
     document.getElementById('btn-open-docx')?.addEventListener('click', () => {
       const p = TranslateController.getLastOutputPath();
-      if (p) window.api.shell.openPath(p)
+      if (!p) { UIManager.toast('Hãy lưu file Word (.docx) trước.', 'warning'); return; }
+      window.api.shell.openPath(p)
         .catch(err => UIManager.toast(`Không mở được file: ${err.message}`, 'error'));
     });
     
@@ -230,7 +290,8 @@ window.App = (() => {
 
     document.getElementById('btn-open-folder')?.addEventListener('click', () => {
       const p = TranslateController.getLastOutputPath();
-      if (p) window.api.shell.showInFolder(p)
+      if (!p) { UIManager.toast('Hãy lưu file Word (.docx) trước.', 'warning'); return; }
+      window.api.shell.showInFolder(p)
         .catch(err => UIManager.toast(`Không mở được thư mục: ${err.message}`, 'error'));
     });
     document.getElementById('btn-convert-another')?.addEventListener('click', () => UIManager.showView('home'));
@@ -268,7 +329,7 @@ window.App = (() => {
     // Chỉ dọn khi khôi phục KHÔNG có lần nào hỏng: dọn sau một lần khôi phục
     // hỏng là xoá mất checkpoint chưa từng vào Lịch sử. Để lần khởi động sau
     // thử lại.
-    TranslateController.recoverUnfinishedRuns()
+    recoveryDone = TranslateController.recoverUnfinishedRuns()
       .then(res => {
         if (res && res.failed > 0) {
           console.warn(`Còn ${res.failed} lần dịch dang dở chưa khôi phục được — tạm không dọn checkpoint.`);
@@ -291,11 +352,16 @@ window.App = (() => {
       // Don't trigger shortcuts when typing in inputs/textareas
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      // Đang mở hộp thoại xem trước: phím tắt của màn hình bên dưới không chạy.
+      const modalOpen = [...document.querySelectorAll('.modal-overlay')]
+        .some(m => m.style.display && m.style.display !== 'none');
+      if (modalOpen) return;
 
       const activeView = document.querySelector('.view.active')?.id;
+      const key = (e.key || '').toLowerCase();
 
-      // Ctrl+O — Open file (global)
-      if (e.ctrlKey && e.key === 'o') {
+      // Ctrl+O — Open file (global). Cmd trên macOS; Caps Lock cho ra 'O'.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'o') {
         e.preventDefault();
         document.getElementById('btn-browse')?.click();
       }
@@ -310,7 +376,9 @@ window.App = (() => {
         TranslateController.cancel();
       }
       // Space — Pause/Resume (convert view)
-      if (e.key === ' ' && activeView === 'view-convert') {
+      // Đang đứng trên một nút thì Space là bấm nút đó (ví dụ Huỷ), không phải
+      // Tạm dừng.
+      if (e.key === ' ' && activeView === 'view-convert' && tag !== 'BUTTON') {
         e.preventDefault();
         TranslateController.togglePause();
       }
@@ -357,17 +425,19 @@ window.App = (() => {
     }
 
     const filePath = paths[0];
-    const ext = filePath.split('.').pop().toLowerCase();
+    // Cùng cách kiểm tra với drag-drop.js: phải có đuôi ".pdf", không chỉ
+    // kết thúc bằng chữ "pdf".
+    const isPdf = typeof filePath === 'string' && filePath.toLowerCase().endsWith('.pdf');
 
     // Đang dịch thì không mở tài liệu khác: lần dịch kết xuất từng trang từ
     // tài liệu đang mở, đổi giữa chừng là dịch trang của file khác mà ghi vào
     // lịch sử của file cũ.
-    if (window.TranslateController?.isRunning?.()) {
+    if (startInProgress || window.TranslateController?.isRunning?.()) {
       UIManager.toast('Đang dịch tài liệu — hãy đợi xong hoặc bấm Huỷ trước khi mở file khác.', 'warning');
       return;
     }
 
-    if (ext === 'pdf') {
+    if (isPdf) {
       UIManager.toast('Đang tải PDF...', 'info');
       try {
         const { pageCount, fileSize } = await PDFRenderer.loadFile(filePath);
@@ -385,9 +455,13 @@ window.App = (() => {
         document.getElementById('preview-meta').textContent = `${pageCount} trang · ${UIManager.formatSize(fileSize)}`;
         
         const settings = await window.api.settings.load();
+        syncPromptTemplates(settings);
         const previewLangDropdown = document.getElementById('preview-target-lang');
         if (previewLangDropdown) {
-          previewLangDropdown.value = settings.translateLanguage !== undefined ? settings.translateLanguage : 'Tiếng Việt';
+          const desiredLang = settings.translateLanguage !== undefined ? settings.translateLanguage : 'Tiếng Việt';
+          previewLangDropdown.value = desiredLang;
+          // Giá trị lạ không có trong danh sách thì ô chọn bị trắng: về mặc định.
+          if (previewLangDropdown.value !== desiredLang) previewLangDropdown.value = 'Tiếng Việt';
         }
         // Khôi phục cả ngôn ngữ nguồn, không thì lần dịch sau lặng lẽ quay về
         // "auto" dù lần trước người dùng đã chọn cụ thể.
@@ -475,6 +549,17 @@ window.App = (() => {
       const item = document.createElement('div');
       item.className = 'recent-item';
       item.onclick = () => App.openRecent(f);
+      // Dùng được bằng bàn phím (Tab rồi Enter/Space), và rê chuột thấy đủ
+      // đường dẫn khi bị cắt.
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
+      item.title = f;
+      item.onkeydown = (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          App.openRecent(f);
+        }
+      };
       
       const icon = document.createElement('div');
       icon.className = 'recent-item-icon';

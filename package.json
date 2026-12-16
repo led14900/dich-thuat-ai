@@ -33,6 +33,7 @@
   "build": {
     "appId": "com.aitranslate.app",
     "productName": "AI Translate",
+    "copyright": "Copyright © 2026 AI Translate",
     "directories": {
       "output": "dist"
     },
@@ -60,8 +61,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "signAndEditExecutable": true,
-      "legalTrademarks": "Copyright 2026 AI Translate"
+      "signAndEditExecutable": true
     },
     "nsis": {
       "oneClick": false,

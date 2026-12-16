@@ -47,8 +47,8 @@
 }
 .translate-output::after {
   content: '|';
-  position: absolute;
-  bottom: var(--space-md);
+  /* Nằm ngay sau ký tự cuối (inline), không ghim ở đáy khung đè lên chữ. */
+  position: static;
   margin-left: 2px;
   animation: blink 1s step-end infinite;
   color: var(--accent);
@@ -61,9 +61,10 @@
   50% { opacity: 0; }
 }
 
+/* Gộp scale vào keyframe: animation transform đè mất scale(1.05) khai báo riêng. */
 @keyframes bounceDZ {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+  0%, 100% { transform: scale(1.05) translateY(0); }
+  50% { transform: scale(1.05) translateY(-10px); }
 }
 
 .dropzone:hover .dz-icon-container,
@@ -270,7 +271,7 @@
   transition: background var(--trans-fast);
 }
 
-.recent-item:hover { background: var(--glass); }
+.recent-item:hover { background: var(--bg-card-hover); }
 
 .recent-item-icon { font-size: 20px; }
 
@@ -358,7 +359,7 @@
   transition: background var(--trans-fast);
 }
 .page-card-preview-btn:hover {
-  background: var(--glass);
+  background: var(--bg-card-hover);
 }
 
 .page-card-preview-area {
@@ -372,7 +373,9 @@
   border-radius: var(--radius-sm);
   margin-top: var(--space-xs);
   white-space: pre-wrap;
-  word-break: break-all;
+  /* break-all cắt đôi cả từ thường; chỉ ngắt giữa từ khi chuỗi quá dài (URL). */
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .page-card-preview-area.open {

@@ -45,17 +45,15 @@ async function main() {
 
     // Tạo và ghi file ICO chuẩn bằng png-to-ico
     console.log('Đang chuyển đổi sang định dạng ICO đa độ phân giải...');
-    const tempPngPath = path.join(__dirname, '..', 'build', 'temp_icon.png');
-    fs.writeFileSync(tempPngPath, pngBuffer);
-    
-    const icoData = await pngToIco(tempPngPath);
+    // Dùng luôn build/icon_transparent.png vừa ghi ở trên, không tạo file
+    // tạm: trước đây lỗi giữa chừng để lại build/temp_icon.png.
+    const icoData = await pngToIco(destPngs[1]);
     destIcos.forEach(dest => {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, icoData);
       console.log(`Đã tạo ICO: ${dest}`);
     });
-    
-    fs.unlinkSync(tempPngPath);
+
     console.log('Hoàn thành cập nhật icon ứng dụng!');
   } catch (err) {
     console.error('Lỗi khi sinh icon:', err);

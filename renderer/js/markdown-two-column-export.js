@@ -54,7 +54,9 @@ window.MarkdownTwoColumnExport = (() => {
    * cột ma khiến các hàng lệch nhau.
    */
   function escapeCell(text) {
-    return (text || '')
+    // trim TRƯỚC khi đổi xuống dòng thành <br>: trim sau thì xuống dòng ở đầu
+    // /cuối đoạn đã thành <br> và không cắt được nữa.
+    return String(text ?? '').trim()
       // Dấu `|` chỉ được coi là đã thoát khi đứng sau một số LẺ dấu `\`. Nội
       // dung đã có sẵn `\|` mà thoát thêm lần nữa thành `\\|` thì gạch chéo tự
       // thoát nhau và `|` lại thành dấu phân cột. Không thoát mọi `\` vì sẽ làm
@@ -62,8 +64,7 @@ window.MarkdownTwoColumnExport = (() => {
       .replace(/(\\*)\|/g, (m, bs) => (bs.length % 2 === 0 ? `${bs}\\|` : m))
       .replace(/\r\n?/g, '\n')
       .replace(/\n{2,}/g, '<br><br>')
-      .replace(/\n/g, '<br>')
-      .trim();
+      .replace(/\n/g, '<br>');
   }
 
   return { build, escapeCell };

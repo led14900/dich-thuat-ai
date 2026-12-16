@@ -9,7 +9,6 @@ window.PDFRenderer = (() => {
   const selectedPages = new Set();
   let totalPages = 0;
   let currentPageNum = 1;
-  const thumbnailCache = new Map();
   let thumbnailObserver = null;
   // Giữ cả loadingTask, không chỉ proxy: chỉ loadingTask.destroy() mới thật sự
   // giải phóng worker và bộ nhớ của tài liệu cũ.
@@ -17,29 +16,20 @@ window.PDFRenderer = (() => {
   // Đường dẫn cmaps của PDF.js. Không gắn vào pdfjsLib được: đó là module
   // namespace (không mở rộng được), phép gán trước đây bị bỏ qua âm thầm.
   let cMapUrl = null;
+  // Font chuẩn (Symbol, ZapfDingbats, Times...) cho PDF không nhúng font:
+  // thiếu thì PDF.js thay glyph sai và ảnh gửi OCR sai ký hiệu.
+  let standardFontDataUrl = null;
   // Mỗi lần loadFile tăng số này; kết quả của lần tải cũ về muộn sẽ bị bỏ.
   let loadGeneration = 0;
   // Mức zoom đang xem, để bấm thumbnail không nhảy về 1.4 trong khi nhãn
   // zoom vẫn ghi mức cũ.
   let currentScale = 1.4;
 
-  // Trần cache thumbnail. Trước đây Map này không có giới hạn, nên cuộn hết
-  // 2500 trang là giữ 2500 data URL PNG — hàng trăm MB nằm lại vô thời hạn.
-  const THUMBNAIL_CACHE_MAX = 80;
-
   // Cạnh dài tối đa của ảnh gửi cho AI, khớp với BaseProvider.MAX_IMAGE_EDGE.
   // Render thẳng ở mức này thay vì render 300–600 DPI rồi mới thu nhỏ: A4 ở
   // 300 DPI là canvas RGBA ~35 MB, ở 600 DPI là ~139 MB. Với 5 trang song song
   // thì riêng canvas đã gần 700 MB — rồi tất cả bị vứt đi sau khi thu nhỏ.
   const OCR_MAX_EDGE = 2000;
-
-  function rememberThumbnail(pageNum, dataUrl) {
-    thumbnailCache.set(pageNum, dataUrl);
-    // Map giữ thứ tự chèn, nên khoá đầu tiên là khoá cũ nhất.
-    while (thumbnailCache.size > THUMBNAIL_CACHE_MAX) {
-      thumbnailCache.delete(thumbnailCache.keys().next().value);
-    }
-  }
 
   async function loadPdfJs() {
     if (pdfjsLib) return pdfjsLib;
@@ -59,6 +49,7 @@ window.PDFRenderer = (() => {
       const pdfPath = `localfile:///${rootPath}node_modules/pdfjs-dist/build/pdf.min.mjs`;
       const workerPath = `localfile:///${rootPath}node_modules/pdfjs-dist/build/pdf.worker.min.mjs`;
       const cMapPath = `localfile:///${rootPath}node_modules/pdfjs-dist/cmaps/`;
+      const standardFontsPath = `localfile:///${rootPath}node_modules/pdfjs-dist/standard_fonts/`;
 
       // Dynamic import of ESM module via localfile: protocol
       const pdfMod = await import(pdfPath);
@@ -71,6 +62,7 @@ window.PDFRenderer = (() => {
 
       // Store cMapUrl for later use in getDocument()
       cMapUrl = cMapPath;
+      standardFontDataUrl = standardFontsPath;
     } catch (err) {
       throw new Error(`Không thể tải PDF.js. Hãy chạy: npm install\n${err.message}`);
     }
@@ -86,12 +78,16 @@ window.PDFRenderer = (() => {
    */
   async function loadFile(filePath) {
     const myGeneration = ++loadGeneration;
-    // Cache thumbnail theo số trang, không theo nội dung: mở lại cùng đường dẫn
-    // sau khi file bị thay sẽ hiện thumbnail cũ, nên luôn xoá khi tải file.
-    thumbnailCache.clear();
+    // Sau MỖI await phải kiểm tra còn là lần tải mới nhất không: lần tải cũ
+    // thức dậy muộn sẽ xoá trạng thái (đường dẫn, trang chọn, thumbnail) của
+    // tài liệu mới.
+    const ensureLatest = () => {
+      if (myGeneration !== loadGeneration) throw new Error('Đã mở tài liệu khác');
+    };
     // Mở file thứ hai mà không huỷ file thứ nhất thì worker, font và ảnh của
     // tài liệu cũ nằm lại cho tới khi đóng app.
     await destroyCurrentDocument();
+    ensureLatest();
     // Chưa gán currentFilePath cho tới khi tải xong: đọc lỗi giữa chừng mà
     // đường dẫn mới đã được ghi thì app tưởng đang mở file đó.
     currentFilePath = null;
@@ -101,6 +97,7 @@ window.PDFRenderer = (() => {
     if (panel) panel.innerHTML = '';
 
     const lib = await loadPdfJs();
+    ensureLatest();
 
     // Read file via IPC (main process has fs access)
     const fileBuffer = await window.api.fs.readFile(filePath);
@@ -123,10 +120,19 @@ window.PDFRenderer = (() => {
       data: uint8,
       cMapUrl: cMapUrl || '../node_modules/pdfjs-dist/cmaps/',
       cMapPacked: true,
+      standardFontDataUrl: standardFontDataUrl || '../node_modules/pdfjs-dist/standard_fonts/',
     });
 
     currentLoadingTask = loadingTask;
-    const pdf = await loadingTask.promise;
+    let pdf;
+    try {
+      pdf = await loadingTask.promise;
+    } catch (err) {
+      // PDF hỏng / có mật khẩu: giải phóng worker của lượt tải này.
+      if (currentLoadingTask === loadingTask) currentLoadingTask = null;
+      try { await loadingTask.destroy(); } catch { /* bỏ qua */ }
+      throw err;
+    }
     if (myGeneration !== loadGeneration) {
       // Một lần loadFile mới hơn đã bắt đầu: bỏ tài liệu này.
       try { await loadingTask.destroy(); } catch { /* bỏ qua */ }
@@ -139,11 +145,17 @@ window.PDFRenderer = (() => {
     // Select all pages by default
     for (let i = 1; i <= totalPages; i++) selectedPages.add(i);
 
+    // Số trang giữ ở biến cục bộ: totalPages toàn cục có thể đã là của tài
+    // liệu khác khi hàm này trả về.
+    const pageCount = totalPages;
     await renderThumbnails();
+    ensureLatest();
     await renderMainPage(1, currentScale);
+    ensureLatest();
 
     const stat = await window.api.fs.stat(filePath);
-    return { pageCount: totalPages, fileSize: stat?.size || 0 };
+    ensureLatest();
+    return { pageCount, fileSize: stat?.size || 0 };
   }
 
   async function renderThumbnails() {
@@ -168,38 +180,32 @@ window.PDFRenderer = (() => {
             // observer là chi phí thừa mỗi lần cuộn.
             thumbnailObserver.unobserve(item);
             
-            if (thumbnailCache.has(pageNum)) {
-               const img = new Image();
-               img.onload = () => {
-                 canvas.width = img.width;
-                 canvas.height = img.height;
-                 const ctx = canvas.getContext('2d');
-                 ctx.drawImage(img, 0, 0);
-               };
-               img.src = thumbnailCache.get(pageNum);
-            } else {
-               renderPageToCanvas(pageNum, canvas, 0.25).then(() => {
-                 rememberThumbnail(pageNum, canvas.toDataURL('image/png'));
-               }).catch(() => {
-                 const ctx = canvas.getContext('2d');
-                 canvas.width = 120; canvas.height = 160;
-                 ctx.fillStyle = '#1b1813';
-                 ctx.fillRect(0, 0, 120, 160);
-                 ctx.fillStyle = '#6f675a';
-                 ctx.font = '11px sans-serif';
-                 ctx.textAlign = 'center';
-                 ctx.fillText(`Tr. ${pageNum}`, 60, 85);
-               });
-            }
+            // Mỗi thumbnail chỉ vẽ một lần (đã unobserve), nên cache data URL
+            // trước đây không bao giờ được đọc lại mà vẫn tốn một lượt
+            // toDataURL đồng bộ cho từng trang.
+            renderPageToCanvas(pageNum, canvas, 0.25).catch(() => {
+              const ctx = canvas.getContext('2d');
+              canvas.width = 120; canvas.height = 160;
+              ctx.fillStyle = '#1b1813';
+              ctx.fillRect(0, 0, 120, 160);
+              ctx.fillStyle = '#6f675a';
+              ctx.font = '11px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(`Tr. ${pageNum}`, 60, 85);
+            });
           }
         }
       });
     }, { root: panel, rootMargin: '200px 0px' });
 
-    // Create DOM elements
+    // Create DOM elements — gom vào một fragment rồi chèn một lần, không
+    // chèn từng mục vào DOM đang hiển thị (hàng nghìn trang).
+    const fragment = document.createDocumentFragment();
+    const items = [];
     for (let i = 1; i <= totalPages; i++) {
       const item = document.createElement('div');
-      item.className = `thumbnail-item${selectedPages.has(i) ? ' selected' : ''}`;
+      // Trang 1 được hiển thị ngay khi mở file: đánh dấu đang xem.
+      item.className = `thumbnail-item${selectedPages.has(i) ? ' selected' : ''}${i === 1 ? ' active' : ''}`;
       item.dataset.page = i;
 
       const canvas = document.createElement('canvas');
@@ -210,15 +216,22 @@ window.PDFRenderer = (() => {
 
       const checkbox = document.createElement('div');
       checkbox.className = 'thumbnail-checkbox';
+      checkbox.title = 'Chọn / bỏ chọn trang này để dịch';
 
       item.appendChild(canvas);
       item.appendChild(label);
       item.appendChild(checkbox);
-      panel.appendChild(item);
+      fragment.appendChild(item);
+      items.push(item);
 
       const pageIdx = i; // Capture for closure
-      item.addEventListener('click', () => {
-        togglePage(pageIdx);
+      item.addEventListener('click', (e) => {
+        // Bấm vào trang chỉ để XEM; chọn/bỏ chọn bằng ô đánh dấu (hoặc giữ
+        // Ctrl/Cmd khi bấm). Trước đây bấm xem trang là bỏ luôn trang đó khỏi
+        // bản dịch mà người dùng không để ý.
+        if (e.target.closest('.thumbnail-checkbox') || e.ctrlKey || e.metaKey) {
+          togglePage(pageIdx);
+        }
         currentPageNum = pageIdx;
         renderMainPage(pageIdx);
         // Chỉ bỏ active ở mục đang active, không quét cả 2500 mục mỗi lần bấm.
@@ -226,8 +239,9 @@ window.PDFRenderer = (() => {
         item.classList.add('active');
       });
 
-      thumbnailObserver.observe(item);
     }
+    panel.appendChild(fragment);
+    for (const item of items) thumbnailObserver.observe(item);
 
     updateSelectionUI();
   }
@@ -247,8 +261,16 @@ window.PDFRenderer = (() => {
 
   async function renderPageToCanvas(pageNum, canvas, scale = 1.0) {
     if (!currentPDF || !canvas) return;
+    // Số thứ tự lượt vẽ trên canvas này, cấp TRƯỚC await đầu tiên: chuyển
+    // trang/zoom nhanh thì lượt cũ (getPage về muộn) không được vẽ đè hay huỷ
+    // lượt mới. Cùng lý do, nhớ tài liệu lúc bắt đầu.
+    const seq = (canvas._renderSeq = (canvas._renderSeq || 0) + 1);
+    const pdf = currentPDF;
+    const stale = () => canvas._renderSeq !== seq || currentPDF !== pdf;
+    let page = null;
     try {
-      const page = await currentPDF.getPage(pageNum);
+      page = await pdf.getPage(pageNum);
+      if (stale()) return;
       const viewport = page.getViewport({ scale });
 
       // Huỷ và CHỜ lượt render cũ trên cùng canvas dừng hẳn rồi mới đổi kích
@@ -260,6 +282,7 @@ window.PDFRenderer = (() => {
         try { prev.cancel(); } catch {}
         try { await prev.promise; } catch { /* RenderingCancelledException là bình thường */ }
       }
+      if (stale()) return;
 
       const ctx = canvas.getContext('2d');
       canvas.width = viewport.width;
@@ -267,13 +290,17 @@ window.PDFRenderer = (() => {
 
       const renderTask = page.render({ canvasContext: ctx, viewport });
       canvas._renderTask = renderTask;
-      await renderTask.promise;
-      if (canvas._renderTask === renderTask) canvas._renderTask = null;
-      // Pixel đã nằm trên canvas — operator list, font và ảnh của trang không
-      // còn cần giữ. Không gọi thì mỗi trang đi qua đều để lại phần của nó.
-      page.cleanup();
+      try {
+        await renderTask.promise;
+      } finally {
+        if (canvas._renderTask === renderTask) canvas._renderTask = null;
+      }
     } catch (err) {
       if (err?.name !== 'RenderingCancelledException') throw err;
+    } finally {
+      // Pixel đã nằm trên canvas (hoặc lượt này bị bỏ) — operator list, font
+      // và ảnh của trang không còn cần giữ. Gọi cả khi lỗi/huỷ.
+      try { page?.cleanup(); } catch { /* bỏ qua */ }
     }
   }
 
@@ -307,36 +334,24 @@ window.PDFRenderer = (() => {
     const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+    // Làm tròn LÊN: gán số lẻ vào width/height là cắt xuống, mất 1px mép.
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
     const ctx = canvas.getContext('2d');
     try {
-      await page.render({ canvasContext: ctx, viewport }).promise;
+      try {
+        await page.render({ canvasContext: ctx, viewport }).promise;
+      } finally {
+        page.cleanup();
+      }
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Canvas toBlob failed');
+      return new Uint8Array(await blob.arrayBuffer());
     } finally {
-      page.cleanup();
+      // Trả bộ đệm canvas (hàng chục MB) ngay, kể cả khi render lỗi.
+      canvas.width = 0;
+      canvas.height = 0;
     }
-
-    return new Promise((resolve, reject) => {
-      canvas.toBlob(blob => {
-        if (!blob) {
-          canvas.width = 0;
-          canvas.height = 0;
-          return reject(new Error('Canvas toBlob failed'));
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          canvas.width = 0;
-          canvas.height = 0;
-          resolve(new Uint8Array(reader.result));
-        };
-        reader.onerror = (err) => {
-          canvas.width = 0;
-          canvas.height = 0;
-          reject(err);
-        };
-        reader.readAsArrayBuffer(blob);
-      }, 'image/png');
-    });
   }
 
   function togglePage(pageNum) {

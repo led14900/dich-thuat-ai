@@ -42,6 +42,12 @@ window.DashboardUI = (() => {
       }, 50);
     };
 
+    // Đổi cỡ / phóng to cửa sổ: canvas giữ kích thước pixel cũ nên bị kéo méo
+    // hoặc mờ. Vẽ lại khi màn Thống kê đang mở.
+    window.addEventListener('resize', () => {
+      if (document.getElementById('view-dashboard')?.classList.contains('active')) triggerRedraw();
+    });
+
     // Wire up filter change listeners
     document.getElementById('dash-period-select')?.addEventListener('change', triggerRedraw);
     document.getElementById('chart-view-select')?.addEventListener('change', triggerRedraw);
@@ -60,9 +66,18 @@ window.DashboardUI = (() => {
     document.getElementById('btn-close-cleanup-modal')?.addEventListener('click', closeModal);
     document.getElementById('btn-cancel-cleanup')?.addEventListener('click', closeModal);
 
+    let cleanupBusy = false;
     document.getElementById('btn-confirm-cleanup')?.addEventListener('click', async () => {
+      // Bấm đúp: không mở hai hộp thoại xác nhận / gọi xoá hai lần.
+      if (cleanupBusy) return;
       const type = document.getElementById('cleanup-time-select')?.value;
       if (!type) return;
+      const days = type === 'all' ? null : parseInt(type, 10);
+      if (type !== 'all' && (!Number.isInteger(days) || days <= 0)) return;
+      cleanupBusy = true;
+      const confirmBtn = document.getElementById('btn-confirm-cleanup');
+      if (confirmBtn) confirmBtn.disabled = true;
+      try {
 
       let confirmMsg = 'Bạn có chắc chắn muốn dọn dẹp thống kê?';
       if (type === 'all') {
@@ -78,7 +93,6 @@ window.DashboardUI = (() => {
             await window.api.stats.clear();
             UIManager.toast('Đã xóa toàn bộ thống kê', 'success');
           } else {
-            const days = parseInt(type, 10);
             const res = await window.api.stats.deleteOlderThan(days);
             // Mặc định của ô chọn là "cũ hơn 7 ngày". Dữ liệu mới tinh thì
             // không có gì để xoá, mà báo "Đã xóa 0 bản ghi" nghe như hỏng.
@@ -94,6 +108,10 @@ window.DashboardUI = (() => {
           UIManager.toast(`Lỗi dọn dẹp thống kê: ${err.message}`, 'error');
         }
       }
+      } finally {
+        cleanupBusy = false;
+        if (confirmBtn) confirmBtn.disabled = false;
+      }
     });
 
     isInitialized = true;
@@ -106,6 +124,7 @@ window.DashboardUI = (() => {
       renderDashboardForPeriod();
     } catch (err) {
       console.error('Lỗi khi tải dashboard:', err);
+      UIManager.toast(`Không tải được dữ liệu thống kê: ${err.message}`, 'error');
     }
   }
 
@@ -150,14 +169,24 @@ window.DashboardUI = (() => {
     // Tỉ lệ thành công chỉ tính những lần chạy đến cùng. Người dùng bấm Huỷ là
     // lựa chọn của họ, không phải lỗi, mà trước đây vẫn bị kéo tụt tỉ lệ. Bản
     // ghi 'retry' là phần bù của một lần chạy, không phải một lần chạy riêng.
-    const finishedRuns = filtered.filter(item => {
+    // Đếm theo LẦN DỊCH (runId) như thẻ "số lần dịch": một runId xong một
+    // phần rồi "Chạy tiếp" thành hoàn tất là một lần dịch thành công, lấy kết
+    // quả của bản ghi mới nhất, không tính thành 1 thành công + 1 thất bại.
+    const lastByRun = new Map();
+    filtered.forEach((item, i) => {
       const st = item.status || (item.success === false ? 'cancelled' : 'completed');
-      return st !== 'cancelled' && st !== 'interrupted' && st !== 'retry';
+      if (st === 'cancelled' || st === 'interrupted' || st === 'retry') return;
+      const key = item.runId || `cu:${i}`;
+      const prev = lastByRun.get(key);
+      if (!prev || String(item.timestamp) >= String(prev.timestamp)) lastByRun.set(key, item);
     });
+    const finishedRuns = [...lastByRun.values()];
     const successCount = finishedRuns.filter(item =>
       (item.status || 'completed') === 'completed' && item.success !== false).length;
+    // Chưa có lần dịch nào chạy đến cùng trong kỳ: "—", không phải 0% (nghe
+    // như mọi lần đều hỏng).
     const successRate = finishedRuns.length > 0
-      ? Math.round((successCount / finishedRuns.length) * 100) : 0;
+      ? `${Math.round((successCount / finishedRuns.length) * 100)}%` : '—';
     
     // Update Summary DOM Cards
     setText('dash-total-files', totalFiles);
@@ -165,10 +194,12 @@ window.DashboardUI = (() => {
     setText('dash-total-pages', totalPages);
     setText('dash-total-tokens', totalTokens.toLocaleString('vi-VN'));
     setText('dash-total-cost', `$${totalCost.toFixed(4)}`);
-    setText('dash-success-rate', `${successRate}%`);
+    setText('dash-success-rate', successRate);
     
-    // 2. Render chart (uses filtered stats to align with selected period filter)
-    renderChart(filtered);
+    // 2. Biểu đồ có bộ chọn riêng (14 ngày / 12 tháng / các năm) và tiêu đề
+    // ghi rõ phạm vi đó, nên vẽ từ TOÀN BỘ thống kê. Lọc theo kỳ ở trên thì
+    // chọn "Hôm nay" làm 13 ngày còn lại của biểu đồ "14 ngày qua" về 0.
+    renderChart(cachedStats);
 
     // 3. Render breakdowns (filtered to the period)
     renderBreakdowns(filtered);
@@ -192,7 +223,7 @@ window.DashboardUI = (() => {
 
     // Group stats data based on the chosen view (Day, Month, or Year)
     if (chartView === 'day') {
-      document.getElementById('chart-title').textContent = 'Chi phí 14 ngày qua (USD)';
+      setText('chart-title', 'Chi phí 14 ngày qua (USD)');
       // Group by past 14 days
       // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
       // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
@@ -211,7 +242,7 @@ window.DashboardUI = (() => {
         }
       });
     } else if (chartView === 'month') {
-      document.getElementById('chart-title').textContent = 'Chi phí 12 tháng qua (USD)';
+      setText('chart-title', 'Chi phí 12 tháng qua (USD)');
       // Group by past 12 months
       // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
       // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
@@ -230,7 +261,7 @@ window.DashboardUI = (() => {
         }
       });
     } else if (chartView === 'year') {
-      document.getElementById('chart-title').textContent = 'Chi phí theo các năm (USD)';
+      setText('chart-title', 'Chi phí theo các năm (USD)');
       // Group by past 5 years
       const currentYear = now.getFullYear();
       for (let i = 4; i >= 0; i--) {
@@ -304,7 +335,8 @@ window.DashboardUI = (() => {
     }
     
     // Draw columns (Bar chart)
-    const barWidth = Math.max((width / labels.length) * 0.45, 10);
+    // Không rộng quá ô của nó, nếu không cửa sổ hẹp thì các cột đè lên nhau.
+    const barWidth = Math.min(Math.max((width / labels.length) * 0.45, 4), (width / labels.length) * 0.85);
     const colWidth = width / labels.length;
     
     ctx.setLineDash([]); // Reset line dash
@@ -324,7 +356,7 @@ window.DashboardUI = (() => {
         ctx.fillStyle = colorTextPri;
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`$${cost.toFixed(3)}`, x + barWidth / 2, y - 5);
+        ctx.fillText(`$${cost.toFixed(4)}`, x + barWidth / 2, y - 5);
       }
       
       // Draw X-axis date labels
@@ -348,7 +380,7 @@ window.DashboardUI = (() => {
 
     // Group stats data based on the chosen view (Day, Month, or Year)
     if (chartView === 'day') {
-      document.getElementById('tokens-chart-title').textContent = 'Tokens tiêu thụ 14 ngày qua';
+      setText('tokens-chart-title', 'Tokens tiêu thụ 14 ngày qua');
       // Group by past 14 days
       // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
       // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
@@ -367,7 +399,7 @@ window.DashboardUI = (() => {
         }
       });
     } else if (chartView === 'month') {
-      document.getElementById('tokens-chart-title').textContent = 'Tokens tiêu thụ 12 tháng qua';
+      setText('tokens-chart-title', 'Tokens tiêu thụ 12 tháng qua');
       // Group by past 12 months
       // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
       // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
@@ -386,7 +418,7 @@ window.DashboardUI = (() => {
         }
       });
     } else if (chartView === 'year') {
-      document.getElementById('tokens-chart-title').textContent = 'Tokens tiêu thụ theo các năm';
+      setText('tokens-chart-title', 'Tokens tiêu thụ theo các năm');
       // Group by past 5 years
       const currentYear = now.getFullYear();
       for (let i = 4; i >= 0; i--) {
@@ -444,7 +476,8 @@ window.DashboardUI = (() => {
     const formatCompactNumber = (num) => {
       if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
       if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-      return num.toString();
+      // Giá trị lưới là maxVal/4*i — số lẻ kiểu 709.5500000000001 tràn khỏi lề trái.
+      return Math.round(num).toString();
     };
     
     const gridCount = 4;
@@ -466,7 +499,8 @@ window.DashboardUI = (() => {
     }
     
     // Draw columns (Bar chart)
-    const barWidth = Math.max((width / labels.length) * 0.45, 10);
+    // Không rộng quá ô của nó, nếu không cửa sổ hẹp thì các cột đè lên nhau.
+    const barWidth = Math.min(Math.max((width / labels.length) * 0.45, 4), (width / labels.length) * 0.85);
     const colWidth = width / labels.length;
     
     ctx.setLineDash([]); // Reset line dash
@@ -521,7 +555,7 @@ window.DashboardUI = (() => {
     // Trang, token, chi phí thì vẫn cộng đủ mọi bản ghi.
     stats.forEach((item, i) => {
       // Group by Model
-      const model = item.model || 'Unknown';
+      const model = item.model || 'Không rõ';
       if (!modelData[model]) {
         modelData[model] = { docs: new Set(), pages: 0, tokens: 0, cost: 0 };
       }
@@ -543,11 +577,14 @@ window.DashboardUI = (() => {
     // Render Model Breakdown Table
     const tbody = document.getElementById('dash-model-breakdown');
     if (tbody) {
-      tbody.innerHTML = Object.entries(modelData).map(([model, data]) => `
+      // Sắp theo chi phí giảm dần, như bảng ngôn ngữ sắp theo số lần dịch.
+      tbody.innerHTML = Object.entries(modelData)
+        .sort((a, b) => b[1].cost - a[1].cost)
+        .map(([model, data]) => `
         <tr style="border-bottom: 1px solid var(--border);">
           <td style="padding: 10px 8px; font-weight: 500; color: var(--text-primary);">${UIManager.escapeHtml(model)}</td>
-          <td style="padding: 10px 8px;">${data.count}</td>
-          <td style="padding: 10px 8px;">${data.pages}</td>
+          <td style="padding: 10px 8px;">${data.count.toLocaleString('vi-VN')}</td>
+          <td style="padding: 10px 8px;">${data.pages.toLocaleString('vi-VN')}</td>
           <td style="padding: 10px 8px;">${data.tokens.toLocaleString('vi-VN')}</td>
           <td style="padding: 10px 8px; color: var(--success); font-weight: 500;">$${data.cost.toFixed(4)}</td>
         </tr>

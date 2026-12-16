@@ -18,7 +18,9 @@ window.ProviderUtils = (() => {
 
   function getProviderId(settings) {
     const id = settings?.aiProvider;
-    return PROVIDER_META[id] ? id : DEFAULT_PROVIDER;
+    // hasOwnProperty: tên như 'constructor', 'toString' có sẵn trên prototype
+    // của mọi object, kiểm tra kiểu PROVIDER_META[id] sẽ nhận nhầm.
+    return Object.prototype.hasOwnProperty.call(PROVIDER_META, id) ? id : DEFAULT_PROVIDER;
   }
 
   function getProviderMeta(settings) {
@@ -31,7 +33,11 @@ window.ProviderUtils = (() => {
    */
   function resolveProviderModel(settings) {
     const meta = getProviderMeta(settings);
-    return settings?.[meta.configKey]?.model || settings?.model || '';
+    // settings.model là model chung từ thời chỉ có Vertex AI: chỉ dùng làm dự
+    // phòng cho Vertex, không thì model Gemini cũ hiện (và được ghi vào Lịch
+    // sử) như thể là model của endpoint OpenAI Compatible.
+    const legacy = getProviderId(settings) === DEFAULT_PROVIDER ? settings?.model : '';
+    return settings?.[meta.configKey]?.model || legacy || '';
   }
 
   return { PROVIDER_META, getProviderId, getProviderMeta, resolveProviderModel };

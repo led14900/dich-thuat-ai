@@ -25,13 +25,13 @@
       </div>
     </div>
     <div class="window-controls">
-      <button class="wc-btn" id="btn-minimize" title="Thu nhỏ">
+      <button class="wc-btn" id="btn-minimize" title="Thu nhỏ" aria-label="Thu nhỏ">
         <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg>
       </button>
-      <button class="wc-btn" id="btn-maximize" title="Phóng to">
+      <button class="wc-btn" id="btn-maximize" title="Phóng to" aria-label="Phóng to / Khôi phục">
         <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
       </button>
-      <button class="wc-btn close" id="btn-close" title="Đóng">
+      <button class="wc-btn close" id="btn-close" title="Đóng" aria-label="Đóng">
         <svg width="12" height="12" viewBox="0 0 12 12"><line x1="1" y1="1" x2="11" y2="11" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="1" x2="1" y2="11" stroke="currentColor" stroke-width="1.5"/></svg>
       </button>
     </div>
@@ -107,14 +107,14 @@
             Mỗi tài liệu, một bản dịch <span style="font-style: italic; color: var(--accent);">hoàn hảo.</span>
           </h1>
           <p class="text-secondary" style="font-size: 15px; max-width: 100%; line-height: 1.6; margin-bottom: 28px;">
-            Trích xuất cấu trúc văn bản, dịch PDF và xuất sang Word/Markdown sạch sẽ. Xử lý song song nhiều trang bằng Google Gemini — nhanh, chính xác, bảo mật.
+            Trích xuất cấu trúc văn bản, dịch PDF và xuất sang Word/Markdown sạch sẽ. Xử lý song song nhiều trang bằng AI (Gemini hoặc endpoint OpenAI Compatible như OpenAI, OpenRouter, Ollama) — nhanh, chính xác, bảo mật.
           </p>
 
           <!-- Responsive Columns Container -->
           <div style="display: flex; flex-wrap: wrap; gap: 24px; width: 100%; align-items: stretch;">
             <!-- Column 1: Drop Zone -->
             <div style="flex: 1.2; min-width: 360px; display: flex; flex-direction: column;">
-              <div class="dropzone" id="dropzone" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 40px 24px; cursor: pointer; text-align: center; margin-bottom: 0;">
+              <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Chọn hoặc kéo thả tệp PDF" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 40px 24px; cursor: pointer; text-align: center; margin-bottom: 0;">
                 <div class="dz-icon-container" style="width: 58px; height: 58px; border-radius: 14px; background: var(--accent-dim); display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--text-primary); box-shadow: 2px 2px 0 var(--text-primary); flex-shrink: 0; margin-bottom: 4px;">
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -189,7 +189,7 @@
               <span class="text-muted text-sm">→</span>
               <select class="input" id="preview-target-lang" style="width: auto; height: 34px; padding: 6px 30px 6px 12px; font-size: 13px;" title="Ngôn ngữ đích">
                 <option value="">Không dịch (Giữ nguyên gốc)</option>
-                <option value="Tiếng Việt">Tiếng Việt</option>
+                <option value="Tiếng Việt" selected>Tiếng Việt</option>
                 <option value="English">Tiếng Anh (English)</option>
                 <option value="Japanese">Tiếng Nhật (Japanese)</option>
                 <option value="Chinese">Tiếng Trung (Chinese)</option>
@@ -260,7 +260,7 @@
             </div>
           </div>
 
-          <div class="progress-bar" style="height: 5px; background: var(--border); border-radius: 99px; overflow: hidden;"><div class="progress-fill" id="progress-fill" style="width:0%; height: 100%; background: var(--text-primary); border-radius: 99px; transition: width 0.2s;"></div></div>
+          <div class="progress-bar" role="progressbar" aria-label="Tiến độ dịch" style="height: 5px; background: var(--border); border-radius: 99px; overflow: hidden;"><div class="progress-fill" id="progress-fill" style="width:0%; height: 100%; background: var(--text-primary); border-radius: 99px; transition: width 0.2s;"></div></div>
           
           <div class="flex justify-between text-xs text-muted" style="border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px;">
             <span id="progress-elapsed"></span>
@@ -306,7 +306,7 @@
             <span style="font-style: italic; color: var(--accent);">Bản dịch</span> đã sẵn sàng.
           </h1>
           <p class="text-secondary mb-lg" id="complete-subtitle" style="font-size:14px; margin-bottom: 24px;">Đã dịch thuật tài liệu thành công.</p>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;width:100%">
             <div class="stat-card" style="padding:12px var(--space-xs)"><div class="stat-value" id="stat-pages" style="font-size:22px; font-family: var(--font-mono);">0</div><div class="stat-label" style="font-size:11px">trang</div></div>
             <div class="stat-card" style="padding:12px var(--space-xs)"><div class="stat-value" id="stat-time" style="font-size:22px; font-family: var(--font-mono);">0s</div><div class="stat-label" style="font-size:11px">thời gian</div></div>
             <div class="stat-card" style="padding:12px var(--space-xs)"><div class="stat-value text-success" id="stat-success" style="font-size:22px; font-family: var(--font-mono);">100%</div><div class="stat-label" style="font-size:11px">thành công</div></div>
@@ -341,7 +341,7 @@
                 <div class="input-group">
                   <select class="input" id="setting-ai-provider" style="font-weight: 500; font-size: 14px;">
                     <option value="vertex-ai">Gemini Enterprise Agent Platform</option>
-                    <option value="gemini-api">Gemini API (Google AI Studio - Free Tier)</option>
+                    <option value="gemini-api">Gemini API (Google AI Studio - Free / trả phí)</option>
                     <option value="openai-compatible">OpenAI Compatible (OpenAI, OpenRouter, Groq, DeepSeek, Ollama...)</option>
                   </select>
                 </div>
@@ -372,6 +372,7 @@
                         <option value="400">400 DPI</option>
                         <option value="600">600 DPI – Chất lượng cao</option>
                       </select>
+                      <span class="text-xs text-muted mt-sm">Ảnh gửi AI luôn được giới hạn cạnh dài 2000px (giới hạn của nhà cung cấp), nên với trang A4 các mức từ khoảng 200 DPI trở lên cho cùng một ảnh.</span>
                     </div>
                     <div class="input-group">
                       <label class="input-label">Trang xử lý song song</label>
@@ -385,15 +386,16 @@
                     <div class="input-group">
                       <label class="input-label">Delay giữa các request</label>
                       <select class="input" id="setting-request-delay">
-                        <option value="0">0s – Không delay (RPM không giới hạn)</option>
-                        <option value="2">2s – Mặc định</option>
-                        <option value="5">5s – Khuyến nghị (RPM ≤ 60)</option>
-                        <option value="10">10s – An toàn (RPM ≤ 30)</option>
+                        <option value="0">0s – Không delay</option>
+                        <option value="2" selected>2s – Mặc định</option>
+                        <option value="5">5s – Khuyến nghị</option>
+                        <option value="10">10s – An toàn</option>
                         <option value="12">12s – Gemini bản Free</option>
-                        <option value="20">20s – Rất chậm (RPM ≤ 15)</option>
-                        <option value="30">30s – Cực chậm (RPM ≤ 10)</option>
-                        <option value="60">60s – Tối đa (RPM ≤ 5)</option>
+                        <option value="20">20s – Rất chậm</option>
+                        <option value="30">30s – Cực chậm</option>
+                        <option value="60">60s – Tối đa</option>
                       </select>
+                      <span class="text-xs text-muted mt-sm">Delay tính giữa hai lần bắt đầu một trang; mỗi trang gọi API 1–2 lần (trích xuất + dịch).</span>
                       <span class="text-xs text-muted mt-sm">⚡ Tránh lỗi 429 Rate Limit — tăng delay nếu API báo giới hạn RPM</span>
                     </div>
 
@@ -484,7 +486,7 @@
                   <svg style="width: 20px; height: 20px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                   Hỗ trợ mua tài khoản cấu hình sẵn (Tiết kiệm thời gian)
                 </h3>
-                <p class="text-muted mb-md" style="line-height: 1.6;">Nếu bạn thấy các bước thiết lập tài khoản và lấy mã API phức tạp, hoặc không có tài khoản Google Ads API/Google Cloud Enterprise, hãy liên hệ trực tiếp Admin để được hỗ trợ mua tài khoản và API Keys cấu hình sẵn sử dụng được ngay:</p>
+                <p class="text-muted mb-md" style="line-height: 1.6;">Nếu bạn thấy các bước thiết lập tài khoản và lấy mã API phức tạp, hoặc không có tài khoản Google Cloud (Vertex AI) / Gemini API, hãy liên hệ trực tiếp Admin để được hỗ trợ mua tài khoản và API Keys cấu hình sẵn sử dụng được ngay:</p>
                 
                 <div class="about-contact-grid">
                   <div class="contact-item">
@@ -565,14 +567,14 @@
                 </h3>
                 
                 <div class="about-contact-grid" style="grid-template-columns: 1fr; gap: 12px; margin-top: 16px;">
-                  <div class="contact-item" style="cursor: pointer;" onclick="window.api.shell.openExternal('https://airender.vn')">
+                  <div class="contact-item" style="cursor: pointer;" data-external-url="https://airender.vn" role="link" tabindex="0">
                     <div class="contact-icon text-accent">🌐</div>
                     <div class="contact-info">
                       <div class="contact-label">AI Render - Diễn Hoạ Kiến Trúc Bằng Trí Tuệ Nhân Tạo</div>
                       <div class="contact-value" style="color: var(--accent);">https://airender.vn</div>
                     </div>
                   </div>
-                  <div class="contact-item" style="cursor: pointer;" onclick="window.api.shell.openExternal('https://tapgo10ngon.com')">
+                  <div class="contact-item" style="cursor: pointer;" data-external-url="https://tapgo10ngon.com" role="link" tabindex="0">
                     <div class="contact-icon text-accent">🌐</div>
                     <div class="contact-info">
                       <div class="contact-label">Tập Gõ 10 Ngón - Luyện gõ phím nhanh</div>
@@ -601,7 +603,7 @@
           </div>
         </div>
 
-        <div style="flex:1; overflow-y:auto; padding:var(--space-md); border-radius:var(--radius-md); background:var(--bg-secondary); border: 1px solid var(--border);">
+        <div style="flex:1; overflow:auto; padding:var(--space-md); border-radius:var(--radius-md); background:var(--bg-secondary); border: 1px solid var(--border);">
           <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
             <thead>
               <tr style="border-bottom: 1px solid var(--border); color: var(--text-secondary);">
@@ -647,7 +649,7 @@
           </div>
         </div>
 
-        <!-- 5 Thẻ Summary chỉ số chính -->
+        <!-- 6 Thẻ Summary chỉ số chính -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px;">
           <!-- Thẻ 1: Tổng số file -->
           <div class="card card-glass" style="padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px;">
@@ -673,7 +675,7 @@
             </div>
             <div id="dash-total-pages" style="font-size: 24px; font-weight: 700; color: var(--text-primary);">0</div>
           </div>
-          <!-- Thẻ 3: Tổng Token -->
+          <!-- Thẻ 4: Tổng Token -->
           <div class="card card-glass" style="padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 12px; font-weight: 500;">
               <span>Tổng Tokens</span>
@@ -681,7 +683,7 @@
             </div>
             <div id="dash-total-tokens" style="font-size: 24px; font-weight: 700; color: var(--text-primary);">0</div>
           </div>
-          <!-- Thẻ 4: Tổng chi phí -->
+          <!-- Thẻ 5: Tổng chi phí -->
           <div class="card card-glass" style="padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 12px; font-weight: 500;">
               <span>Tổng chi phí</span>
@@ -689,7 +691,7 @@
             </div>
             <div id="dash-total-cost" style="font-size: 24px; font-weight: 700; color: var(--accent);">$0.0000</div>
           </div>
-          <!-- Thẻ 5: Tỷ lệ thành công -->
+          <!-- Thẻ 6: Tỷ lệ thành công -->
           <div class="card card-glass" style="padding: 16px; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 12px; font-weight: 500;">
               <span>Tỉ lệ thành công</span>
@@ -782,7 +784,7 @@
 
 <!-- Preview Modal -->
 <input type="file" id="file-upload" accept=".pdf" style="display: none;">
-<div id="preview-modal" class="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
+<div id="preview-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
   <div class="modal-content" style="background:var(--bg-card); width:90%; max-width:800px; height:80vh; border-radius:var(--radius-md); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden; border: 1.5px solid var(--text-primary);">
     <div class="modal-header" style="padding:var(--space-md); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--bg-secondary);">
       <h3 style="margin:0; font-size:16px;">🔍 Xem trước văn bản (Markdown)</h3>
@@ -799,7 +801,7 @@
 </div>
 
 <!-- History Preview Modal -->
-<div id="history-preview-modal" class="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
+<div id="history-preview-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
   <div class="modal-content" style="background:var(--bg-card); width:90%; max-width:800px; height:80vh; border-radius:var(--radius-md); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden; border: 1.5px solid var(--text-primary);">
     <div class="modal-header" style="padding:var(--space-md); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--bg-secondary);">
       <h3 style="margin:0; font-size:16px;">🔍 Lịch sử văn bản (Markdown)</h3>
@@ -811,7 +813,7 @@
 </div>
 
 <!-- Stats Cleanup Modal -->
-<div id="stats-cleanup-modal" class="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
+<div id="stats-cleanup-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
   <div class="modal-content" style="background:var(--bg-card); width:90%; max-width:440px; border-radius:var(--radius-md); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden; border: 1.5px solid var(--text-primary); padding: var(--space-lg);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-md);">
       <h3 style="margin:0; font-size:16px; color:var(--text-primary);">🧹 Dọn dẹp thống kê</h3>

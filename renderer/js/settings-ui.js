@@ -1,11 +1,12 @@
 /**
  * settings-ui.js — Settings view logic for AI Translate
- * Sole Provider: Gemini Enterprise Agent Platform (Vertex AI)
+ * Provider: Vertex AI (Gemini Enterprise), Gemini API (AI Studio) và endpoint
+ * OpenAI Compatible.
  *
  * Flow:
- *   1. User enters SA JSON + Project ID + Region
- *   2. Click "Xác thực" → testConnection + listModels → show dropdown
- *   3. User selects model → "Lưu cài đặt"
+ *   1. Nhập thông tin xác thực của provider đang chọn
+ *   2. Bước 1 "Xác thực" → listModels → hiện danh sách model
+ *   3. Bước 2 "Kiểm tra & Lưu" → testConnection với model đã chọn rồi lưu
  */
 window.SettingsUI = (() => {
 
@@ -50,7 +51,7 @@ window.SettingsUI = (() => {
     { value: 'https://api.openai.com/v1', label: 'OpenAI (api.openai.com)' },
     { value: 'https://openrouter.ai/api/v1', label: 'OpenRouter' },
     { value: 'https://api.groq.com/openai/v1', label: 'Groq' },
-    { value: 'https://api.deepseek.com/v1', label: 'DeepSeek' },
+    { value: 'https://api.deepseek.com/v1', label: 'DeepSeek (chỉ văn bản — chưa nhận ảnh PDF)' },
     { value: 'https://api.x.ai/v1', label: 'xAI (Grok)' },
     { value: 'https://api.mistral.ai/v1', label: 'Mistral' },
     { value: 'https://api.together.xyz/v1', label: 'Together AI' },
@@ -73,7 +74,7 @@ window.SettingsUI = (() => {
         <div id="step-model" style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-md);margin-top:var(--space-sm);display:none">
           <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:var(--space-sm);text-transform:uppercase;letter-spacing:.05em">Bước 2 — Chọn model</div>
           <div class="input-group" style="margin-bottom:var(--space-sm)">
-            <select class="input" id="setting-model" onchange="SettingsUI.onModelChange(this)"></select>
+            <select class="input" id="setting-model" aria-label="Chọn model AI"></select>
             <div id="setting-model-pricing" class="text-sm mt-sm text-accent" style="display:none; font-weight: 500;"></div>
             <input class="input mt-sm" type="text" id="setting-model-custom"
               placeholder="Nhập model ID tùy chỉnh..." style="display:none;margin-top:6px">
@@ -86,13 +87,23 @@ window.SettingsUI = (() => {
   `;
 
   let currentSettings = {};
-  let isAuthenticated = false;
+  // Đang Xác thực / Kiểm tra & Lưu: hai lượt chồng nhau thì lượt sau đọc
+  // nhầm bản nháp của lượt trước làm "bản cũ" để khôi phục.
+  let settingsBusy = false;
+  // Project ID gần nhất được tự điền từ JSON: chỉ ghi đè ô Project ID khi nó
+  // còn trống hoặc vẫn là giá trị tự điền đó (người dùng chưa sửa tay).
+  let lastAutoProjectId = null;
+
+  function setSettingsBusy(busy) {
+    settingsBusy = busy;
+    for (const id of ['btn-authenticate', 'btn-test-save', 'btn-save-settings', 'setting-ai-provider']) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = busy;
+    }
+  }
 
   async function loadAndRender() {
     currentSettings = await window.api.settings.load();
-    // Dropdown model được dựng lại rỗng mỗi lần render, nên trạng thái "đã
-    // xác thực" của lần trước không còn đúng: phải bấm Xác thực lại.
-    isAuthenticated = false;
 
     // Set active provider in the select element
     const providerSelect = document.getElementById('setting-ai-provider');
@@ -100,16 +111,9 @@ window.SettingsUI = (() => {
       providerSelect.value = currentSettings.aiProvider || 'vertex-ai';
     }
 
+    // renderApiKeySection() đã tự kiểm tra Service Account JSON đã lưu.
     renderApiKeySection();
     loadFormValues();
-
-    // Auto validate existing Service Account JSON on load if present and vertex-ai is active
-    if (currentSettings.aiProvider === 'vertex-ai' || !currentSettings.aiProvider) {
-      const saText = currentSettings.vertexAI?.serviceAccountJson;
-      if (saText) {
-        parseVertexJson(saText);
-      }
-    }
   }
 
   async function init() {
@@ -131,14 +135,13 @@ window.SettingsUI = (() => {
       // Values are assigned via DOM API after render to prevent XSS.
       container.innerHTML = `
         <div class="input-group">
-          <label class="input-label">Service Account JSON</label>
+          <label class="input-label" for="setting-vertex-sa">Service Account JSON</label>
           <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
             <textarea class="input" id="setting-vertex-sa" rows="6"
               placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"..."}'
-              oninput="SettingsUI.parseVertexJson(this.value)"
               style="font-family:var(--font-mono);font-size:11px; width:100%; resize:vertical;"></textarea>
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; width: 100%;">
-              <button class="btn btn-secondary btn-sm" style="flex-shrink: 0;" onclick="SettingsUI.uploadVertexJson()">📁 Tải file JSON (Upload)</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="btn-upload-vertex-json" style="flex-shrink: 0;">📁 Tải file JSON (Upload)</button>
               <span id="vertex-sa-status" style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px;"></span>
             </div>
           </div>
@@ -146,12 +149,12 @@ window.SettingsUI = (() => {
         </div>
         <div class="grid-2 mt-md" style="gap:var(--space-md)">
           <div class="input-group">
-            <label class="input-label">Project ID <span class="badge badge-blue" style="font-size:9px">Auto</span></label>
+            <label class="input-label" for="setting-vertex-project">Project ID <span class="badge badge-blue" style="font-size:9px">Auto</span></label>
             <input class="input" id="setting-vertex-project" type="text"
               placeholder="my-gcp-project">
           </div>
           <div class="input-group">
-            <label class="input-label">Region</label>
+            <label class="input-label" for="setting-vertex-region">Region</label>
             <select class="input" id="setting-vertex-region">
               ${VERTEX_REGIONS.map(r =>
         `<option value="${r.value}"${r.value === currentRegion ? ' selected' : ''}>${r.label}</option>`
@@ -168,19 +171,30 @@ ${STEPS_HTML}
       if (saInput) saInput.value = currentSettings.vertexAI?.serviceAccountJson || '';
       const projInput = document.getElementById('setting-vertex-project');
       if (projInput) projInput.value = currentSettings.vertexAI?.projectId || '';
+      lastAutoProjectId = null;
 
+      // Gắn bằng addEventListener thay cho oninput/onclick trong chuỗi HTML.
+      saInput?.addEventListener('input', () => parseVertexJson(saInput.value));
+      document.getElementById('btn-upload-vertex-json')?.addEventListener('click', uploadVertexJson);
+
+      // Cấu hình đã lưu: chỉ kiểm tra JSON, KHÔNG ghi đè Project ID đã lưu —
+      // Service Account của project A có thể được cấp quyền dùng Vertex AI ở
+      // project B.
       const saText = currentSettings.vertexAI?.serviceAccountJson;
       if (saText) {
-        parseVertexJson(saText);
+        parseVertexJson(saText, { autoFillProject: false });
       }
     } else if (provider === 'gemini-api') {
       // SECURITY: Do NOT inject apiKey into innerHTML. Value assigned via DOM API after render.
       container.innerHTML = `
         <div class="input-group">
-          <label class="input-label">Gemini API Key (Google AI Studio)</label>
-          <input class="input" id="setting-gemini-key" type="password"
-            placeholder="AIzaSy..."
-            style="font-family:var(--font-mono); font-size:13px; width:100%;">
+          <label class="input-label" for="setting-gemini-key">Gemini API Key (Google AI Studio)</label>
+          <div class="flex items-center gap-sm" style="width:100%">
+            <input class="input" id="setting-gemini-key" type="password"
+              placeholder="AIzaSy..."
+              style="font-family:var(--font-mono); font-size:13px; width:100%;">
+            <button class="btn btn-secondary btn-sm" type="button" data-toggle-secret="setting-gemini-key" aria-label="Hiện/ẩn API key">👁</button>
+          </div>
         </div>
 
         <!-- Warning block for Free Tier Rate limits and Privacy -->
@@ -211,7 +225,7 @@ ${STEPS_HTML}
       // SECURITY: Do NOT inject baseUrl/apiKey/model into innerHTML — assigned via DOM API below.
       container.innerHTML = `
         <div class="input-group">
-          <label class="input-label">Base URL (endpoint OpenAI Compatible)</label>
+          <label class="input-label" for="setting-oai-baseurl">Base URL (endpoint OpenAI Compatible)</label>
           <input class="input" id="setting-oai-baseurl" type="text"
             placeholder="https://api.airender.vn/v1"
             style="font-family:var(--font-mono); font-size:13px; width:100%;">
@@ -226,21 +240,24 @@ ${STEPS_HTML}
         </div>
 
         <div class="input-group mt-md">
-          <label class="input-label">API Key</label>
-          <input class="input" id="setting-oai-key" type="password"
-            placeholder="sk-..."
-            style="font-family:var(--font-mono); font-size:13px; width:100%;">
+          <label class="input-label" for="setting-oai-key">API Key</label>
+          <div class="flex items-center gap-sm" style="width:100%">
+            <input class="input" id="setting-oai-key" type="password"
+              placeholder="sk-..."
+              style="font-family:var(--font-mono); font-size:13px; width:100%;">
+            <button class="btn btn-secondary btn-sm" type="button" data-toggle-secret="setting-oai-key" aria-label="Hiện/ẩn API key">👁</button>
+          </div>
           <span class="text-xs text-muted mt-sm">Gửi qua header <code>Authorization: Bearer</code>. Để trống nếu dùng server local (Ollama / LM Studio) không yêu cầu key.</span>
         </div>
 
         <div class="grid-2 mt-md" style="gap:var(--space-md)">
           <div class="input-group">
-            <label class="input-label">Giá Input (USD / 1M tokens)</label>
-            <input class="input" id="setting-oai-price-in" type="number" min="0" step="0.01" placeholder="0">
+            <label class="input-label" for="setting-oai-price-in">Giá Input (USD / 1M tokens)</label>
+            <input class="input" id="setting-oai-price-in" type="number" min="0" step="any" placeholder="0">
           </div>
           <div class="input-group">
-            <label class="input-label">Giá Output (USD / 1M tokens)</label>
-            <input class="input" id="setting-oai-price-out" type="number" min="0" step="0.01" placeholder="0">
+            <label class="input-label" for="setting-oai-price-out">Giá Output (USD / 1M tokens)</label>
+            <input class="input" id="setting-oai-price-out" type="number" min="0" step="any" placeholder="0">
           </div>
         </div>
         <span class="text-xs text-muted">Chỉ dùng để ước tính chi phí trong trang Thống kê. Để 0 nếu không cần.</span>
@@ -276,18 +293,35 @@ ${STEPS_HTML}
       // API key đã lưu thuộc về endpoint đã lưu. Đổi sang máy chủ khác (khác
       // giao thức/host/port) mà vẫn giữ key cũ thì bước Xác thực sẽ gửi key đó
       // cho nhà cung cấp mới. Nên xoá ô key nếu nó vẫn là key cũ.
+      // Theo dõi key ĐANG có trên form thuộc endpoint nào (không chụp cố định
+      // cấu hình lúc render): sau khi lưu key mới rồi đổi endpoint lần nữa,
+      // so với cấu hình cũ thì key mới lọt sang máy chủ khác.
       const originOf = (u) => { try { return new URL(u).origin; } catch { return null; } };
-      const savedOrigin = originOf(cfg.baseUrl || 'https://api.airender.vn/v1');
+      let keyOrigin = originOf(cfg.baseUrl || 'https://api.airender.vn/v1');
+      oaiKeyInput?.addEventListener('input', () => {
+        keyOrigin = originOf(document.getElementById('setting-oai-baseurl')?.value.trim() || '');
+      });
       const guardKeyForEndpoint = () => {
         const keyEl = document.getElementById('setting-oai-key');
         const urlEl = document.getElementById('setting-oai-baseurl');
-        if (!keyEl || !urlEl || !cfg.apiKey) return;
-        if (originOf(urlEl.value.trim()) !== savedOrigin && keyEl.value === cfg.apiKey) {
+        if (!keyEl || !urlEl || !keyEl.value) return;
+        const newOrigin = originOf(urlEl.value.trim());
+        if (newOrigin !== keyOrigin) {
           keyEl.value = '';
+          keyOrigin = newOrigin;
           UIManager.toast('Đã đổi endpoint — hãy nhập API key của endpoint mới.', 'info');
         }
       };
       urlInput?.addEventListener('change', guardKeyForEndpoint);
+
+      // Sửa đơn giá sau khi đã xác thực thì dòng tóm tắt giá cũng đổi theo.
+      const refreshPricing = () => {
+        const sel = document.getElementById('setting-model');
+        const stepModel = document.getElementById('step-model');
+        if (sel && stepModel && stepModel.style.display !== 'none') onModelChange(sel);
+      };
+      priceIn?.addEventListener('input', refreshPricing);
+      priceOut?.addEventListener('input', refreshPricing);
 
       // Preset dropdown fills the Base URL field
       document.getElementById('setting-oai-preset')?.addEventListener('change', (e) => {
@@ -302,10 +336,25 @@ ${STEPS_HTML}
     // Bind step buttons
     document.getElementById('btn-authenticate')?.addEventListener('click', authenticate);
     document.getElementById('btn-test-save')?.addEventListener('click', testAndSave);
+    const modelSel = document.getElementById('setting-model');
+    modelSel?.addEventListener('change', () => onModelChange(modelSel));
 
-    if (isAuthenticated) {
-      const stepModel = document.getElementById('step-model');
-      if (stepModel) stepModel.style.display = '';
+    // Nút hiện/ẩn API key: dán xong nhìn lại được xem đã đúng key chưa.
+    container.querySelectorAll('[data-toggle-secret]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.dataset.toggleSecret);
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
+      });
+    });
+
+    // Bước 2 ẩn cho tới khi Xác thực, nên cho biết ngay model đang được lưu.
+    const configKey = provider === 'vertex-ai' ? 'vertexAI'
+      : (provider === 'openai-compatible' ? 'openaiCompatible' : 'geminiAPI');
+    const savedModel = currentSettings[configKey]?.model;
+    const authResult = document.getElementById('auth-result');
+    if (authResult && savedModel) {
+      authResult.textContent = `Model đang lưu: ${savedModel}`;
+      authResult.style.color = 'var(--text-muted)';
     }
   }
 
@@ -398,7 +447,8 @@ ${STEPS_HTML}
         } catch { }
       } else {
         // Fallback guess limits for custom typed models (e.g. Pro is usually 2 RPM / 50 RPD in free tier)
-        const modelId = sel.value === '__custom__' ? (document.getElementById('setting-model-custom')?.value || '') : sel.value;
+        // '__custom__' đã return ở đầu hàm, nên ở đây luôn là model trong danh sách.
+        const modelId = sel.value;
         if (modelId.toLowerCase().includes('pro')) {
           rpm = 2;
           rpd = 50;
@@ -423,21 +473,34 @@ ${STEPS_HTML}
 
   // --- Parse & Upload SA JSON ---
 
-  function parseVertexJson(jsonText) {
+  function parseVertexJson(jsonText, { autoFillProject = true } = {}) {
     const ta = document.getElementById('setting-vertex-sa');
     const statusEl = document.getElementById('vertex-sa-status');
+    // Thông báo bị cắt bằng "..." khi dài: rê chuột vào xem được đủ.
+    const setStatus = (text, color) => {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.title = text;
+      statusEl.style.color = color;
+    };
     if (!jsonText?.trim()) {
-      if (ta) ta.style.borderColor = '';
-      if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
+      if (ta) { ta.style.borderColor = ''; ta.title = ''; }
+      setStatus('', '');
       return;
     }
     try {
       const sa = JSON.parse(jsonText);
+      // "null", "123", "[]" vẫn là JSON hợp lệ nhưng không phải Service Account.
+      if (!sa || typeof sa !== 'object' || Array.isArray(sa)) throw new Error('not an object');
 
-      // Auto-fill project ID
-      if (sa.project_id) {
+      // Auto-fill project ID — chỉ khi ô còn trống hoặc vẫn là giá trị tự điền
+      // lần trước, không đè Project ID người dùng tự nhập.
+      if (autoFillProject && typeof sa.project_id === 'string' && sa.project_id) {
         const el = document.getElementById('setting-vertex-project');
-        if (el && typeof sa.project_id === 'string') el.value = sa.project_id;
+        if (el && (!el.value.trim() || el.value === lastAutoProjectId)) {
+          el.value = sa.project_id;
+          lastAutoProjectId = sa.project_id;
+        }
       }
 
       // Validate required fields
@@ -449,55 +512,61 @@ ${STEPS_HTML}
           ta.style.borderColor = 'var(--danger)';
           ta.title = `⚠️ Thiếu: ${missing.join(', ')}`;
         }
-        if (statusEl) {
-          statusEl.textContent = `⚠️ Thiếu trường: ${missing.join(', ')}`;
-          statusEl.style.color = 'var(--danger)';
-        }
+        setStatus(`⚠️ Thiếu trường: ${missing.join(', ')}`, 'var(--danger)');
       } else if (sa.type !== 'service_account') {
         if (ta) {
           ta.style.borderColor = 'var(--danger)';
           ta.title = '⚠️ type phải là "service_account"';
         }
-        if (statusEl) {
-          statusEl.textContent = '⚠️ type phải là "service_account"';
-          statusEl.style.color = 'var(--danger)';
-        }
+        setStatus('⚠️ type phải là "service_account"', 'var(--danger)');
       } else {
         // Valid
         if (ta) {
           ta.style.borderColor = 'var(--success)';
           ta.title = `✅ Service Account: ${sa.client_email}`;
         }
-        if (statusEl) {
-          // SECURITY: project_id lấy từ file JSON người dùng tải lên — dùng
-          // textContent, không đưa vào innerHTML.
-          statusEl.textContent = `✅ JSON hợp lệ (GCP Project: ${String(sa.project_id)})`;
-          statusEl.style.color = 'var(--success)';
-        }
+        // SECURITY: project_id lấy từ file JSON người dùng tải lên — dùng
+        // textContent (trong setStatus), không đưa vào innerHTML.
+        setStatus(`✅ JSON hợp lệ (GCP Project: ${String(sa.project_id)})`, 'var(--success)');
       }
     } catch {
       // JSON not complete or invalid
-      if (ta && jsonText.trim().length > 5) {
-        ta.style.borderColor = 'var(--danger)';
-        ta.title = '⚠️ JSON không hợp lệ';
-      }
-      if (statusEl && jsonText.trim().length > 5) {
-        statusEl.textContent = '⚠️ JSON không hợp lệ';
-        statusEl.style.color = 'var(--danger)';
+      if (jsonText.trim().length > 5) {
+        if (ta) {
+          ta.style.borderColor = 'var(--danger)';
+          ta.title = '⚠️ JSON không hợp lệ';
+        }
+        setStatus('⚠️ JSON không hợp lệ', 'var(--danger)');
+      } else {
+        // Đang gõ dở vài ký tự: xoá trạng thái cũ, đừng giữ "✅ hợp lệ".
+        if (ta) { ta.style.borderColor = ''; ta.title = ''; }
+        setStatus('', '');
       }
     }
   }
 
-  async function uploadVertexJson() {
+  // Service Account JSON chỉ vài KB; chọn nhầm file lớn thì đọc vào textarea
+  // và JSON.parse sẽ treo giao diện.
+  const MAX_SA_JSON_BYTES = 256 * 1024;
+
+  function uploadVertexJson() {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
     input.onchange = async () => {
       const file = input.files[0];
       if (!file) return;
-      const text = await file.text();
-      const ta = document.getElementById('setting-vertex-sa');
-      if (ta) { ta.value = text; parseVertexJson(text); }
+      if (file.size > MAX_SA_JSON_BYTES) {
+        UIManager.toast('File quá lớn — Service Account JSON thường chỉ vài KB.', 'error');
+        return;
+      }
+      try {
+        const text = await file.text();
+        const ta = document.getElementById('setting-vertex-sa');
+        if (ta) { ta.value = text; parseVertexJson(text); }
+      } catch (err) {
+        UIManager.toast(`Không đọc được file: ${err.message}`, 'error');
+      }
     };
     input.click();
   }
@@ -535,7 +604,6 @@ ${STEPS_HTML}
     document.getElementById('btn-save-settings')?.addEventListener('click', saveSettings);
     document.getElementById('setting-translate-mode')?.addEventListener('change', updateTranslateModeDesc);
     document.getElementById('setting-ai-provider')?.addEventListener('change', () => {
-      isAuthenticated = false; // Reset authentication state when toggling providers
       renderApiKeySection();
     });
   }
@@ -560,16 +628,21 @@ ${STEPS_HTML}
     const providerConfigKey = provider === 'vertex-ai'
       ? 'vertexAI'
       : (provider === 'openai-compatible' ? 'openaiCompatible' : 'geminiAPI');
-    const storedModel = currentSettings[providerConfigKey]?.model || currentSettings.model || '';
+    // Đọc từ bản mới nhất (s), và chỉ lấy model chung cũ khi KHÔNG đổi provider
+    // — không thì model của Vertex lọt sang cấu hình OpenAI Compatible.
+    const storedModel = s[providerConfigKey]?.model
+      || (provider === latest.aiProvider ? s.model : '') || '';
 
     let modelValue = q('setting-model')?.value;
     if (modelValue === '__custom__') modelValue = q('setting-model-custom')?.value;
     modelValue = (modelValue || '').trim() || storedModel;
     s.model = modelValue || s.model;
 
-    s.dpi = parseInt(q('setting-dpi')?.value) || 300;
-    s.concurrentPages = parseInt(q('setting-concurrent')?.value) || 2;
-    s.requestDelaySec = parseFloat(q('setting-request-delay')?.value) || 0;
+    // Ô số ngoài <form> nên min="0" không chặn được số âm: tự kẹp ở đây.
+    const nonNeg = (v) => Math.max(0, parseFloat(v) || 0);
+    s.dpi = Math.max(1, parseInt(q('setting-dpi')?.value) || 300);
+    s.concurrentPages = Math.max(1, parseInt(q('setting-concurrent')?.value) || 2);
+    s.requestDelaySec = nonNeg(q('setting-request-delay')?.value);
     // Ngôn ngữ nguồn/đích chọn ở màn hình Xem trước, trang Cài đặt không có ô
     // nào cho chúng nên giữ nguyên. Chuỗi rỗng là "Không dịch" — dùng ?? để
     // không biến nó thành Tiếng Việt.
@@ -580,7 +653,7 @@ ${STEPS_HTML}
     s.bilingual = s.translateMode !== 'clean';
     s.outputFont = q('setting-font')?.value || 'Times New Roman';
     s.pageSize = q('setting-pagesize')?.value || 'A4';
-    s.outputFontSize = parseInt(q('setting-fontsize')?.value) || 12;
+    s.outputFontSize = Math.max(1, parseInt(q('setting-fontsize')?.value) || 12);
 
     // Preserve prompt template state
     s.customPrompt = latest.customPrompt || '';
@@ -595,12 +668,12 @@ ${STEPS_HTML}
       };
     } else if (provider === 'openai-compatible') {
       s.openaiCompatible = {
-        ...currentSettings.openaiCompatible,
+        ...s.openaiCompatible,
         baseUrl: q('setting-oai-baseurl')?.value?.trim() || '',
         apiKey: q('setting-oai-key')?.value?.trim() || '',
         model: modelValue || '',
-        pricingInput: parseFloat(q('setting-oai-price-in')?.value) || 0,
-        pricingOutput: parseFloat(q('setting-oai-price-out')?.value) || 0,
+        pricingInput: nonNeg(q('setting-oai-price-in')?.value),
+        pricingOutput: nonNeg(q('setting-oai-price-out')?.value),
       };
     } else {
       s.geminiAPI = {
@@ -613,19 +686,35 @@ ${STEPS_HTML}
   }
 
   async function saveSettings() {
-    const { s } = await buildSettingsFromForm();
-    await window.api.settings.save(s);
-    currentSettings = s;
+    if (settingsBusy) return;
+    try {
+      const { s } = await buildSettingsFromForm();
+      await window.api.settings.save(s);
+      currentSettings = s;
 
-    // Update provider badge
-    window.App?.updateProviderBadge?.();
+      // Update provider badge
+      window.App?.updateProviderBadge?.();
 
-    UIManager.toast('Đã lưu cài đặt!', 'success');
+      UIManager.toast('Đã lưu cài đặt!', 'success');
+    } catch (err) {
+      // Lỗi ghi file / IPC: báo ra, đừng để người dùng tưởng đã lưu.
+      UIManager.toast(`Không lưu được cài đặt: ${err.message}`, 'error');
+    }
   }
 
   // --- STEP 1: Authenticate & load models ---
 
   async function authenticate() {
+    if (settingsBusy) return;
+    setSettingsBusy(true);
+    try {
+      await authenticateInner();
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function authenticateInner() {
     const resultEl = document.getElementById('auth-result');
     if (!resultEl) return;
     resultEl.textContent = '⏳ Đang kết nối...';
@@ -635,8 +724,10 @@ ${STEPS_HTML}
     const q = id => document.getElementById(id);
     const provider = q('setting-ai-provider')?.value || 'vertex-ai';
     // Main process đọc thông tin xác thực từ cài đặt đã lưu, nên phải lưu
-    // trước khi gọi listModels. Giữ bản cũ để khôi phục nếu xác thực hỏng —
-    // không để một lần gõ thử làm hỏng cấu hình đang chạy được.
+    // tạm trước khi gọi listModels — rồi LUÔN trả lại bản cũ ngay sau đó, kể
+    // cả khi thành công. Bản nháp chỉ thành cấu hình thật khi "Kiểm tra & Lưu"
+    // (hoặc "Lưu cài đặt") qua; giữ lại bản nháp thì bước 2 lấy nhầm nó làm
+    // "bản cũ" để khôi phục khi kiểm tra hỏng.
     const previousSettings = await window.api.settings.load();
     const restorePrevious = async () => {
       try {
@@ -644,15 +735,18 @@ ${STEPS_HTML}
         currentSettings = { ...currentSettings, ...previousSettings };
       } catch { /* khôi phục hỏng thì giữ nguyên bản vừa lưu */ }
     };
+    // Dựng bản nháp trên bản MỚI NHẤT (không phải bản đọc lúc mở trang), để
+    // không làm mất recentFiles, ngôn ngữ, mẫu prompt vừa đổi ở nơi khác.
+    const base = { ...currentSettings, ...previousSettings };
 
     if (provider === 'vertex-ai') {
       const saved = {
-        ...currentSettings,
+        ...base,
         aiProvider: 'vertex-ai',
         vertexAI: {
           projectId: q('setting-vertex-project')?.value?.trim() || '',
           region: q('setting-vertex-region')?.value || 'global',
-          model: currentSettings.vertexAI?.model || 'gemini-3.1-flash-lite',
+          model: base.vertexAI?.model || 'gemini-3.1-flash-lite',
           serviceAccountJson: q('setting-vertex-sa')?.value?.trim() || '',
         },
       };
@@ -660,39 +754,47 @@ ${STEPS_HTML}
       currentSettings = saved;
     } else if (provider === 'openai-compatible') {
       const saved = {
-        ...currentSettings,
+        ...base,
         aiProvider: 'openai-compatible',
         openaiCompatible: {
-          ...currentSettings.openaiCompatible,
+          ...base.openaiCompatible,
           baseUrl: q('setting-oai-baseurl')?.value?.trim() || '',
           apiKey: q('setting-oai-key')?.value?.trim() || '',
-          model: currentSettings.openaiCompatible?.model || '',
-          pricingInput: parseFloat(q('setting-oai-price-in')?.value) || 0,
-          pricingOutput: parseFloat(q('setting-oai-price-out')?.value) || 0,
+          model: base.openaiCompatible?.model || '',
+          pricingInput: Math.max(0, parseFloat(q('setting-oai-price-in')?.value) || 0),
+          pricingOutput: Math.max(0, parseFloat(q('setting-oai-price-out')?.value) || 0),
         },
       };
       await window.api.settings.save(saved);
       currentSettings = saved;
     } else {
       const saved = {
-        ...currentSettings,
+        ...base,
         aiProvider: 'gemini-api',
         geminiAPI: {
           apiKey: q('setting-gemini-key')?.value?.trim() || '',
-          model: currentSettings.geminiAPI?.model || 'gemini-3.5-flash',
+          model: base.geminiAPI?.model || 'gemini-3.5-flash',
         },
       };
       await window.api.settings.save(saved);
       currentSettings = saved;
     }
 
+    let res;
     try {
-      const res = await window.api.ai.listModels({
+      res = await window.api.ai.listModels({
         provider: provider,
       });
+    } catch (e) {
+      await restorePrevious();
+      resultEl.textContent = `❌ ${e.message}`;
+      resultEl.style.color = 'var(--danger)';
+      return;
+    }
+    await restorePrevious();
 
+    {
       if (res.success) {
-        isAuthenticated = true;
         resultEl.textContent = `✅ Kết nối thành công, đã lấy danh sách model!`;
         resultEl.style.color = 'var(--success)';
 
@@ -708,14 +810,12 @@ ${STEPS_HTML}
         const stepModel = document.getElementById('step-model');
         if (stepModel) stepModel.style.display = '';
       } else {
-        isAuthenticated = false;
         resultEl.textContent = `❌ ${res.message}`;
         resultEl.style.color = 'var(--danger)';
 
         const stepModel = document.getElementById('step-model');
-        // Endpoint OpenAI Compatible thường không có GET /models: giữ cấu hình
-        // vừa nhập để bước 2 kiểm tra. Các provider khác thì khôi phục bản cũ.
-        if (provider !== 'openai-compatible') await restorePrevious();
+        // Endpoint OpenAI Compatible thường không có GET /models: vẫn mở bước
+        // 2 để tự nhập model — bước 2 tự lưu cấu hình trên form rồi kiểm tra.
         if (provider === 'openai-compatible') {
           // Many self-hosted / gateway endpoints do not expose GET /models.
           // Keep step 2 usable so the user can type the Model ID by hand.
@@ -727,17 +827,22 @@ ${STEPS_HTML}
           stepModel.style.display = 'none';
         }
       }
-    } catch (e) {
-      isAuthenticated = false;
-      await restorePrevious();
-      resultEl.textContent = `❌ ${e.message}`;
-      resultEl.style.color = 'var(--danger)';
     }
   }
 
   // --- STEP 2: Test selected model & save ---
 
   async function testAndSave() {
+    if (settingsBusy) return;
+    setSettingsBusy(true);
+    try {
+      await testAndSaveInner();
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function testAndSaveInner() {
     const resultEl = document.getElementById('test-result');
     if (!resultEl) return;
     resultEl.textContent = '⏳ Đang kiểm tra model...';
@@ -747,6 +852,9 @@ ${STEPS_HTML}
     if (modelValue === '__custom__') {
       modelValue = document.getElementById('setting-model-custom')?.value || '';
     }
+    // Model ID dán vào hay dính khoảng trắng: bản lưu đã trim thì bản đem đi
+    // kiểm tra cũng phải trim, và toàn khoảng trắng là chưa chọn.
+    modelValue = modelValue.trim();
 
     if (!modelValue) {
       resultEl.textContent = '⚠️ Chưa chọn model';

@@ -1,6 +1,6 @@
 /* ════════════════════════════════════════════════════════
-   PDF AI Converter — Design System
-   Dark theme with glassmorphism & electric blue accent
+   AI Translate — Design System
+   Giao diện sáng nền giấy ấm, viền mực đen, màu nhấn đất nung (#c8502d)
    ════════════════════════════════════════════════════════ */
 
 @import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=JetBrains+Mono:wght@400;500&display=swap');
@@ -175,7 +175,8 @@ p { line-height: 1.6; }
   transition: background var(--trans-fast), color var(--trans-fast);
 }
 
-#titlebar .wc-btn:hover { background: var(--glass); color: var(--text-primary); }
+/* --glass trùng màu nền nên hover bằng nó không đổi gì: dùng màu hover riêng. */
+#titlebar .wc-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); }
 #titlebar .wc-btn.close:hover { background: var(--danger); color: white; }
 
 /* Main layout below titlebar */
@@ -274,15 +275,11 @@ p { line-height: 1.6; }
   display: none;
   overflow-y: auto;
   padding: var(--space-md);
-  animation: fadeIn var(--trans-slow);
+  /* Hiệu ứng vào màn hình do animations.css (#content .view.active → slideInUp) lo. */
 }
 
 .view.active { display: flex; flex-direction: column; }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 
 /* ── Cards / Glass ──────────────────────────────────── */
 .card, .card-glass {
@@ -479,6 +476,8 @@ textarea.input {
 
 /* ── Utils ───────────────────────────────────────────── */
 .flex { display: flex; }
+/* Nhóm nút ở màn Hoàn tất dùng class này: thiếu thì các nút tràn khỏi khung hẹp. */
+.flex-wrap { flex-wrap: wrap; }
 .flex-col { flex-direction: column; }
 .items-center { align-items: center; }
 .justify-between { justify-content: space-between; }
@@ -531,10 +530,6 @@ textarea.input {
 .toast-error { border-color: var(--danger); }
 .toast-warning { border-color: var(--warning); }
 
-.toast svg { width: 16px; height: 16px; flex-shrink: 0; }
-.toast-success svg { color: var(--success); }
-.toast-error svg { color: var(--danger); }
-.toast-warning svg { color: var(--warning); }
 
 @keyframes slideInRight {
   from { opacity: 0; transform: translateX(30px); }
@@ -580,16 +575,7 @@ textarea.input {
 
 
 /* ── Convert Translate Panel ─────────────────────────── */
-.convert-layout { display: flex; gap: var(--space-md); }
-.convert-pdf-panel { 
-  flex: 1; 
-  display: flex; 
-  flex-direction: column; 
-  overflow: hidden; 
-  background: var(--bg-card);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-}
+/* .convert-layout / .convert-pdf-panel: khai báo ở animations.css (grid 2 cột). */
 
 .convert-translate-panel {
   flex: 1;
@@ -658,7 +644,7 @@ textarea.input {
 }
 
 .contact-item:hover {
-  border-color: var(--accent-dim);
+  border-color: var(--accent);
   background: var(--bg-card-hover);
 }
 
@@ -686,3 +672,24 @@ textarea.input {
   }
 }
 
+
+/* ── Bàn phím & chuyển động ─────────────────────────── */
+/* Vòng focus rõ ràng khi điều hướng bằng bàn phím (không hiện khi bấm chuột). */
+.btn:focus-visible,
+.nav-item:focus-visible,
+.wc-btn:focus-visible,
+.page-card-preview-btn:focus-visible,
+.recent-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[data-tooltip]:focus-visible::after { opacity: 1; }
+
+/* Người dùng bật "giảm chuyển động" trong hệ điều hành: tắt các hiệu ứng lặp. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,6 +1,9 @@
 class HistoryUI {
   static currentHistoryPage = 1;
   static pageSize = 10;
+  // Mỗi lượt loadHistory một số; bấm chuyển trang nhanh thì kết quả của lượt
+  // cũ về muộn không được vẽ đè bảng của trang mới.
+  static _loadSeq = 0;
 
   /**
    * Nhãn trạng thái của một lần dịch.
@@ -17,7 +20,10 @@ class HistoryUI {
       cancelled: ['var(--danger)', 'Đã huỷ'],
       interrupted: ['var(--danger)', 'Gián đoạn'],
     };
-    const found = styles[status];
+    // Trạng thái lạ (bản ghi tương lai/hỏng) mà không phải "completed" thì đừng
+    // hiển thị y như đã xong.
+    const found = styles[status]
+      || (status !== 'completed' ? ['var(--danger)', 'Chưa hoàn tất'] : null);
     if (!found) return '';
     const [color, label] = found;
     return `
@@ -45,9 +51,17 @@ class HistoryUI {
       });
     }
 
-    // Modal view logic
-    document.getElementById('btn-close-history-modal')?.addEventListener('click', () => {
-      document.getElementById('history-preview-modal').style.display = 'none';
+    // Modal view logic — đóng bằng nút, bấm ra nền, hoặc phím Esc.
+    const historyModal = document.getElementById('history-preview-modal');
+    const closeHistoryModal = () => { if (historyModal) historyModal.style.display = 'none'; };
+    document.getElementById('btn-close-history-modal')?.addEventListener('click', closeHistoryModal);
+    historyModal?.addEventListener('click', (e) => {
+      if (e.target === historyModal) closeHistoryModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && historyModal && historyModal.style.display !== 'none') {
+        closeHistoryModal();
+      }
     });
 
     document.getElementById('btn-clear-history')?.addEventListener('click', () => {
@@ -81,6 +95,12 @@ class HistoryUI {
     const pageInfoEl = document.getElementById('history-page-info');
 
     if (!listEl) return;
+    const seq = ++this._loadSeq;
+    // Khoá nút chuyển trang trong lúc tải; bật lại theo trang thật bên dưới.
+    const prevBtnLock = document.getElementById('btn-history-prev');
+    const nextBtnLock = document.getElementById('btn-history-next');
+    if (prevBtnLock) prevBtnLock.disabled = true;
+    if (nextBtnLock) nextBtnLock.disabled = true;
 
     listEl.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 40px; color: var(--text-secondary);">Đang tải lịch sử...</td></tr>';
 
@@ -89,6 +109,7 @@ class HistoryUI {
         page: this.currentHistoryPage,
         pageSize: this.pageSize
       });
+      if (seq !== this._loadSeq) return;
 
       const history = response?.items || [];
       const totalCount = response?.total || 0;
@@ -138,19 +159,19 @@ class HistoryUI {
 
       listEl.innerHTML = '';
       const paginatedItems = history;
-      const escapeHtml = (str) => {
-        if (!str) return '';
-        return str.replace(/&/g, '&amp;')
-                  .replace(/</g, '&lt;')
-                  .replace(/>/g, '&gt;')
-                  .replace(/"/g, '&quot;')
-                  .replace(/'/g, '&#039;');
-      };
+      const escapeHtml = UIManager.escapeHtml;
 
       paginatedItems.forEach(item => {
-        const date = new Date(item.timestamp).toLocaleString('vi-VN');
-        const filename = item.inputFile ? item.inputFile.split(/[\\/]/).pop() : 'Tài liệu không tên';
-        const cost = item.costUSD ? `$${item.costUSD.toFixed(4)}` : '$0.0000';
+        // Dữ liệu lịch sử đọc từ đĩa: một trường hỏng kiểu không được làm sập
+        // cả bảng (costUSD là chuỗi thì .toFixed ném lỗi).
+        const when = new Date(item.timestamp);
+        const date = Number.isFinite(when.getTime()) ? when.toLocaleString('vi-VN') : '—';
+        const filename = item.inputFile ? String(item.inputFile).split(/[\\/]/).pop() : 'Tài liệu không tên';
+        const costNum = Number(item.costUSD);
+        const cost = Number.isFinite(costNum) ? `$${costNum.toFixed(4)}` : '$0.0000';
+        const pagesDone = Number(item.pagesProcessed) || 0;
+        const pagesTotal = Number(item.pageCount) || 0;
+        const safeId = escapeHtml(item.id);
         
         const escapedFilename = escapeHtml(filename);
         const escapedInputType = escapeHtml(item.inputType ? item.inputType.toUpperCase() : 'PDF');
@@ -169,22 +190,22 @@ class HistoryUI {
             <div style="font-size: 11px; color: var(--text-secondary);">${date}</div>
           </td>
           <td>${escapedInputType}</td>
-          <td>${item.pagesProcessed} / ${item.pageCount}</td>
+          <td>${pagesDone} / ${pagesTotal}</td>
           <td>${escapedTargetLang}</td>
           <td style="color: var(--success);">${cost}</td>
           <td>
             <div style="display:flex; gap: 8px; justify-content: flex-end;">
-              <button class="btn btn-secondary btn-sm btn-view-history" data-id="${item.id}" title="Xem Markdown">
+              <button class="btn btn-secondary btn-sm btn-view-history" data-id="${safeId}" title="Xem Markdown" aria-label="Xem Markdown">
                 <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
               </button>
-              <button class="btn btn-secondary btn-sm btn-download-word" data-id="${item.id}" title="Tải file Word (DOCX)">
+              <button class="btn btn-secondary btn-sm btn-download-word" data-id="${safeId}" title="Tải file Word (DOCX)" aria-label="Tải file Word (DOCX)">
                 <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
               </button>
               ${item.outputPath ? `
-              <button class="btn btn-secondary btn-sm btn-open-word" data-path="${escapeHtml(item.outputPath)}" title="Mở file Word">
+              <button class="btn btn-secondary btn-sm btn-open-word" data-path="${escapeHtml(item.outputPath)}" title="Mở file Word" aria-label="Mở file Word">
                 <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
               </button>` : ''}
-              <button class="btn btn-secondary btn-sm btn-delete-history" data-id="${item.id}" style="color: #ef4444;" title="Xóa">
+              <button class="btn btn-secondary btn-sm btn-delete-history" data-id="${safeId}" style="color: #ef4444;" title="Xóa" aria-label="Xóa">
                 <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
               </button>
             </div>
@@ -192,7 +213,8 @@ class HistoryUI {
         `;
 
         tr.querySelector('.btn-view-history')?.addEventListener('click', () => this.viewMarkdown(item.id));
-        tr.querySelector('.btn-download-word')?.addEventListener('click', () => this.downloadWordFile(item));
+        const downloadBtn = tr.querySelector('.btn-download-word');
+        downloadBtn?.addEventListener('click', () => this.downloadWordFile(item, downloadBtn));
         tr.querySelector('.btn-delete-history')?.addEventListener('click', () => this.deleteEntry(item.id));
         if (item.outputPath) {
           tr.querySelector('.btn-open-word')?.addEventListener('click', () => {
@@ -206,6 +228,7 @@ class HistoryUI {
     } catch (err) {
       // Thông báo lỗi là chuỗi bên ngoài: escape trước khi đưa vào innerHTML,
       // và bọc trong <tr><td> vì listEl là <tbody>.
+      if (seq !== this._loadSeq) return;
       listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 40px; color: #ef4444;">Lỗi tải lịch sử: ${UIManager.escapeHtml(err.message)}</td></tr>`;
     }
   }
@@ -236,7 +259,10 @@ class HistoryUI {
     );
   }
 
-  static async downloadWordFile(item) {
+  static async downloadWordFile(item, btn = null) {
+    // Bấm đúp: không mở hai hộp thoại Lưu / tạo hai file song song.
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
     try {
       const markdown = await window.api.history.getMarkdown(item.id);
       if (!markdown) {
@@ -244,8 +270,10 @@ class HistoryUI {
         return;
       }
 
-      const inputFilename = item.inputFile ? item.inputFile.split(/[\\/]/).pop() : 'bản_dịch';
-      const defaultName = inputFilename.replace(/\.[^/.]+$/, '.docx');
+      const inputFilename = item.inputFile ? String(item.inputFile).split(/[\\/]/).pop() : '';
+      // Bỏ đuôi cũ (nếu có) rồi LUÔN nối .docx — tên không có đuôi thì replace
+      // không khớp và tên gợi ý thiếu .docx.
+      const defaultName = `${(inputFilename || 'bản_dịch').replace(/\.[^/.]+$/, '') || 'bản_dịch'}.docx`;
 
       const savePath = await window.api.dialog.saveFile(defaultName);
       if (!savePath) return; // User cancelled
@@ -258,8 +286,9 @@ class HistoryUI {
         outputFontSize: settings.outputFontSize,
         pageSize: settings.pageSize,
         translateLanguage: item.targetLang,
-        translateMode: item.translateMode || 'bilingual',
-        bilingual: item.translateMode !== 'clean'
+        // targetLang rỗng = "Không dịch (giữ nguyên gốc)": không có gì song ngữ.
+        translateMode: item.targetLang ? (item.translateMode || 'bilingual') : 'clean',
+        bilingual: Boolean(item.targetLang) && item.translateMode !== 'clean'
       };
 
       // Đánh số theo số trang GỐC đã lưu, không theo thứ tự khối. Bản dịch bỏ
@@ -275,17 +304,26 @@ class HistoryUI {
       // dòng --- thì trang có đường kẻ bị cắt làm đôi và số trang lệch hết.
       // Ưu tiên cách tách khớp với số trang đã lưu; mục cũ không có pageNumbers
       // thì dùng cách tách chặt nếu nó tách được, không thì quay về cách cũ.
-      const strictBlocks = markdown.split(/\n{4,}---\n+/);
-      const looseBlocks = markdown.split(/\n+---\n+/);
+      // Xuống dòng kiểu Windows (\r\n) làm các regex dưới không khớp và cả
+      // tài liệu dồn thành một trang.
+      const normalized = markdown.replace(/\r\n?/g, '\n');
+      const strictBlocks = normalized.split(/\n{4,}---\n+/);
+      const looseBlocks = normalized.split(/\n+---\n+/);
       let blocks;
       if (savedPageNumbers) {
         blocks = strictBlocks.length === savedPageNumbers.length ? strictBlocks
           : (looseBlocks.length === savedPageNumbers.length ? looseBlocks : strictBlocks);
+      } else if (Number(item.pagesProcessed) === 1) {
+        // Tài liệu một trang: đường kẻ --- là nội dung, không phải chỗ ngắt trang.
+        blocks = [normalized];
       } else {
         blocks = strictBlocks.length > 1 ? strictBlocks : looseBlocks;
       }
+      // Số khối không khớp số trang đã lưu thì không ghép được chính xác: đánh
+      // số tuần tự còn hơn gán nhầm số trang gốc cho khối khác.
+      const numbersMatch = savedPageNumbers && savedPageNumbers.length === blocks.length;
       const pages = blocks.map((pageMarkdown, index) => ({
-        page: savedPageNumbers?.[index] ?? (index + 1),
+        page: numbersMatch ? savedPageNumbers[index] : (index + 1),
         markdown: pageMarkdown.trim()
       }));
 
@@ -305,6 +343,8 @@ class HistoryUI {
       await this.loadHistory();
     } catch (err) {
       UIManager.toast(`Lỗi khi tải file Word: ${err.message}`, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
