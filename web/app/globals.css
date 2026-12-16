@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0b2545;
+  --color-ink-2: #13315c;
+  --color-accent: #0e9f9a;
+  --color-accent-dark: #0b7f7b;
+  --color-paper: #f7f9fc;
+  --color-line: #e3e8ef;
+  --color-muted: #5b6b82;
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+}
+
+body { @apply bg-paper text-ink antialiased; }
+
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed; }
+@utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-2; }
+@utility btn-accent { @apply btn bg-accent text-white hover:bg-accent-dark; }
+@utility btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
+@utility card { @apply rounded-xl border border-line bg-white; }
+@utility input { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
+@utility label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted; }
+@utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+
+/* Xem trước bản dịch: định dạng gần với file Word xuất ra. */
+.doc { line-height: 1.65; font-size: 0.925rem; overflow-wrap: anywhere; }
+.doc > * + * { margin-top: 0.7em; }
+.doc h1 { font-size: 1.45em; font-weight: 700; }
+.doc h2 { font-size: 1.25em; font-weight: 700; }
+.doc h3, .doc h4, .doc h5, .doc h6 { font-size: 1.08em; font-weight: 600; }
+.doc ul { list-style: disc; padding-left: 1.4em; }
+.doc ol { list-style: decimal; padding-left: 1.4em; }
+.doc table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+.doc th, .doc td { border: 1px solid var(--color-line); padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+.doc th { background: var(--color-paper); font-weight: 600; }
+.doc blockquote { border-left: 3px solid var(--color-line); padding-left: 0.9em; color: var(--color-muted); }
+.doc code { font-family: ui-monospace, monospace; font-size: 0.9em; background: var(--color-paper); padding: 0.1em 0.3em; border-radius: 4px; }
+.doc pre { background: var(--color-paper); padding: 0.8em; border-radius: 8px; overflow-x: auto; }
+.doc hr { border-color: var(--color-line); }
+.doc-translation { color: #1d4ed8; }

@@ -1,0 +1,29 @@
+{
+  "name": "dich-congcuseoai-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dịch AI — dịch vụ dịch tài liệu trả theo credit (dich.congcuseoai.com)",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "worker": "node --disable-warning=ExperimentalWarning worker/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "docx": "^9.17.0",
+    "mammoth": "^1.13.1",
+    "marked": "^15.0.12",
+    "next": "^15.5.31",
+    "next-auth": "^4.24.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

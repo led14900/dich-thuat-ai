@@ -1,0 +1,25 @@
+import { redirect } from 'next/navigation';
+import { currentUser } from '@/server/session';
+import { listModels, estimateMicro } from '@/server/billing';
+import { LANGUAGES } from '@/server/ingest';
+import { templateOptions } from '@/server/templates';
+import TranslateForm from './TranslateForm';
+import JobList from './JobList';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AppPage() {
+  const user = await currentUser();
+  if (!user) redirect('/login');
+  const models = listModels({ enabledOnly: true }).map(m => ({
+    id: m.id, label: m.label, description: m.description, vision: !!m.vision,
+    input_price_per_m: m.input_price_per_m, output_price_per_m: m.output_price_per_m,
+    page_micro: estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }),
+  }));
+  return (
+    <main className="mx-auto grid max-w-6xl gap-8 px-4 py-10 lg:grid-cols-[1fr_380px]">
+      <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro} />
+      <JobList />
+    </main>
+  );
+}

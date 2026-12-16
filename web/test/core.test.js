@@ -1,0 +1,81 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+
+// ../lib cần thư viện docx nằm trong web/node_modules (giống worker).
+process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
+require('module').Module._initPaths();
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dich-test-'));
+const { getDb } = require('../server/db');
+const billing = require('../server/billing');
+const { chunkMarkdown } = require('../server/ingest');
+const { buildMarkdown } = require('../server/markdown-export');
+const { stripStrayMarkdown } = require('../../lib/docx-generator');
+
+test('chi phí = token thật × giá thật, làm tròn lên micro', () => {
+  // 1000 vào × $0.5/M + 500 ra × $3/M = $0.002 = 2000 micro
+  assert.strictEqual(billing.costMicro(1000, 500, 0.5, 3), 2000);
+  assert.strictEqual(billing.costMicro(1, 0, 0.3, 0), 1); // 0,3 micro → 1
+});
+
+test('tặng credit khi đăng ký đúng một lần', () => {
+  const u1 = billing.upsertUserOnLogin({ email: 'A@gmail.com', name: 'A' });
+  const u2 = billing.upsertUserOnLogin({ email: 'a@gmail.com', name: 'A' });
+  assert.strictEqual(u1.id, u2.id);
+  assert.strictEqual(u2.balance_micro, 500000);
+});
+
+test('admin không trừ quá số dư', () => {
+  const u = billing.getUserByEmail('a@gmail.com');
+  assert.throws(() => billing.adminAdjust(u.id, -10_000_000, 'x', 'admin'), /Số dư không đủ/);
+  assert.strictEqual(billing.adminAdjust(u.id, 1_000_000, 'nạp', 'admin'), 1_500_000);
+});
+
+test('nạp tự động không cộng trùng mã giao dịch', () => {
+  const u = billing.getUserByEmail('a@gmail.com');
+  assert.strictEqual(billing.topup(u.id, 100, 'BANK123'), true);
+  assert.strictEqual(billing.topup(u.id, 100, 'BANK123'), false);
+});
+
+test('không bật được model giá 0', () => {
+  assert.throws(() => billing.saveModel({ id: 'google/x', label: 'x', input_price_per_m: 0, output_price_per_m: 1, enabled: 1 }), /giá/);
+});
+
+test('chargeUnit trừ đúng theo giá chốt của job', () => {
+  const u = billing.getUserByEmail('a@gmail.com');
+  const d = getDb();
+  const id = Number(d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m, units_total)
+    VALUES (?, 'text', 'google/x', 'Vietnamese', 1, 2, 1)`).run(u.id).lastInsertRowid);
+  d.prepare('INSERT INTO job_units(job_id, idx) VALUES (?, 0)').run(id);
+  const before = billing.getUserByEmail('a@gmail.com').balance_micro;
+  const r = billing.chargeUnit(id, 0, { inputTokens: 1000, outputTokens: 1000 }, { markdown: 'x' });
+  assert.strictEqual(r.cost, 3000);
+  assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before - 3000);
+});
+
+test('cắt văn bản theo đoạn, không mất chữ', () => {
+  const text = Array.from({ length: 50 }, (_, i) => `Đoạn ${i} ` + 'x'.repeat(200)).join('\n\n');
+  const chunks = chunkMarkdown(text, 1000);
+  assert.ok(chunks.length > 5);
+  assert.ok(chunks.every(c => c.length <= 1000));
+  assert.strictEqual(chunks.join('\n\n'), text);
+});
+
+test('file Word không còn ký tự Markdown lẻ', () => {
+  assert.strictEqual(stripStrayMarkdown('**Điều 3'), 'Điều 3');
+  assert.strictEqual(stripStrayMarkdown('## Tiêu đề'), 'Tiêu đề');
+  assert.strictEqual(stripStrayMarkdown('file_name_version'), 'file_name_version');
+  assert.strictEqual(stripStrayMarkdown('5 * 3 = 15'), '5 * 3 = 15');
+});
+
+test('file .md giữ markup chuẩn, không có mũi tên xem trước', () => {
+  const sections = [{ original: '# Title', translation: '# Tiêu đề' }, { original: 'A | B', translation: 'C' }];
+  const unit = { idx: 0, status: 'done', markdown: 'x', sections_json: JSON.stringify(sections) };
+  const bi = buildMarkdown([unit], { kind: 'pdf', mode: 'bilingual', target_lang: 'Vietnamese' });
+  assert.strictEqual(bi, '# Title\n\n# Tiêu đề\n\nA | B\n\nC\n');
+  const two = buildMarkdown([unit], { kind: 'pdf', mode: 'two-column', target_lang: 'Vietnamese' });
+  assert.match(two, /\| A \\\| B \| C \|/);
+  assert.doesNotMatch(bi + two, /→/);
+});

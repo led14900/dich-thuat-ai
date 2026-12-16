@@ -1,0 +1,11 @@
+# Chỉ dùng nếu tunnel của bạn chạy bằng file cấu hình (cloudflared tunnel run <tên>).
+# Nếu tunnel chạy bằng token (cloudflared ... --token ...), KHÔNG cần file này:
+# thêm Public Hostname trên dashboard như hướng dẫn trong DEPLOY.md.
+tunnel: <TUNNEL_ID>
+credentials-file: /root/.cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  # ... giữ nguyên các hostname đang có ...
+  - hostname: dich.airender.vn
+    service: http://127.0.0.1:3000
+  - service: http_status:404
