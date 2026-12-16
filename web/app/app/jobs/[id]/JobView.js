@@ -31,6 +31,13 @@ export default function JobView({ id }) {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [picked, setPicked] = useState(null); // null = tự theo trang đang dịch
+  const contentTop = useRef(null);
+  // Chọn trang ở danh sách (đang dính theo khi cuộn): nếu đầu nội dung đã trôi lên khỏi màn hình thì cuộn về đó.
+  const pickUnit = (idx) => {
+    setPicked(idx);
+    const el = contentTop.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [acting, setActing] = useState(false);
   const [poll, setPoll] = useState(0);        // tăng để khởi động lại vòng cập nhật
   const [, tick] = useState(0);
@@ -304,14 +311,16 @@ export default function JobView({ id }) {
         <StorageNote active={active} saving={saving} local={local} purged={purged} isOwner={data.is_owner} err={storeErr} status={job.status} />
       </div>
 
-      <div className="card mt-6 overflow-hidden md:grid md:grid-cols-[170px_1fr]">
-        {/* Điện thoại: hàng ngang vuốt được. Máy tính: cột dọc. */}
-        <ul className="flex gap-2 overflow-x-auto border-b border-line p-3 md:block md:max-h-[640px] md:space-y-0.5 md:overflow-y-auto md:border-r md:border-b-0 md:p-2" aria-label={`Danh sách ${unitName.toLowerCase()}`}>
+      {/* overflow-clip (không phải hidden) để cột danh sách sticky được: hidden tạo khung cuộn riêng làm sticky mất tác dụng. */}
+      <div className="card mt-6 overflow-clip md:grid md:grid-cols-[170px_1fr]">
+        {/* Điện thoại: hàng ngang vuốt được. Máy tính: cột dọc, dính theo khi cuộn xuống. */}
+        <div className="border-b border-line md:border-r md:border-b-0">
+        <ul className="flex gap-2 overflow-x-auto p-3 md:sticky md:top-[4.5rem] md:block md:max-h-[calc(100vh-5.5rem)] md:space-y-0.5 md:overflow-y-auto md:p-2" aria-label={`Danh sách ${unitName.toLowerCase()}`}>
           {units.map(u => {
             const on = u.idx === shownIdx;
             return (
               <li key={u.idx} className="shrink-0">
-                <button onClick={() => setPicked(u.idx)} aria-current={on ? 'true' : undefined}
+                <button onClick={() => pickUnit(u.idx)} aria-current={on ? 'true' : undefined}
                   className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors ${on ? 'bg-accent/10 font-semibold text-accent-dark' : 'hover:bg-paper'}`}>
                   <span className="whitespace-nowrap">{unitName} {u.idx + 1}</span>
                   <UnitIcon status={u.status} />
@@ -320,7 +329,8 @@ export default function JobView({ id }) {
             );
           })}
         </ul>
-        <div className="min-h-64 p-5 sm:p-6">
+        </div>
+        <div ref={contentTop} className="min-h-64 scroll-mt-20 p-5 sm:p-6">
           {shown && (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

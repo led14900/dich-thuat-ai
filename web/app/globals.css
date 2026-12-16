@@ -15,7 +15,8 @@ body { @apply bg-paper text-ink antialiased; }
 
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100; }
 @utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-2; }
-@utility btn-accent { @apply btn bg-accent text-white hover:bg-accent-dark; }
+/* Nền accent-dark: chữ trắng đạt tương phản 4,8:1 (WCAG AA); accent gốc chỉ 3,3:1. */
+@utility btn-accent { @apply btn bg-accent-dark text-white hover:bg-[#096a67]; }
 @utility btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
 @utility card { @apply rounded-xl border border-line bg-white; }
 /* Chữ 16px trên điện thoại: iOS tự phóng to trang khi ô nhập nhỏ hơn 16px. */
@@ -26,12 +27,18 @@ body { @apply bg-paper text-ink antialiased; }
 /* Xem trước bản dịch: định dạng gần với file Word xuất ra. */
 .doc { line-height: 1.65; font-size: 0.925rem; overflow-wrap: anywhere; }
 .doc > * + * { margin-top: 0.7em; }
+/* Công thức LaTeX (MathML do temml sinh). Công thức dài cuộn ngang thay vì tràn khung. */
+.doc math { font-size: 1.08em; }
+.doc math[display="block"] { display: block math; margin: 0.6em 0; overflow-x: auto; overflow-y: hidden; padding: 0.1em 0; }
 .doc h1 { font-size: 1.45em; font-weight: 700; }
 .doc h2 { font-size: 1.25em; font-weight: 700; }
 .doc h3, .doc h4, .doc h5, .doc h6 { font-size: 1.08em; font-weight: 600; }
 .doc ul { list-style: disc; padding-left: 1.4em; }
 .doc ol { list-style: decimal; padding-left: 1.4em; }
 .doc table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+/* Bảng nhiều cột: cuộn ngang trong khung riêng, không bị cắt hay đẩy tràn trang trên điện thoại. */
+.doc-table { max-width: 100%; overflow-x: auto; }
+.doc .doc-table th, .doc .doc-table td { min-width: 4em; }
 .doc th, .doc td { border: 1px solid var(--color-line); padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
 .doc th { background: var(--color-paper); font-weight: 600; }
 .doc blockquote { border-left: 3px solid var(--color-line); padding-left: 0.9em; color: var(--color-muted); }

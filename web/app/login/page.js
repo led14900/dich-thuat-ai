@@ -33,7 +33,7 @@ export const metadata = {
 const BENEFITS = [
   'PDF (cả bản scan), Word, ảnh chụp, văn bản dán vào',
   'Giữ tiêu đề, bảng, danh sách trong file Word',
-  'Song ngữ xen kẽ, 2 cột hoặc chỉ bản dịch',
+  'Song ngữ 2 cột, xen kẽ hoặc chỉ bản dịch',
   'Trả theo token, không thuê bao',
 ];
 

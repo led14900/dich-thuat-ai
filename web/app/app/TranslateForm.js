@@ -20,7 +20,7 @@ export default function TranslateForm({ models, languages, templates, balance })
     modelId: models[0]?.id || '',
     targetLang: 'Vietnamese',
     sourceLang: 'auto',
-    mode: 'bilingual',
+    mode: 'two-column',
     templateId: 'default',
   });
   const [busy, setBusy] = useState(false);

@@ -10,8 +10,14 @@ function open(userId) {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('Trình duyệt không hỗ trợ lưu tài liệu (IndexedDB).'));
     const r = indexedDB.open(`dichai-u${userId}`, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => resolve(r.result);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' });
+    };
+    r.onsuccess = () => {
+      const db = r.result;
+      db.onversionchange = () => db.close(); // tab khác cần nâng cấp: nhường, không chặn
+      resolve(db);
+    };
     r.onerror = () => reject(r.error || new Error('Không mở được bộ nhớ trình duyệt.'));
   });
 }
@@ -32,20 +38,41 @@ async function run(userId, mode, fn) {
 }
 
 export const getDoc = (userId, id) => run(userId, 'readonly', s => s.get(Number(id)));
-export const putDoc = (userId, doc) => run(userId, 'readwrite', s => s.put(doc));
+export const putDoc = (userId, doc) => run(userId, 'readwrite', s => s.put({ ...doc, id: Number(doc.id) }));
 export const deleteDoc = (userId, id) => run(userId, 'readwrite', s => s.delete(Number(id)));
 export const listDocIds = (userId) => run(userId, 'readonly', s => s.getAllKeys()).then(k => new Set(k || []));
 
-/** Xin trình duyệt đừng tự dọn dữ liệu này khi máy thiếu dung lượng. */
-export function askPersist() {
-  try { navigator.storage?.persist?.(); } catch {}
+/**
+ * Xin trình duyệt đừng tự dọn dữ liệu này khi máy thiếu dung lượng.
+ * → true nếu được lưu bền, false nếu bị từ chối, null nếu trình duyệt không hỗ trợ.
+ */
+export async function askPersist() {
+  try {
+    if (!navigator.storage?.persist) return null;
+    if (await navigator.storage.persisted?.()) return true;
+    return await navigator.storage.persist();
+  } catch { return null; }
 }
 
 /** Lưu file về máy (bấm "Tải file Word" khi bản dịch nằm trong trình duyệt). */
 export function saveBlob(blob, name) {
+  if (!(blob instanceof Blob)) return false;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
+}
+
+/** Mọi bản dịch đã lưu của tài khoản (kèm Blob), dùng cho trang quản lý. */
+export const listDocs = (userId) => run(userId, 'readonly', s => s.getAll()).then(r => r || []);
+/** Xoá sạch bản dịch đã lưu của tài khoản trên trình duyệt này. */
+export const clearDocs = (userId) => run(userId, 'readwrite', s => s.clear());
+
+/** Dung lượng ước tính của một bản ghi: file Word + Markdown + chữ từng trang. */
+export function docSize(doc) {
+  let n = (doc.docx?.size || 0) + (doc.md?.size || 0);
+  for (const u of doc.units || []) n += 2 * ((u.markdown?.length || 0) + (u.sections_json?.length || 0));
+  return n;
 }

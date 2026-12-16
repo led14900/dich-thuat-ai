@@ -27,6 +27,7 @@ export default async function Header() {
             <>
               {/* Trên điện thoại các mục này nằm ở thanh tab dưới cùng (MobileNav). */}
               <Link href="/app" className={`${navLink} hidden md:block`}>Dịch</Link>
+              <Link href="/app/storage" className={`${navLink} hidden md:block`}>Bản dịch</Link>
               <Link href="/app/billing" className={`${navLink} hidden md:block`}>Credit</Link>
               {user.isAdmin && <Link href="/admin" className={`${navLink} hidden md:block`}>Quản trị</Link>}
               <Link href="/app/billing" className="ml-1 inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-dark" title="Số dư, bấm để nạp thêm">

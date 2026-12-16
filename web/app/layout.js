@@ -21,7 +21,7 @@ export const metadata = {
   },
   description: DESCRIPTION,
   applicationName: BRAND,
-  keywords: ['dịch tài liệu', 'dịch PDF', 'dịch file Word', 'dịch tài liệu bằng AI', 'dịch song ngữ', 'dịch PDF scan', 'dịch hợp đồng', 'dịch tiếng Anh sang tiếng Việt'],
+  keywords: ['dịch tài liệu', 'dịch PDF', 'dịch file Word', 'dịch tài liệu bằng AI', 'dịch song ngữ', 'dịch PDF scan', 'dịch hợp đồng', 'dịch tiếng Anh sang tiếng Việt', 'dịch tài liệu có công thức toán', 'dịch LaTeX'],
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',

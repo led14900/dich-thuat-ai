@@ -8,8 +8,8 @@ import PromoBanner from '@/components/PromoBanner';
 export const dynamic = 'force-dynamic';
 
 const FEATURES = [
-  ['Giữ định dạng', 'Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên trong file Word.'],
-  ['3 kiểu bản dịch', 'Song ngữ xen kẽ, song ngữ 2 cột, hoặc chỉ bản dịch.'],
+  ['Giữ định dạng', 'Tiêu đề, bảng, danh sách giữ nguyên trong file Word. Chọn song ngữ 2 cột, xen kẽ, hoặc chỉ bản dịch.'],
+  ['Dịch cả công thức toán', 'Công thức trong PDF, ảnh được đọc thành LaTeX và giữ nguyên khi dịch. File Word ra phương trình thật, bấm vào sửa được.'],
   ['18 chuyên ngành', 'Y khoa, pháp lý, tài chính, kỹ thuật, logistics, xây dựng... dùng đúng thuật ngữ.'],
   ['Dịch được bản scan', 'PDF scan, ảnh chụp bằng điện thoại vẫn dịch được.'],
   ['Trả theo token', 'Không thuê bao. Hết credit giữa chừng vẫn tải được phần đã dịch.'],
@@ -19,6 +19,7 @@ const FEATURES = [
 const FAQ = [
   ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
   ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
+  ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
   ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: token vào × giá vào + token ra × giá ra. Không thuê bao.'],
   ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
   ['Nạp credit thế nào?', 'Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng. Đang khuyến mại: 100 credit chỉ 150.000đ.'],
@@ -182,7 +183,7 @@ function jsonLd() {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: 'vi',
-      description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng. Trả theo token thật.',
+      description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng và công thức toán. Trả theo token thật.',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Trả theo lượng dùng, tặng credit dùng thử khi đăng ký' },
     },
     {

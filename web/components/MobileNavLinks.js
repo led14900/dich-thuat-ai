@@ -2,13 +2,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { IconTranslate, IconWallet, IconShield, IconLogout } from './Icons';
+import { IconTranslate, IconWallet, IconShield, IconLogout, IconFile } from './Icons';
 
 /** Thanh tab dưới cùng trên điện thoại (ẩn từ md trở lên). */
 export default function MobileNavLinks({ isAdmin }) {
   const path = usePathname();
   const items = [
     ['/app', 'Dịch', IconTranslate, (p) => p === '/app' || p.startsWith('/app/jobs')],
+    ['/app/storage', 'Bản dịch', IconFile, (p) => p.startsWith('/app/storage')],
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),
   ];
