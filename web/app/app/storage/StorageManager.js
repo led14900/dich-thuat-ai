@@ -5,7 +5,11 @@ import { listDocs, deleteDoc, clearDocs, docSize } from '@/components/localDocs'
 import { Spinner } from '@/components/Icons';
 import { MODE_LABEL } from '@/components/format';
 
-const mb = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`);
+const mb = (b) => {
+  if (!b) return '0 KB';
+  if (b >= 1024 * 1024) return `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
+  return `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`; // dưới 1 KB vẫn hiện 1 KB, chỉ 0 mới là 0
+};
 
 /**
  * Quản lý bản dịch lưu trong trình duyệt (IndexedDB): xem dung lượng, xoá từng
@@ -49,7 +53,8 @@ export default function StorageManager({ userId }) {
       <div className="card mt-6 flex flex-wrap items-center gap-x-8 gap-y-3 p-5">
         <div><div className="text-xs text-muted">Số bản dịch</div><div className="text-xl font-bold">{docs ? docs.length : '…'}</div></div>
         <div><div className="text-xs text-muted">Dung lượng bản dịch</div><div className="text-xl font-bold">{docs ? mb(total) : '…'}</div></div>
-        {usage?.usage > 0 && <div><div className="text-xs text-muted">Trang web đang dùng</div><div className="text-xl font-bold">{mb(usage.usage)}</div></div>}
+        {/* Ước tính của trình duyệt cho cả trang web (gồm phần quản lý của trình duyệt), không chỉ bản dịch: chỉ hiện khi có bản dịch. */}
+        {docs?.length > 0 && usage?.usage > 0 && <div><div className="text-xs text-muted">Trình duyệt ghi nhận cho trang</div><div className="text-xl font-bold">{mb(usage.usage)}</div></div>}
         <button onClick={removeAll} disabled={busy || !docs?.length} className="btn-ghost text-red-700 disabled:opacity-50 sm:ml-auto">{busy && <Spinner />} Xoá toàn bộ bản dịch</button>
       </div>
 
