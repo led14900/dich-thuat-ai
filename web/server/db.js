@@ -137,15 +137,58 @@ const DEFAULT_SETTINGS = {
   topup_min_vnd: '20000',
 };
 
-// Model gợi ý ban đầu: TẮT và GIÁ 0 cho tới khi admin nhập giá thật.
-// Model giá 0 không bao giờ được phép bật (xem setModel ở billing.js).
-const SEED_MODELS = [
-  ['google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'Nhanh, rẻ — hợp tài liệu thường ngày', 10],
-  ['google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', 'Rẻ nhất, nhanh nhất', 20],
-  ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'Chất lượng cao, tốc độ tốt', 30],
-  ['google/gemini-4-carbon', 'Gemini 4 Carbon', 'Suy luận mạnh nhất — tài liệu khó', 40],
-  ['codex/gpt-6-sol', 'GPT-6 Sol', 'Model GPT của OpenAI', 50],
+// Bảng giá model chat của ProxyAI (proxyai.mailpilot.vn/#bang-gia, lấy ngày 16/12/2026),
+// USD / 1 triệu token vào / ra. Dạng: [id, nhãn, mô tả, giá vào, giá ra, bật, thứ tự].
+// Tắt sẵn: gemini-4-argon (Google chuyển sang Carbon từ 15/12) và 2 model deep research
+// (chậm, làm nghiên cứu chứ không dịch).
+const MODEL_CATALOG_VERSION = 1;
+const MODEL_CATALOG = [
+  ['google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'Nhanh, rẻ — hợp tài liệu thường ngày', 0.75, 3.75, 1, 10],
+  ['google/gemini-3.6-flash', 'Gemini 3.6 Flash', 'Nhanh, rẻ', 0.75, 3.75, 1, 15],
+  ['google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', 'Nhanh nhất', 0.3, 2.5, 1, 20],
+  ['google/gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite', 'Rẻ nhất', 0.25, 1.5, 1, 25],
+  ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'Chất lượng cao, tốc độ tốt', 1.5, 7.5, 1, 30],
+  ['google/gemini-4-carbon', 'Gemini 4 Carbon', 'Suy luận mạnh nhất — tài liệu khó', 2, 10, 1, 40],
+  ['google/gemini-4-neon', 'Gemini 4 Neon', 'Suy luận mạnh, nhanh', 3, 15, 1, 45],
+  ['google/gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)', 'Bản Pro thế hệ trước', 2, 12, 1, 50],
+  ['codex/gpt-6-luna', 'GPT-6 Luna', 'GPT giá rẻ', 0.1, 0.5, 1, 60],
+  ['codex/gpt-6.1-terra', 'GPT-6.1 Terra', 'GPT tầm trung', 1, 5, 1, 65],
+  ['codex/gpt-6.2-sol', 'GPT-6.2 Sol', 'GPT cân bằng', 2, 10, 1, 70],
+  ['codex/gpt-6.3-astra', 'GPT-6.3 Astra', 'GPT mới nhất, mạnh nhất', 8, 40, 1, 75],
+  ['google/gemini-4-argon', 'Gemini 4 Argon', 'Google đã chuyển sang Carbon từ 15/12', 2, 10, 0, 90],
+  ['google/deep-research-preview-04-2026', 'Deep Research (preview)', 'Nghiên cứu sâu, chậm — không dùng để dịch', 2, 12, 0, 95],
+  ['google/deep-research-max-preview-04-2026', 'Deep Research Max (preview)', 'Nghiên cứu sâu nhất — không dùng để dịch', 2, 12, 0, 96],
 ];
+
+/**
+ * Nạp bảng giá một lần cho mỗi phiên bản MODEL_CATALOG_VERSION. Chỉ ghi vào model
+ * admin chưa đụng tới (giá 0 và đang tắt); model admin đã nhập giá hay đã xoá thì giữ nguyên.
+ */
+function applyModelCatalog(db) {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'model_catalog_version'").get();
+  if (Number(row?.value || 0) >= MODEL_CATALOG_VERSION) return;
+  const upsert = db.prepare(
+    `INSERT INTO models(id, label, description, input_price_per_m, output_price_per_m, vision, enabled, sort_order)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET label = excluded.label, description = excluded.description,
+       input_price_per_m = excluded.input_price_per_m, output_price_per_m = excluded.output_price_per_m,
+       enabled = excluded.enabled, sort_order = excluded.sort_order
+     WHERE models.input_price_per_m = 0 AND models.output_price_per_m = 0 AND models.enabled = 0`
+  );
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const m of MODEL_CATALOG) upsert.run(...m);
+    // Bản đầu gợi ý nhầm tên "codex/gpt-6-sol" (không có trên ProxyAI): xoá nếu chưa ai dùng.
+    db.prepare(`DELETE FROM models WHERE id = 'codex/gpt-6-sol' AND enabled = 0 AND input_price_per_m = 0
+                AND NOT EXISTS (SELECT 1 FROM jobs WHERE model_id = 'codex/gpt-6-sol')`).run();
+    db.prepare("INSERT INTO settings(key, value) VALUES ('model_catalog_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(String(MODEL_CATALOG_VERSION));
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
 
 let db;
 
@@ -159,10 +202,7 @@ function getDb() {
   const insSetting = db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
 
-  const insModel = db.prepare(
-    'INSERT OR IGNORE INTO models(id, label, description, sort_order) VALUES (?, ?, ?, ?)'
-  );
-  for (const m of SEED_MODELS) insModel.run(...m);
+  applyModelCatalog(db);
   return db;
 }
 

@@ -277,7 +277,7 @@ function PricePaste({ onDone }) {
     <div className="card space-y-3 p-5">
       <p className="text-sm text-muted">Mỗi dòng một model: <code>model_id giá_vào giá_ra</code> (USD / 1M token). Ngăn cách bằng dấu cách, tab, | hoặc dấu phẩy. Dòng không đọc được sẽ bị bỏ qua.</p>
       <textarea className="input min-h-40 font-mono" value={text} onChange={e => setText(e.target.value)}
-        placeholder={'google/gemini-3.8-flash   0.30   2.50\ncodex/gpt-6-sol | $1.25 | $10'} />
+        placeholder={'google/gemini-3.8-flash   0.30   2.50\ncodex/gpt-6.2-sol | $2 | $10'} />
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enable} onChange={e => setEnable(e.target.checked)} /> Bật luôn các model này</label>
         <button onClick={go} className="btn-primary">Cập nhật giá</button>

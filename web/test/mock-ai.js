@@ -18,7 +18,7 @@ http.createServer((req, res) => {
   req.on('end', () => {
     if (req.url.endsWith('/models')) {
       res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify({ data: [{ id: 'google/gemini-3.8-flash' }, { id: 'google/gemini-nano-banana-3' }, { id: 'codex/gpt-6-sol' }] }));
+      return res.end(JSON.stringify({ data: [{ id: 'google/gemini-3.8-flash' }, { id: 'google/gemini-nano-banana-3' }, { id: 'codex/gpt-6.2-sol' }] }));
     }
     if (req.url.endsWith('/key')) {
       res.setHeader('Content-Type', 'application/json');

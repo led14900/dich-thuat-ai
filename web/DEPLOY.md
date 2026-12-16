@@ -63,9 +63,9 @@ cd C:\dich-thuat-ai; docker run --rm -v dich-thuat-ai_dich-data:/data -v ${PWD}:
 
 ## Việc cần làm lần đầu sau khi chạy
 
-1. Đăng nhập bằng `led14900@gmail.com` → **Quản trị → Model & giá**.
-2. Bấm **Lấy danh sách từ nhà cung cấp** (gọi `GET /v1/models`, kèm số dư khoá `GET /v1/key`). Nếu proxy trả giá kèm danh sách thì giá được điền luôn.
-3. Nhập giá: bấm **Dán bảng giá hàng loạt**, copy bảng giá trên trang proxyai.mailpilot.vn dán vào, mỗi dòng `model_id giá_vào giá_ra` (USD / 1M token; dấu cách, tab, `|` hay dấu phẩy đều được), tick **Bật luôn** → **Cập nhật giá**. Sửa từng model sau bằng nút **Sửa**. PDF/ảnh cần model có tick **Đọc được ảnh** (Gemini, GPT đều đọc được).
+1. Lần chạy đầu, web tự nạp 15 model chat với giá của ProxyAI (lấy ngày 16/12/2026). 12 model bật sẵn; tắt sẵn `gemini-4-argon` (Google đã chuyển sang Carbon) và 2 model deep research (không dùng để dịch). Danh sách nằm ở `MODEL_CATALOG` trong `server/db.js`. Web chỉ ghi vào model còn giá 0 và đang tắt, nên giá admin đã nhập được giữ nguyên.
+2. Đăng nhập bằng `led14900@gmail.com` → **Quản trị → Model & giá** để xem, sửa giá, bật/tắt từng model.
+3. Khi ProxyAI đổi giá: bấm **Dán bảng giá hàng loạt**, mỗi dòng `model_id giá_vào giá_ra` (USD / 1M token; dấu cách, tab, `|` hay dấu phẩy đều được) → **Cập nhật giá**. PDF/ảnh cần model có tick **Đọc được ảnh**.
 4. **Quản trị → Cài đặt**: credit tặng khi đăng ký (mặc định 0,5), tỷ giá hiển thị, giới hạn file.
 5. Cộng credit cho khách: **Quản trị → Người dùng** → chọn người → nhập số credit + ghi chú → **Cộng**.
 
