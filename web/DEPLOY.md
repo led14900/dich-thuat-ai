@@ -26,24 +26,22 @@ web/
 Máy đã có sẵn Git, Docker Desktop (Linux engine) và Cloudflare Tunnel chạy dạng service, nên không cần cài thêm gì.
 Web chạy ở cổng **3100** (cổng 3000 trên máy đã có app khác dùng), chỉ mở cho chính máy này.
 
-**1. Tải code và điền khoá** (PowerShell):
+**1. Tải code** (PowerShell):
 
 ```powershell
 git clone -b claude/vigilant-sagan-0nxcu6 https://github.com/led14900/dich-thuat-ai.git C:\dich-thuat-ai
-cd C:\dich-thuat-ai
-copy web\.env.example web\.env
-notepad web\.env
 ```
 
-Điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AI_API_KEY` (SePay điền sau cũng được), lưu lại.
-
-**2. Chạy:**
+**2. Điền khoá và chạy:**
 
 ```powershell
-docker compose up -d --build
+cd C:\dich-thuat-ai; powershell -ExecutionPolicy Bypass -File .\setup-env.ps1
 ```
 
-Lần đầu mất vài phút để build. Xong thì mở `http://localhost:3100` trên máy để thử.
+Script hỏi lần lượt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AI_API_KEY` (gõ ẩn), có cấu hình SePay luôn không, rồi ghi vào `web\.env` và chạy `docker compose up -d --build`.
+Chạy lại script bất cứ lúc nào để đổi khoá; bấm Enter để giữ giá trị đang có.
+
+Lần đầu build mất vài phút. Xong thì mở `http://localhost:3100` trên máy để thử.
 Hai container `dich-thuat-ai-web-1` và `dich-thuat-ai-worker-1` tự chạy lại khi Docker Desktop khởi động.
 
 **3. Cloudflare:** Zero Trust → **Networks → Tunnels** → tunnel đang chạy trên máy này → **Public Hostname → Add**:
@@ -93,7 +91,7 @@ Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt, m�
    - URL: `https://dich.airender.vn/api/sepay/webhook`
    - Sự kiện: *Có tiền vào*
    - Chứng thực: **API Key** → tự đặt một chuỗi dài ngẫu nhiên.
-3. Điền vào `web/.env` rồi chạy `docker compose up -d` trong `C:\\dich-thuat-ai`:
+3. Chạy lại `setup-env.ps1`, chọn `y` ở câu hỏi SePay và điền, hoặc sửa tay `web/.env`:
    ```
    SEPAY_WEBHOOK_KEY=<chuỗi API Key ở bước 2>
    SEPAY_BANK=MBBank            # tên ngân hàng như SePay ghi: MBBank, Vietcombank, ACB, TPBank, ...
