@@ -1,27 +1,18 @@
 import { handler, requireAdmin, json } from '@/server/session';
 import { getDb } from '@/server/db';
 import { adminAdjust, fromCredit } from '@/server/billing';
+import { pageArgs, ledgerHistory } from '@/server/paging';
 
 export const dynamic = 'force-dynamic';
 
 export const GET = handler(async (req, { params }) => {
   await requireAdmin();
   const { id } = await params;
-  const db = getDb();
-  const other = db.prepare(
-    "SELECT * FROM ledger WHERE user_id = ? AND kind != 'charge' ORDER BY id DESC LIMIT 200"
-  ).all(Number(id));
-  // Phí dịch gộp 1 dòng cho mỗi tài liệu (job), không liệt kê từng trang.
-  const charges = db.prepare(
-    `SELECT 'job-' || l.job_id AS id, 'charge' AS kind, l.job_id, j.file_name, j.kind AS job_kind,
-            SUM(l.amount_micro) AS amount_micro, COUNT(*) AS units_charged, MAX(l.id) AS last_id,
-            MAX(l.created_at) AS created_at, j.input_tokens, j.output_tokens, j.units_total
-     FROM ledger l LEFT JOIN jobs j ON j.id = l.job_id
-     WHERE l.user_id = ? AND l.kind = 'charge' GROUP BY l.job_id ORDER BY last_id DESC LIMIT 200`
-  ).all(Number(id));
-  const ledger = [...other.map(l => ({ ...l, last_id: l.id })), ...charges]
-    .sort((a, b) => b.last_id - a.last_id).slice(0, 200);
-  return json({ ledger });
+  const args = pageArgs(req, { size: 20 });
+  // Giao dịch thường từng dòng, phí dịch gộp theo tài liệu; phân trang trong SQL.
+  const { rows, total } = ledgerHistory(getDb(), Number(id), args);
+  const ledger = rows.map(r => ({ ...r, id: r.kind === 'charge' ? `job-${r.job_id}` : r.sort_id }));
+  return json({ ledger, total, page: args.page, size: args.size });
 });
 
 /** body: { action: 'adjust', credit: 5, note } | { action: 'block' | 'unblock' } */

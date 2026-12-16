@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { credit, num, dt, STATUS, LEDGER_KIND } from '@/components/format';
+import Pager from '@/components/Pager';
 
 async function api(url, opts = {}) {
   const r = await fetch(url, {
@@ -41,13 +42,15 @@ function Users() {
   const [q, setQ] = useState('');
   const [d, setD] = useState(null);
   const [sel, setSel] = useState(null);
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [q]); // tìm mới thì về trang 1
   const seq = useRef(0); // gõ nhanh: chỉ nhận kết quả của lần tìm mới nhất
   const load = useCallback(() => {
     const n = ++seq.current;
-    return api(`/api/admin/users?q=${encodeURIComponent(q)}`)
+    return api(`/api/admin/users?q=${encodeURIComponent(q)}&page=${page}&size=50`)
       .then(r => { if (n === seq.current) setD(r); })
       .catch(e => { if (n === seq.current) alert(e.message); });
-  }, [q]);
+  }, [q, page]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
   return (
@@ -74,6 +77,7 @@ function Users() {
             ))}
           </tbody>
         </table>
+        <Pager page={page} size={50} total={d?.total || 0} onPage={setPage} className="border-t border-line px-4 py-3" />
       </div>
       {sel ? <UserDetail key={sel.id} user={sel} onChange={(nu) => { load(); setSel(prev => (prev?.id === nu.id ? { ...prev, ...nu } : prev)); }} /> : <div className="card p-6 text-sm text-muted">Chọn một người dùng để cộng/trừ credit.</div>}
     </div>
@@ -86,9 +90,11 @@ function UserDetail({ user, onChange }) {
   const [ledger, setLedger] = useState([]);
   const [busy, setBusy] = useState(false);
   const [ledgerErr, setLedgerErr] = useState('');
-  const loadLedger = useCallback(() => api(`/api/admin/users/${user.id}`)
-    .then(d => { setLedger(d.ledger || []); setLedgerErr(''); })
-    .catch(e => setLedgerErr(e.message)), [user.id]);
+  const [lpage, setLpage] = useState(1);
+  const [ltotal, setLtotal] = useState(0);
+  const loadLedger = useCallback(() => api(`/api/admin/users/${user.id}?page=${lpage}&size=20`)
+    .then(d => { setLedger(d.ledger || []); setLtotal(d.total || 0); setLedgerErr(''); })
+    .catch(e => setLedgerErr(e.message)), [user.id, lpage]);
   useEffect(() => { loadLedger(); }, [loadLedger]);
 
   async function adjust(sign) {
@@ -149,6 +155,7 @@ function UserDetail({ user, onChange }) {
           </li>
         ))}
       </ul>
+      <Pager page={lpage} size={20} total={ltotal} onPage={setLpage} compact className="mt-2 border-t border-line pt-2" />
     </div>
   );
 }
@@ -248,7 +255,9 @@ function ModelForm({ m, onSave, onCancel }) {
 function Jobs() {
   const [jobs, setJobs] = useState([]);
   const [err, setErr] = useState('');
-  useEffect(() => { api('/api/admin/jobs').then(d => setJobs(d.jobs)).catch(e => setErr(e.message)); }, []);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  useEffect(() => { api(`/api/admin/jobs?page=${page}&size=50`).then(d => { setJobs(d.jobs); setTotal(d.total || 0); }).catch(e => setErr(e.message)); }, [page]);
   if (err) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>;
   return (
     <div className="card overflow-x-auto">
@@ -270,6 +279,7 @@ function Jobs() {
           ))}
         </tbody>
       </table>
+      <Pager page={page} size={50} total={total} onPage={setPage} className="border-t border-line px-4 py-3" />
     </div>
   );
 }
@@ -315,8 +325,9 @@ function Settings() {
 
 function Payments() {
   const [d, setD] = useState(null);
-  const load = () => api('/api/admin/payments').then(setD).catch(e => alert(e.message));
-  useEffect(() => { load(); }, []);
+  const [page, setPage] = useState(1);
+  const load = () => api(`/api/admin/payments?page=${page}&size=50`).then(setD).catch(e => alert(e.message));
+  useEffect(() => { load(); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busyId, setBusyId] = useState(null);
   async function assign(p) {
     if (busyId) return;
@@ -353,6 +364,7 @@ function Payments() {
             ))}
           </tbody>
         </table>
+        <Pager page={page} size={50} total={d.total || 0} onPage={setPage} className="border-t border-line px-4 py-3" />
       </div>
     </div>
   );

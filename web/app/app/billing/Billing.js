@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { credit, dt, LEDGER_KIND } from '@/components/format';
 import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
+import Pager from '@/components/Pager';
+
+const SIZE = 15;
 
 export default function Billing({ vndPerCredit, promo }) {
   const router = useRouter();
@@ -20,6 +23,21 @@ export default function Billing({ vndPerCredit, promo }) {
     } catch (e) { setErr(e.message || 'Mất kết nối, vui lòng thử lại.'); }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // Lịch sử credit phân trang trên máy chủ (giao dịch + phí dịch gộp theo tài liệu).
+  const [page, setPage] = useState(1);
+  const [hist, setHist] = useState(null);
+  const [histErr, setHistErr] = useState('');
+  const loadHist = useCallback(async (p) => {
+    setHistErr('');
+    try {
+      const r = await fetch(`/api/me/history?page=${p}&size=${SIZE}`, { cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Không tải được lịch sử.');
+      setHist(j);
+    } catch (e) { setHistErr(e.message || 'Mất kết nối, vui lòng thử lại.'); }
+  }, []);
+  useEffect(() => { loadHist(page); }, [loadHist, page]);
   if (!d) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-16 text-center text-muted">
@@ -28,10 +46,9 @@ export default function Billing({ vndPerCredit, promo }) {
     );
   }
 
-  const rows = [
-    ...(d.ledger || []).map(l => ({ ...l, label: LEDGER_KIND[l.kind] || l.kind })),
-    ...(d.charges || []).map(c => ({ ...c, kind: 'charge', label: `Phí dịch: ${c.file_name || 'job #' + c.job_id}`, note: `${c.n} trang/phần đã dịch` })),
-  ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const rows = (hist?.rows || []).map(r => r.kind === 'charge'
+    ? { ...r, label: `Phí dịch: ${r.file_name || 'job #' + r.job_id}`, note: `${r.units_charged} ${r.job_kind === 'pdf' ? 'trang' : 'phần'} đã dịch` }
+    : { ...r, label: LEDGER_KIND[r.kind] || r.kind });
 
   return (
     <main className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
@@ -43,7 +60,7 @@ export default function Billing({ vndPerCredit, promo }) {
           <p className="mt-1 text-sm text-muted">credit · 1 credit = 1 USD dùng dịch{vndPerCredit ? ` · nạp ${vndPerCredit.toLocaleString('vi-VN')}đ / credit` : ''}</p>
           <Link href="/app" className="btn-accent mt-5">Dịch tài liệu</Link>
         </div>
-        <Topup email={d.user.email} onPaid={(fresh) => { setD(fresh); router.refresh(); /* số dư trên thanh đầu trang */ }} />
+        <Topup email={d.user.email} onPaid={(fresh) => { setD(fresh); setPage(1); loadHist(1); router.refresh(); /* số dư trên thanh đầu trang */ }} />
       </div>
 
       <div className="card mt-6 overflow-x-auto">
@@ -53,9 +70,10 @@ export default function Billing({ vndPerCredit, promo }) {
             <tr><th className="hidden px-5 py-3 sm:table-cell">Thời gian</th><th className="px-4 py-3 sm:px-5">Nội dung</th><th className="px-4 py-3 text-right sm:px-5">Credit</th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={3} className="px-5 py-8 text-center text-muted">Chưa có giao dịch.</td></tr>}
+            {!hist && <tr><td colSpan={3} className="px-5 py-8 text-center text-muted">{histErr ? <>{histErr} <button onClick={() => loadHist(page)} className="font-medium text-accent-dark underline">Thử lại</button></> : 'Đang tải…'}</td></tr>}
+            {hist && rows.length === 0 && <tr><td colSpan={3} className="px-5 py-8 text-center text-muted">Chưa có giao dịch.</td></tr>}
             {rows.map((r, i) => (
-              <tr key={`${r.kind}:${r.job_id ?? ''}:${r.created_at}:${r.balance_after_micro ?? r.amount_micro}:${i}`} className="border-t border-line">
+              <tr key={`${r.kind}:${r.sort_id}:${i}`} className="border-t border-line">
                 <td className="hidden whitespace-nowrap px-5 py-3 text-muted sm:table-cell">{dt(r.created_at)}</td>
                 <td className="px-4 py-3 sm:px-5">
                   {r.job_id ? <Link href={`/app/jobs/${r.job_id}`} className="font-medium hover:underline">{r.label}</Link> : <span className="font-medium">{r.label}</span>}
@@ -69,6 +87,7 @@ export default function Billing({ vndPerCredit, promo }) {
             ))}
           </tbody>
         </table>
+        <Pager page={page} size={SIZE} total={hist?.total || 0} onPage={setPage} className="border-t border-line px-4 py-3 sm:px-5" />
       </div>
     </main>
   );

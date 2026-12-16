@@ -4,26 +4,33 @@ import Link from 'next/link';
 import { credit, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 import { listDocIds, deleteDoc, clearDocs } from '@/components/localDocs';
+import Pager from '@/components/Pager';
 
 export default function JobList({ userId }) {
   const [jobs, setJobs] = useState(null);
   const [saved, setSaved] = useState(new Set()); // job có bản dịch trong trình duyệt này
   const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const SIZE = 10;
 
   useEffect(() => {
     let alive = true, timer, fails = 0;
     const load = async () => {
       let next = 15000;
       try {
-        const r = await fetch('/api/jobs', { cache: 'no-store' });
+        const r = await fetch(`/api/jobs?page=${page}&size=${SIZE}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
-        const { jobs } = await r.json();
+        const { jobs, total, active } = await r.json();
         if (!alive) return;
+        // Trang đang xem bị trống (VD vừa xoá hết ở trang cuối): lùi về trang trước.
+        if (!jobs?.length && page > 1) { setPage(p => Math.max(1, p - 1)); return; }
+        setTotal(total || 0);
         fails = 0;
         setFailed(false);
         setJobs(jobs || []);
         listDocIds(userId).then(ids => { if (alive) setSaved(ids); }).catch(() => {});
-        if ((jobs || []).some(j => j.status === 'queued' || j.status === 'running')) next = 3000;
+        if (active || (jobs || []).some(j => j.status === 'queued' || j.status === 'running')) next = 3000;
       } catch {
         // Lỗi mạng/máy chủ: thử lại thưa dần, đừng để danh sách treo ở khung chờ mãi.
         fails++;
@@ -34,7 +41,7 @@ export default function JobList({ userId }) {
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [userId]);
+  }, [userId, page]);
 
   // Xoá bản dịch lưu trong trình duyệt cho nhẹ máy. Máy chủ không giữ bản sao nên xoá là mất hẳn.
   async function removeSaved(j) {
@@ -99,6 +106,7 @@ export default function JobList({ userId }) {
           );
         })}
       </ul>
+      <Pager page={page} size={SIZE} total={total} onPage={(p) => { setJobs(null); setPage(p); }} compact className="mt-3 border-t border-line pt-3" />
     </aside>
   );
 }

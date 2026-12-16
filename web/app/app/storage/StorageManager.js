@@ -3,6 +3,9 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { listDocs, deleteDoc, clearDocs, docSize } from '@/components/localDocs';
 import { Spinner } from '@/components/Icons';
+import Pager from '@/components/Pager';
+
+const SIZE = 20;
 import { MODE_LABEL } from '@/components/format';
 
 const mb = (b) => {
@@ -20,6 +23,7 @@ export default function StorageManager({ userId }) {
   const [usage, setUsage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +49,9 @@ export default function StorageManager({ userId }) {
   }
 
   const total = (docs || []).reduce((n, d) => n + d.size, 0);
+  const pages = Math.max(1, Math.ceil((docs?.length || 0) / SIZE));
+  const cur = Math.min(page, pages); // xoá bớt ở trang cuối: tự lùi trang
+  const shown = (docs || []).slice((cur - 1) * SIZE, cur * SIZE);
   return (
     <div className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
       <h1 className="text-2xl font-bold">Bản dịch đã lưu</h1>
@@ -65,7 +72,7 @@ export default function StorageManager({ userId }) {
         {docs?.length === 0 && <p className="p-8 text-center text-sm text-muted">Trình duyệt này chưa lưu bản dịch nào.</p>}
         {docs?.length > 0 && (
           <ul className="divide-y divide-line">
-            {docs.map(d => (
+            {shown.map(d => (
               <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
                 <div className="min-w-0 flex-1">
                   <Link href={`/app/jobs/${d.id}`} className="block truncate font-medium hover:text-accent-dark">{d.file_name}</Link>
@@ -77,6 +84,7 @@ export default function StorageManager({ userId }) {
             ))}
           </ul>
         )}
+        <Pager page={cur} size={SIZE} total={docs?.length || 0} onPage={setPage} className="border-t border-line px-5 py-3" />
       </div>
     </div>
   );

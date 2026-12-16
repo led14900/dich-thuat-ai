@@ -1,17 +1,23 @@
 import { handler, requireUser, json } from '@/server/session';
 import { createJob } from '@/server/ingest';
 import { getDb, getSetting } from '@/server/db';
+import { pageArgs } from '@/server/paging';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = handler(async () => {
+export const GET = handler(async (req) => {
   const u = await requireUser();
-  const jobs = getDb().prepare(
+  const { page, size, offset } = pageArgs(req, { size: 10, max: 50 });
+  const db = getDb();
+  const jobs = db.prepare(
     `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
        cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
-     FROM jobs WHERE user_id = ? ORDER BY id DESC LIMIT 50`
-  ).all(u.id);
-  return json({ jobs });
+     FROM jobs WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`
+  ).all(u.id, size, offset);
+  const { total } = db.prepare('SELECT COUNT(*) AS total FROM jobs WHERE user_id = ?').get(u.id);
+  // Có job đang chạy ở bất kỳ trang nào: giao diện cập nhật nhanh hơn.
+  const active = !!db.prepare("SELECT 1 FROM jobs WHERE user_id = ? AND status IN ('queued', 'running') LIMIT 1").get(u.id);
+  return json({ jobs, total, page, size, active });
 });
 
 export const POST = handler(async (req) => {
