@@ -13,9 +13,7 @@ RUN cd web && npm ci --no-audit --no-fund
 COPY lib ./lib
 COPY web ./web
 
-ARG NEXT_PUBLIC_BRAND_NAME="Dịch AI"
-ENV NEXT_PUBLIC_BRAND_NAME=$NEXT_PUBLIC_BRAND_NAME \
-    NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd web && DATA_DIR=/tmp/build-data npm run build && rm -rf /tmp/build-data
 
 WORKDIR /app/web

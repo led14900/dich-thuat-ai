@@ -45,4 +45,4 @@ export const LEDGER_KIND = {
   refund: 'Hoàn tiền',
 };
 
-export const BRAND = process.env.NEXT_PUBLIC_BRAND_NAME || 'Dịch AI';
+export const BRAND = 'Dịch AI';

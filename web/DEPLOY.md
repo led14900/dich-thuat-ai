@@ -8,8 +8,7 @@ web/
   app/            Next.js: trang chủ, /app (dịch), /app/jobs/[id], /app/billing, /admin, /api/*
   server/         db (SQLite), billing (credit, sổ cái, giá), ingest (nhận file), markdown-export
   worker/         tiến trình nền xử lý hàng đợi dịch
-  deploy/         pm2, cloudflared, setup.sh
-  data/           app.db + file người dùng (tự tạo, KHÔNG commit)
+
 ```
 
 ## Cách tính tiền
@@ -22,94 +21,46 @@ web/
 - Trang lỗi không tính tiền. Mọi thay đổi số dư nằm trong bảng `ledger`.
 - Model giá 0 không bật được (tránh lỡ cho dịch miễn phí bằng tiền của bạn).
 
-## Cài bằng Docker trên máy Airender (Windows + Docker Desktop)
+## Cài trên máy Airender
 
-Cần: **Docker Desktop** (chế độ WSL 2, mặc định) và **Git**. Chưa có Git thì mở PowerShell chạy `winget install Git.Git` rồi mở lại PowerShell.
-Không cần cài Node.js hay poppler: mọi thứ nằm trong image.
+Máy đã có sẵn Git, Docker Desktop (Linux engine) và Cloudflare Tunnel chạy dạng service, nên không cần cài thêm gì.
+Web chạy ở cổng **3100** (cổng 3000 trên máy đã có app khác dùng), chỉ mở cho chính máy này.
 
-Mở **PowerShell** và chạy lần lượt:
+**1. Tải code và điền khoá** (PowerShell):
 
 ```powershell
-cd C:\
-git clone https://github.com/led14900/dich-thuat-ai.git
-cd dich-thuat-ai
-git checkout claude/vigilant-sagan-0nxcu6
+git clone -b claude/vigilant-sagan-0nxcu6 https://github.com/led14900/dich-thuat-ai.git C:\dich-thuat-ai
+cd C:\dich-thuat-ai
 copy web\.env.example web\.env
-[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
 notepad web\.env
 ```
 
-Dòng thứ 6 in ra một chuỗi ngẫu nhiên: dán vào `NEXTAUTH_SECRET=` trong Notepad, điền các biến còn lại (bảng bên dưới), lưu lại. Sau đó:
+Điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AI_API_KEY` (SePay điền sau cũng được), lưu lại.
+
+**2. Chạy:**
 
 ```powershell
 docker compose up -d --build
-docker compose logs -f
 ```
 
-Thấy `worker sẵn sàng` và `Ready` là xong (Ctrl+C để thoát xem log, web vẫn chạy). Mở thử `http://localhost:3000` trên máy Airender.
-Docker Desktop tự chạy lại web khi bật máy (Settings → General → *Start Docker Desktop when you sign in*).
+Lần đầu mất vài phút để build. Xong thì mở `http://localhost:3100` trên máy để thử.
+Hai container `dich-thuat-ai-web-1` và `dich-thuat-ai-worker-1` tự chạy lại khi Docker Desktop khởi động.
 
-Cập nhật bản mới:
+**3. Cloudflare:** Zero Trust → **Networks → Tunnels** → tunnel đang chạy trên máy này → **Public Hostname → Add**:
+Subdomain `dich`, Domain `airender.vn`, Type `HTTP`, URL `localhost:3100` → Save. Không cần khởi động lại cloudflared.
+
+**Google OAuth** (một lần): Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → Web application, Authorized redirect URI `https://dich.airender.vn/api/auth/callback/google`. Ở *OAuth consent screen* bấm **Publish** để mọi Gmail đăng nhập được.
+
+**Cập nhật bản mới:**
 
 ```powershell
-cd C:\dich-thuat-ai
-git pull
-docker compose up -d --build
+cd C:\dich-thuat-ai; git pull; docker compose up -d --build
 ```
 
-Sao lưu dữ liệu (database + file khách) ra `C:\dich-thuat-ai\backup.tgz`:
+**Sao lưu** database + file khách ra `C:\dich-thuat-ai\backup.tgz`:
 
 ```powershell
-docker run --rm -v dich-thuat-ai_dich-data:/data -v ${PWD}:/backup alpine tar czf /backup/backup.tgz -C / data
-```
-
-## Cài trên VPS Linux không dùng Docker
-
-Yêu cầu: Node.js ≥ 22.5, `poppler-utils` (script tự cài), pm2 (script tự cài).
-
-```bash
-git clone https://github.com/led14900/dich-thuat-ai.git
-cd dich-thuat-ai && git checkout claude/vigilant-sagan-0nxcu6
-cd web && bash deploy/setup.sh      # lần 1: tạo .env rồi dừng
-nano .env                           # điền khoá (xem dưới)
-bash deploy/setup.sh                # lần 2: cài, test, build, chạy bằng pm2
-pm2 startup                         # làm theo lệnh nó in ra
-```
-
-Cập nhật về sau: `git pull && bash deploy/setup.sh`.
-
-### .env
-
-| Biến | Lấy ở đâu |
-| --- | --- |
-| `NEXTAUTH_URL` | `https://dich.airender.vn` |
-| `NEXTAUTH_SECRET` | script tự tạo |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → Web application. **Authorized redirect URI:** `https://dich.airender.vn/api/auth/callback/google`. Ở *OAuth consent screen* chọn External và bấm Publish để mọi Gmail đăng nhập được. |
-| `ADMIN_EMAILS` | `led14900@gmail.com` |
-| `AI_BASE_URL` | `https://par.airender.vn/v1` |
-| `AI_API_KEY` | khoá `par_…` |
-| `SEPAY_*`, `PAYMENT_PREFIX` | xem mục *Nạp tiền tự động qua SePay* |
-
-## Cloudflare Tunnel → dich.airender.vn
-
-Web chỉ nghe ở `127.0.0.1:3000` (không mở cổng ra internet), tunnel đưa ra ngoài.
-
-**Tunnel chạy bằng token** (cài bằng lệnh `cloudflared service install <token>`): vào Cloudflare **Zero Trust → Networks → Tunnels** → chọn tunnel đang chạy trên máy → **Public Hostname → Add**:
-Subdomain `dich`, Domain `airender.vn`, Service `HTTP` → URL tuỳ nơi cloudflared đang chạy:
-
-| cloudflared chạy ở đâu | URL |
-| --- | --- |
-| Cài thẳng trên Windows hoặc trong WSL | `localhost:3000` |
-| Là một container Docker khác (compose khác) | `host.docker.internal:3000` |
-| Dùng service `cloudflared` có sẵn trong docker-compose.yml này (`docker compose --profile tunnel up -d`, cần `CF_TUNNEL_TOKEN=...` trong file `.env` ở thư mục gốc) | `web:3000` |
-
-Lưu là xong, không cần khởi động lại gì.
-
-**Tunnel chạy bằng file cấu hình**: thêm khối trong `deploy/cloudflared-config.example.yml` vào `~/.cloudflared/config.yml` (trước dòng `http_status:404`), rồi:
-
-```bash
-cloudflared tunnel route dns <tên-tunnel> dich.airender.vn
-sudo systemctl restart cloudflared
+cd C:\dich-thuat-ai; docker run --rm -v dich-thuat-ai_dich-data:/data -v ${PWD}:/backup alpine tar czf /backup/backup.tgz -C / data
 ```
 
 ## Việc cần làm lần đầu sau khi chạy
@@ -122,15 +73,14 @@ sudo systemctl restart cloudflared
 
 ## Vận hành
 
-- Log: `pm2 logs dich-web`, `pm2 logs dich-worker`.
-- Sao lưu: thư mục `web/data/` (`app.db` + file khách). Sao lưu DB đang chạy an toàn: `sqlite3 data/app.db ".backup backup.db"`.
+- Log: `docker compose logs -f web` và `docker compose logs -f worker`.
 - Worker khởi động lại giữa chừng: job tự quay lại hàng đợi, trang đã dịch được giữ, không trừ tiền lần hai.
-- `AI_REASONING_EFFORT=low` (mặc định): Gemini 3/4 luôn "suy nghĩ" và token suy nghĩ tính vào token ra — tức tiền khách trả. `low` đủ cho dịch thuật.
-- Chạy song song: `WORKER_JOB_CONCURRENCY` job × `WORKER_UNIT_CONCURRENCY` trang. Giữ tích ≤ giới hạn `concurrency` của khoá proxy (xem `GET /v1/key`).
+- `AI_REASONING_EFFORT` (mặc định `low`): Gemini 3/4 luôn "suy nghĩ", token suy nghĩ tính vào token ra — tức tiền khách trả. `low` đủ cho dịch.
+- Chạy song song `WORKER_JOB_CONCURRENCY` (mặc định 2) job × `WORKER_UNIT_CONCURRENCY` (mặc định 3) trang. Giữ tích ≤ giới hạn `concurrency` của khoá proxy (xem `GET /v1/key`). Muốn đổi thì thêm dòng vào `web/.env`.
 
 ## Thử trên máy local không cần Google
 
-`.env`: `NEXTAUTH_URL=http://localhost:3000`, `DEV_LOGIN=1` → trang đăng nhập có ô nhập email bất kỳ. Chỉ hoạt động khi `NEXTAUTH_URL` là localhost.
+`.env`: `NEXTAUTH_URL=http://localhost:3100`, `DEV_LOGIN=1`, chạy `npm run dev` + `npm run worker` trong `web/` → trang đăng nhập có ô nhập email bất kỳ. Chỉ hoạt động khi `NEXTAUTH_URL` là localhost.
 Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010` và `AI_BASE_URL=http://127.0.0.1:4010/v1`.
 
 ## Nạp tiền tự động qua SePay
@@ -143,13 +93,12 @@ Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt, m�
    - URL: `https://dich.airender.vn/api/sepay/webhook`
    - Sự kiện: *Có tiền vào*
    - Chứng thực: **API Key** → tự đặt một chuỗi dài ngẫu nhiên.
-3. Điền vào `web/.env` rồi `docker compose up -d`:
+3. Điền vào `web/.env` rồi chạy `docker compose up -d` trong `C:\\dich-thuat-ai`:
    ```
    SEPAY_WEBHOOK_KEY=<chuỗi API Key ở bước 2>
    SEPAY_BANK=MBBank            # tên ngân hàng như SePay ghi: MBBank, Vietcombank, ACB, TPBank, ...
    SEPAY_ACCOUNT_NUMBER=0123456789
    SEPAY_ACCOUNT_NAME=NGUYEN VAN A
-   PAYMENT_PREFIX=DICH
    ```
 4. Thử: nạp 20.000đ bằng tài khoản của bạn, xem **Quản trị → Nạp tiền**.
 
