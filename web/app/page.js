@@ -66,18 +66,18 @@ export default async function Home() {
           <div className="card overflow-hidden shadow-sm">
             <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
               <span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" />
-              <span className="ml-2 text-xs text-muted">hop-dong-mua-ban.pdf → Tiếng Việt · Song ngữ 2 cột</span>
+              <span className="ml-2 text-xs text-muted">huong-dan-su-dung.pdf → Tiếng Việt · Song ngữ 2 cột</span>
             </div>
             <div className="grid grid-cols-2 divide-x divide-line text-sm">
               <div className="space-y-2 p-5">
-                <p className="font-semibold">Article 3. Payment</p>
-                <p className="text-muted">The Buyer shall pay 30% of the contract value within 7 days of signing.</p>
-                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Item</td><td className="border border-line p-1">Qty</td></tr><tr><td className="border border-line p-1">Steel pipe</td><td className="border border-line p-1">1,200</td></tr></tbody></table>
+                <p className="font-semibold">3. Getting started</p>
+                <p className="text-muted">Charge the device for 2 hours before first use. The light turns green when fully charged.</p>
+                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Mode</td><td className="border border-line p-1">Battery</td></tr><tr><td className="border border-line p-1">Eco</td><td className="border border-line p-1">8 hours</td></tr></tbody></table>
               </div>
               <div className="space-y-2 bg-accent/5 p-5">
-                <p className="font-semibold">Điều 3. Thanh toán</p>
-                <p className="text-muted">Bên Mua thanh toán 30% giá trị hợp đồng trong vòng 7 ngày kể từ ngày ký.</p>
-                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Hạng mục</td><td className="border border-line p-1">SL</td></tr><tr><td className="border border-line p-1">Ống thép</td><td className="border border-line p-1">1.200</td></tr></tbody></table>
+                <p className="font-semibold">3. Bắt đầu sử dụng</p>
+                <p className="text-muted">Sạc thiết bị 2 giờ trước lần dùng đầu tiên. Đèn chuyển sang màu xanh khi sạc đầy.</p>
+                <table className="w-full border border-line text-xs"><tbody><tr className="bg-paper"><td className="border border-line p-1">Chế độ</td><td className="border border-line p-1">Pin</td></tr><tr><td className="border border-line p-1">Tiết kiệm</td><td className="border border-line p-1">8 giờ</td></tr></tbody></table>
               </div>
             </div>
             <div className="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-muted">
