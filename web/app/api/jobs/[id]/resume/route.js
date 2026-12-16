@@ -21,6 +21,9 @@ export const POST = handler(async (req, { params }) => {
     const remaining = d.prepare("SELECT COUNT(*) AS n FROM job_units WHERE job_id = ? AND status != 'done'").get(job.id).n;
     // Mọi phần đã dịch xong (lỗi chỉ ở bước dựng file) thì chỉ tạo lại file, không tốn credit.
     if (remaining > 0 && owner.balance_micro <= 0) return { error: 'Số dư credit đã hết. Vui lòng nạp thêm.', code: 400 };
+    // File Word/Markdown cũ không còn đúng tiến độ: xoá TRƯỚC khi đưa lại hàng đợi. Xoá sau commit thì worker
+    // có thể đã dựng xong file mới (chỉ tạo lại file thì chỉ mất vài mili giây) và bị xoá nhầm.
+    for (const f of ['ban-dich.docx', 'ban-dich.md']) fs.rmSync(path.join(jobDir(job.id), f), { force: true });
     d.prepare("UPDATE job_units SET status = 'pending', error = NULL WHERE job_id = ? AND status = 'failed'").run(job.id);
     const failedFixed = d.prepare("SELECT COUNT(*) AS n FROM job_units WHERE job_id = ? AND status = 'pending'").get(job.id).n;
     d.prepare(
@@ -30,7 +33,5 @@ export const POST = handler(async (req, { params }) => {
     return null;
   });
   if (r) return json({ error: r.error }, r.code);
-  // File Word/Markdown cũ không còn đúng tiến độ: xoá để không ai tải nhầm bản cũ; worker dựng lại khi xong.
-  for (const f of ['ban-dich.docx', 'ban-dich.md']) fs.rmSync(path.join(jobDir(job.id), f), { force: true });
   return json({ ok: true });
 });

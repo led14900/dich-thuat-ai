@@ -64,6 +64,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
     if (tab === 'file' && !file) return setError('Hãy chọn tài liệu cần dịch.');
     if (tab === 'text' && text.trim().length < 2) return setError('Hãy dán văn bản cần dịch.');
     if (model && !usable(model)) return setError('Model này không đọc được PDF/ảnh. Hãy chọn model khác.');
+    if (opts.sourceLang === opts.targetLang) return setError('Ngôn ngữ nguồn và ngôn ngữ đích đang giống nhau. Hãy chọn ngôn ngữ đích khác.');
     setBusy(true);
     const fd = new FormData();
     Object.entries(opts).forEach(([k, v]) => fd.append(k, v));

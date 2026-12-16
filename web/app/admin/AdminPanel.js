@@ -300,7 +300,11 @@ function Settings() {
     const f = new FormData(e.target);
     // Nhận cả "0,5" lẫn "0.5"; số nguyên thì bỏ dấu chấm/cách phân nhóm ("150.000").
     const dec = (k) => Number(String(f.get(k) ?? '').trim().replace(',', '.'));
-    const int = (k) => Number(String(f.get(k) ?? '').replace(/[\s.,]/g, ''));
+    // Chỉ nhận số nguyên, cho phép phân nhóm 3 chữ số ("150.000", "150 000"); "1,5" hay "24.5" là lỗi, không thành 15/245.
+    const int = (k) => {
+      const t = String(f.get(k) ?? '').trim();
+      return /^\d+$|^\d{1,3}(?:[.,\s]\d{3})+$/.test(t) ? Number(t.replace(/[\s.,]/g, '')) : NaN;
+    };
     const bonus = dec('bonus');
     const body = {
       signup_bonus_micro: Math.round(bonus * 1e6),

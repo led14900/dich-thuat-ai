@@ -44,7 +44,7 @@ export default function InstallHint() {
   };
 
   return (
-    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 top-3 z-40 mx-auto max-w-md md:top-auto rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
+    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-40 mx-auto max-w-md md:top-auto rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
       <div className="flex items-start gap-3">
         <img src="/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">

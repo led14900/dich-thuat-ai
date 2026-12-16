@@ -30,7 +30,7 @@ export default function UpdateNotice() {
   }, []);
   if (!stale) return null;
   return (
-    <div role="status" className="fixed inset-x-3 top-3 z-50 mx-auto md:top-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg md:bottom-6">
+    <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 mx-auto md:top-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg md:bottom-6">
       <span>Trang web vừa được cập nhật.</span>
       <button onClick={() => location.reload()} className="shrink-0 rounded-lg bg-white px-3 py-1.5 font-semibold text-ink">Tải lại</button>
     </div>
