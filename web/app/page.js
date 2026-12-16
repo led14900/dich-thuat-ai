@@ -15,6 +15,15 @@ const FEATURES = [
   ['Riêng tư', 'File chỉ bạn tải được. Không dùng để huấn luyện mô hình.'],
 ];
 
+const FAQ = [
+  ['Dịch được những loại tài liệu nào?', 'PDF (kể cả PDF scan, ảnh chụp trong PDF), file Word .docx, ảnh JPG/PNG/WEBP, file TXT và văn bản dán trực tiếp. Kết quả trả về dạng file Word (.docx) và Markdown.'],
+  ['Bản dịch có giữ nguyên định dạng không?', 'Có. Tiêu đề, bảng biểu, danh sách, chữ in đậm/in nghiêng được dựng lại đúng cấu trúc trong file Word. Mỗi trang gốc là một trang Word riêng, chân trang ghi số trang gốc để đối chiếu.'],
+  ['Credit tính như thế nào?', 'Credit trừ đúng bằng chi phí token thật của model bạn chọn: token vào × giá vào + token ra × giá ra. 1 credit = 1 USD. Không thuê bao, không làm tròn theo trang.'],
+  ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã dịch vẫn tải được. Nạp thêm credit rồi bấm "Dịch tiếp", các trang đã dịch không bị tính tiền lại.'],
+  ['Nạp credit bằng cách nào?', 'Chuyển khoản ngân hàng bằng mã VietQR trong trang Credit, credit được cộng tự động sau khoảng 1 phút.'],
+  ['Tài liệu của tôi có an toàn không?', 'File và bản dịch chỉ chủ tài khoản tải được. Tài liệu không được dùng để huấn luyện mô hình AI.'],
+];
+
 const STEPS = [
   ['1', 'Đăng nhập Gmail', 'Một chạm, được tặng credit dùng thử.'],
   ['2', 'Tải tài liệu lên', 'PDF, Word, ảnh chụp hoặc dán văn bản. Chọn ngôn ngữ và model.'],
@@ -130,6 +139,49 @@ export default async function Home() {
           <Link href={cta} className="btn-accent px-6 py-3 text-base">Bắt đầu dịch</Link>
         </div>
       </section>
+
+      <section id="hoi-dap" className="scroll-mt-20 border-t border-line bg-white">
+        <div className="mx-auto max-w-3xl px-4 py-20">
+          <h2 className="text-center text-3xl font-bold">Câu hỏi thường gặp</h2>
+          <div className="mt-10 divide-y divide-line">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group py-5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
+                  {q}<span className="text-accent transition group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-muted">{a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd() }} />
     </main>
   );
+}
+
+/** Dữ liệu có cấu trúc cho Google: ứng dụng web + câu hỏi thường gặp. */
+function jsonLd() {
+  const site = process.env.NEXTAUTH_URL || 'https://dich.airender.vn';
+  const data = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'Dịch AI',
+      url: site,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'vi',
+      description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng. Trả theo token thật.',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Trả theo lượng dùng, tặng credit dùng thử khi đăng ký' },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    },
+  ];
+  // Chặn "</script>" lọt vào chuỗi JSON.
+  return JSON.stringify(data).replace(/</g, '\\u003c');
 }

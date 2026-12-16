@@ -4,6 +4,7 @@ import { getSetting } from '@/server/db';
 import Billing from './Billing';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Credit & nạp tiền' };
 
 export default async function BillingPage() {
   if (!(await currentUser())) redirect('/login');

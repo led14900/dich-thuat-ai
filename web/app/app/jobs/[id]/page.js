@@ -1,3 +1,5 @@
+export const metadata = { title: 'Tài liệu đã dịch' };
+
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/server/session';
 import JobView from './JobView';

@@ -52,7 +52,8 @@ const authOptions = {
   secret: authSecret(),
   providers,
   session: { strategy: 'jwt', maxAge: 30 * 24 * 3600 },
-  pages: { signIn: '/login' },
+  // Lỗi đăng nhập (VD từ chối quyền) quay về /login?error=... thay vì trang lỗi mặc định tiếng Anh.
+  pages: { signIn: '/login', error: '/login' },
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.provider === 'google' && profile?.email_verified === false) return false;

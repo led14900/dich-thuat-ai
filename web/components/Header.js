@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { currentUser } from '@/server/session';
 import { BRAND, credit } from './format';
 import SignOutButton from './SignOutButton';
+import LogoMark from './LogoMark';
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2 font-bold text-ink">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-sm text-white">文</span>
+    <Link href="/" className="flex items-center gap-2 font-bold text-ink" aria-label={`${BRAND} — trang chủ`}>
+      <LogoMark size={32} />
       <span>{BRAND}</span>
     </Link>
   );

@@ -3,6 +3,7 @@ import { currentUser } from '@/server/session';
 import AdminPanel from './AdminPanel';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Quản trị' };
 
 export default async function AdminPage() {
   const u = await currentUser();

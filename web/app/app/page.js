@@ -7,6 +7,7 @@ import TranslateForm from './TranslateForm';
 import JobList from './JobList';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Dịch tài liệu' };
 
 export default async function AppPage() {
   const user = await currentUser();
