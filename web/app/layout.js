@@ -5,6 +5,7 @@ import InstallHint from '@/components/InstallHint';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
 import { BRAND } from '@/components/format';
+import { siteUrl } from '@/components/site';
 
 const font = Be_Vietnam_Pro({
   subsets: ['latin', 'vietnamese'],
@@ -12,7 +13,7 @@ const font = Be_Vietnam_Pro({
   variable: '--font-be-vietnam',
 });
 
-const SITE = process.env.NEXTAUTH_URL || 'https://dich.airender.vn';
+const SITE = siteUrl();
 const DESCRIPTION = 'Dịch PDF, Word và ảnh chụp bằng AI. File Word trả về giữ bảng, tiêu đề như bản gốc, có song ngữ 2 cột. Trả tiền theo token, không thuê bao.';
 
 export const metadata = {

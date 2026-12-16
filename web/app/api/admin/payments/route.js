@@ -17,13 +17,15 @@ export const GET = handler(async (req) => {
   const totals = getDb().prepare(
     "SELECT COALESCE(SUM(amount_vnd), 0) AS vnd, COUNT(*) AS n FROM payments WHERE status = 'matched'"
   ).get();
-  return json({ payments, total, page, size, totals, webhook: `${process.env.NEXTAUTH_URL || ''}/api/sepay/webhook` });
+  return json({ payments, total, page, size, totals, webhook: `${(process.env.NEXTAUTH_URL || '').replace(/\/+$/, '')}/api/sepay/webhook` });
 });
 
 /** body: { id, email } — gán giao dịch không khớp mã cho user. */
 export const POST = handler(async (req) => {
   const admin = await requireAdmin();
-  const { id, email } = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return json({ error: 'Yêu cầu không hợp lệ' }, 400);
+  const { id, email } = body;
   try {
     return json({ ok: true, credit_micro: assignPayment(Number(id), email, admin.email) });
   } catch (err) {

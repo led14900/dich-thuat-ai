@@ -10,8 +10,9 @@ function loadEnv(file = path.join(__dirname, '..', '.env')) {
     let v = m[2];
     // Giá trị có ngoặc thì lấy nguyên trong ngoặc; không ngoặc thì bỏ chú thích " # ..." cuối dòng
     // (giống dotenv của Next.js và env_file của Docker Compose).
-    const q = v.match(/^(['"])(.*)\1\s*(?:#.*)?$/);
-    v = q ? q[2] : v.replace(/\s+#.*$/, '').trim();
+    // Không tham lam: KEY="abc" # lấy từ mục "Webhook" phải ra abc, không nuốt tới dấu ngoặc trong chú thích.
+    const q = v.match(/^"([^"]*)"\s*(?:#.*)?$/) || v.match(/^'([^']*)'\s*(?:#.*)?$/);
+    v = q ? q[1] : v.replace(/\s+#.*$/, '').trim();
     process.env[m[1]] = v;
   }
 }

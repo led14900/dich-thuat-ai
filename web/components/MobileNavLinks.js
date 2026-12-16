@@ -13,7 +13,9 @@ export default function MobileNavLinks({ isAdmin }) {
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),
   ];
-  const cls = (on) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
+  const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
+  // Nút Thoát nằm ở góc ngón cái dễ chạm nhầm: hỏi lại trước khi đăng xuất.
+  const logout = () => { if (confirm('Đăng xuất khỏi tài khoản?')) signOut({ callbackUrl: '/' }); };
   return (
     <>
       <div className="safe-bottom box-content h-16 md:hidden" aria-hidden="true" />
@@ -28,7 +30,7 @@ export default function MobileNavLinks({ isAdmin }) {
               </Link>
             );
           })}
-          <button onClick={() => signOut({ callbackUrl: '/' })} className={cls(false)}>
+          <button type="button" onClick={logout} className={cls(false)}>
             <IconLogout width={22} height={22} />
             Thoát
           </button>

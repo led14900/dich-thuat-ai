@@ -21,12 +21,27 @@ export const GET = handler(async (req, { params }) => {
   const format = new URL(req.url).searchParams.get('format') === 'md' ? 'md' : 'docx';
   const [file, type] = TYPES[format];
   const full = path.join(jobDir(job.id), file);
-  if (!fs.existsSync(full)) return json({ error: 'Bản dịch chưa sẵn sàng' }, 404);
-  const base = (job.file_name || 'ban-dich').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 80) || 'ban-dich';
+  const base = (job.file_name || 'ban-dich').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '')
+    .trim().replace(/^\.+|\.+$/g, '').slice(0, 80) || 'ban-dich';
   const name = `${base} - ${job.target_lang}.${format}`;
+  // Mở file MỘT lần rồi lấy kích thước và stream từ chính handle đó: worker có thể thay file (rename)
+  // hoặc purge xoá thư mục giữa các bước; file đã mở vẫn đọc trọn, Content-Length khớp nội dung.
+  let fh;
+  try {
+    fh = await fs.promises.open(full, 'r');
+  } catch (err) {
+    if (err.code === 'ENOENT') return json({ error: 'Bản dịch chưa sẵn sàng' }, 404);
+    throw err;
+  }
+  let size;
+  try {
+    size = (await fh.stat()).size;
+  } catch (err) {
+    await fh.close().catch(() => {});
+    throw err;
+  }
   // Gửi dạng stream: file nhiều trăm trang không phải nạp cả vào RAM, không chặn server.
-  const size = fs.statSync(full).size;
-  return new Response(Readable.toWeb(fs.createReadStream(full)), {
+  return new Response(Readable.toWeb(fh.createReadStream()), {
     headers: {
       'Content-Length': String(size),
       'Content-Type': type,

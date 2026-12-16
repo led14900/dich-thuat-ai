@@ -59,7 +59,8 @@ function buildMarkdown(units, job) {
   return units.map(u => {
     let body;
     if (u.status === 'done') body = unitMarkdown(u, job.mode, targetLabel);
-    else if (u.status === 'failed') body = `> Lỗi khi dịch ${label.toLowerCase()} ${u.idx + 1}: ${u.error || ''}`;
+    // Lỗi nhiều dòng thì gộp một dòng: dòng sau thoát khỏi khối trích dẫn sẽ trông như nội dung bản dịch.
+    else if (u.status === 'failed') body = `> Lỗi khi dịch ${label.toLowerCase()} ${u.idx + 1}: ${String(u.error || '').replace(/\s*\r?\n\s*/g, ' ').trim()}`;
     else body = `> ${label} ${u.idx + 1} chưa được dịch.`;
     return multi ? `<!-- ${label} ${u.idx + 1} -->\n\n${body}` : body;
   }).join('\n\n---\n\n') + '\n';

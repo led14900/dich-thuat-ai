@@ -2,13 +2,18 @@ const { getServerSession } = require('next-auth');
 const { authOptions } = require('./auth');
 const { getUserByEmail, isAdminEmail } = require('./billing');
 
-/** User hiện tại (dòng DB) hoặc null. */
-async function currentUser() {
+/** User của phiên đăng nhập (dòng DB, kể cả tài khoản bị khoá) hoặc null. */
+async function sessionUser() {
   const s = await getServerSession(authOptions);
   if (!s?.user?.email) return null;
   const u = getUserByEmail(s.user.email);
-  if (!u || u.is_blocked) return null;
-  return { ...u, isAdmin: isAdminEmail(u.email) };
+  return u ? { ...u, isAdmin: isAdminEmail(u.email) } : null;
+}
+
+/** User hiện tại (dòng DB) hoặc null; tài khoản bị khoá coi như chưa đăng nhập (dùng cho các trang). */
+async function currentUser() {
+  const u = await sessionUser();
+  return u && !u.is_blocked ? u : null;
 }
 
 function json(data, status = 200) {
@@ -16,8 +21,10 @@ function json(data, status = 200) {
 }
 
 async function requireUser() {
-  const u = await currentUser();
+  const u = await sessionUser();
   if (!u) throw json({ error: 'Vui lòng đăng nhập' }, 401);
+  // 403 kèm lý do thay vì 401: khách bị khoá không bị đẩy vòng vòng về trang đăng nhập mà không hiểu vì sao.
+  if (u.is_blocked) throw json({ error: 'Tài khoản đang bị khoá.' }, 403);
   return u;
 }
 

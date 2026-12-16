@@ -25,7 +25,12 @@ http.createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ name: 'mock', balance_usd: 99 }));
     }
-    const j = JSON.parse(body || '{}');
+    let j;
+    try { j = JSON.parse(body || '{}'); } catch {
+      // Body không phải JSON: trả 400 như proxy thật, không làm sập server giả lập.
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+    }
     const content = j.messages?.[0]?.content;
     const isImage = Array.isArray(content);
     const prompt = isImage ? content[0].text : content;
@@ -50,11 +55,18 @@ http.createServer((req, res) => {
     // MOCK_CHUNK_MS: gửi từng mẩu cách nhau vài trăm ms như model thật đang stream.
     const gap = Number(process.env.MOCK_CHUNK_MS) || 0;
     let i = 0;
-    const send = () => {
-      if (i >= chunks.length) return finish();
-      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: chunks[i++] }, finish_reason: null }] })}\n\n`);
-      if (gap) setTimeout(send, gap); else send();
-    };
-    send();
+    const write = (c) => res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: c }, finish_reason: null }] })}\n\n`);
+    if (!gap) {
+      // Không giãn cách: ghi một vòng lặp (đệ quy đồng bộ với văn bản dài sẽ tràn stack).
+      for (const c of chunks) write(c);
+      finish();
+    } else {
+      const send = () => {
+        if (i >= chunks.length) return finish();
+        write(chunks[i++]);
+        setTimeout(send, gap);
+      };
+      send();
+    }
   }, Number(process.env.MOCK_DELAY_MS) || 0));
 }).listen(port, () => console.log('mock AI on', port));

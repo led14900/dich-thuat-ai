@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
-const { getDb, tx, jobDir, getSetting } = require('./db');
+const { getDb, tx, jobDir, getSetting, DATA_DIR } = require('./db');
 const { getModel, estimateMicro } = require('./billing');
 
 const execFileP = promisify(execFile);
@@ -31,9 +31,28 @@ const MAX_ACTIVE_JOBS = 10;
 
 class UserError extends Error { constructor(m) { super(m); this.name = 'UserError'; } }
 
+/**
+ * Tách đoạn theo dòng trống, nhưng khối code rào ``` / ~~~ có dòng trống bên trong vẫn là MỘT đoạn:
+ * cắt giữa khối code thì mỗi lượt AI nhận một nửa khối, bản dịch hở thẻ mở/đóng.
+ */
+function splitParagraphs(md) {
+  const parts = md.replace(/\r\n/g, '\n').split(/(\n{2,})/);
+  const paras = [];
+  let buf = null;
+  let inFence = false;
+  for (let i = 0; i < parts.length; i += 2) {
+    buf = buf === null ? parts[i] : buf + parts[i - 1] + parts[i];
+    const fences = (parts[i].match(/^[ \t]*(?:```|~~~)/gm) || []).length;
+    if (fences % 2) inFence = !inFence;
+    if (!inFence) { paras.push(buf); buf = null; }
+  }
+  if (buf !== null) paras.push(buf);
+  return paras.map(p => p.trim()).filter(Boolean);
+}
+
 /** Cắt Markdown theo đoạn (dòng trống), không cắt giữa đoạn trừ khi một đoạn quá dài. */
 function chunkMarkdown(md, max = CHUNK_CHARS) {
-  const paras = md.replace(/\r\n/g, '\n').split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+  const paras = splitParagraphs(md);
   const chunks = [];
   let cur = '';
   const push = () => { if (cur.trim()) chunks.push(cur.trim()); cur = ''; };
@@ -43,7 +62,7 @@ function chunkMarkdown(md, max = CHUNK_CHARS) {
       // trước giới hạn; không có thì sau dấu cách; vẫn không có thì cắt cứng đúng max ký tự.
       // end là vị trí kết thúc (không gồm), luôn ≤ max.
       const at = (needle) => { const i = p.lastIndexOf(needle, max - needle.length); return i < 0 ? -1 : i + needle.length; };
-      let end = Math.max(at('. '), at('\n'), at('。'), at('！'), at('？'));
+      let end = Math.max(at('. '), at('! '), at('? '), at('\n'), at('。'), at('！'), at('？'));
       if (end < max * 0.5) end = at(' ');
       if (end < max * 0.5) {
         end = max;
@@ -69,6 +88,9 @@ async function pdfPageCount(file) {
     if (!m) throw new Error('no pages');
     return Number(m[1]);
   } catch (err) {
+    // Máy chủ thiếu pdfinfo / không có quyền chạy / quá tải hết giờ: lỗi máy chủ (ghi log, trả 500),
+    // không đổ cho file của khách.
+    if (err.code === 'ENOENT' || err.code === 'EACCES' || err.killed) throw err;
     if (/password|Incorrect/i.test(String(err.stderr || err.message))) {
       throw new UserError('PDF có mật khẩu. Hãy gỡ mật khẩu rồi tải lại.');
     }
@@ -90,6 +112,38 @@ async function docxToMarkdown(file) {
     throw new UserError('Không đọc được file Word (file hỏng, có mật khẩu hoặc không phải .docx). Hãy lưu lại thành .docx rồi thử lại.');
   }
   return htmlToMarkdown(html).replace(/!\[[^\]]*\]\(HINHANH\)/g, '[Hình ảnh]');
+}
+
+/** Đọc file .txt/.md: UTF-8 (có hoặc không BOM) hoặc UTF-16 có BOM; bảng mã khác thì báo lỗi thay vì dịch chữ lỗi mã. */
+function decodeText(buf) {
+  let enc = 'utf-8';
+  if (buf[0] === 0xff && buf[1] === 0xfe) enc = 'utf-16le';
+  else if (buf[0] === 0xfe && buf[1] === 0xff) enc = 'utf-16be';
+  try {
+    return new TextDecoder(enc, { fatal: true }).decode(buf);
+  } catch {
+    throw new UserError('File văn bản không ở mã UTF-8 (có thể là bảng mã cũ như TCVN3/VNI hoặc Windows-1252). Hãy lưu lại dạng UTF-8 rồi tải lên.');
+  }
+}
+
+/** Ảnh thật đúng loại theo byte đầu file, không chỉ theo đuôi (file đổi đuôi sẽ hỏng ở worker sau khi đã xếp hàng). */
+function imageMatches(buf, ext) {
+  if (!buf || buf.length < 12) return false;
+  if (ext === '.jpg' || ext === '.jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (ext === '.png') return buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG';
+  if (ext === '.webp') return buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP';
+  return false;
+}
+
+/**
+ * Chặn sớm văn bản chắc chắn vượt giới hạn số phần, trước khi cắt đoạn (tốn CPU/RAM với file lớn).
+ * Mỗi phần chứa tối đa CHUNK_CHARS ký tự không kể khoảng trắng, nên vượt mức này thì chắc chắn quá số phần.
+ */
+function assertTextSize(text, maxUnits) {
+  if (text.length <= maxUnits * CHUNK_CHARS) return;
+  if (text.replace(/\s+/g, '').length > maxUnits * CHUNK_CHARS) {
+    throw new UserError(`Tài liệu quá dài (tối đa ${maxUnits} phần mỗi lần). Hãy chia nhỏ file.`);
+  }
 }
 
 /** HTML của mammoth → Markdown, giữ bảng dạng GFM (| … |). */
@@ -142,9 +196,14 @@ async function createJob(user, input, opts) {
   const model = validateOptions(opts);
 
   let kind, fileName, units = [], chars = 0, ext = '';
-  const tmpDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'dich-'));
+  // Thư mục tạm nằm trong DATA_DIR (cùng ổ với data/jobs): chuyển file gốc vào job bằng rename tức thì,
+  // và retention.cleanupDirs dọn được bản sót khi tiến trình web chết giữa chừng (os.tmpdir() thì không ai dọn).
+  const tmpRoot = path.join(DATA_DIR, 'tmp');
+  fs.mkdirSync(tmpRoot, { recursive: true });
+  const tmpDir = fs.mkdtempSync(path.join(tmpRoot, 'dich-'));
   let srcPath = null;
   let dir = null;
+  const maxUnits = Number(getSetting('max_pdf_pages')) || 500;
 
   try {
     if (input.kind === 'text') {
@@ -163,8 +222,17 @@ async function createJob(user, input, opts) {
       const base = path.basename(input.fileName || 'tai-lieu');
       ext = path.extname(base).toLowerCase().slice(0, 10);
       fileName = base.length > 200 ? base.slice(0, 200 - ext.length) + ext : base;
-      srcPath = path.join(tmpDir, 'source' + ext);
-      fs.writeFileSync(srcPath, input.buffer);
+      const supported = ext === '.pdf' || ext === '.docx' || ext === '.txt' || ext === '.md' || IMAGE_TYPES[ext];
+      if (!supported) throw new UserError('Định dạng chưa hỗ trợ. Hãy dùng PDF, DOCX, JPG, PNG, WEBP, TXT, MD.');
+      if (IMAGE_TYPES[ext]) {
+        if (input.buffer.length > MAX_IMAGE_BYTES) throw new UserError('Ảnh quá lớn (tối đa 4 MB). Hãy giảm kích thước ảnh.');
+        if (!imageMatches(input.buffer, ext)) throw new UserError('File ảnh hỏng hoặc không đúng định dạng theo đuôi file. Hãy kiểm tra lại.');
+      }
+      // Chỉ ghi ra đĩa định dạng phải đọc từ file (pdfinfo, mammoth, worker); TXT/MD đọc thẳng từ bộ nhớ.
+      if (ext !== '.txt' && ext !== '.md') {
+        srcPath = path.join(tmpDir, 'source' + ext);
+        fs.writeFileSync(srcPath, input.buffer);
+      }
 
       if (ext === '.pdf') {
         kind = 'pdf';
@@ -175,28 +243,30 @@ async function createJob(user, input, opts) {
         units = Array.from({ length: pages }, () => ({ source: null }));
       } else if (IMAGE_TYPES[ext]) {
         kind = 'image';
-        if (input.buffer.length > MAX_IMAGE_BYTES) throw new UserError('Ảnh quá lớn (tối đa 4 MB). Hãy giảm kích thước ảnh.');
         units = [{ source: null }];
       } else if (ext === '.docx') {
         kind = 'docx';
         const md = await docxToMarkdown(srcPath);
         if (!md.trim()) throw new UserError('File Word không có chữ để dịch.');
+        // Chỉ có ảnh (bản scan dán vào Word): không dịch được chữ trong ảnh ở dạng DOCX, đừng tính tiền "[Hình ảnh]".
+        if (!md.replace(/\[Hình ảnh\]/g, '').trim()) {
+          throw new UserError('File Word chỉ có hình ảnh, không có chữ. Hãy lưu (in) ra PDF rồi tải lên để AI đọc chữ trong ảnh.');
+        }
+        assertTextSize(md, maxUnits);
         units = chunkMarkdown(md).map(s => ({ source: s }));
         chars = md.length;
       } else if (ext === '.txt' || ext === '.md') {
         kind = 'text';
-        const text = input.buffer.toString('utf8');
+        const text = decodeText(input.buffer);
         if (text.includes('\u0000')) throw new UserError('File không phải văn bản thuần. Hãy kiểm tra lại đuôi file.');
+        assertTextSize(text, maxUnits);
         units = chunkMarkdown(text).map(s => ({ source: s }));
         chars = text.length;
-      } else {
-        throw new UserError('Định dạng chưa hỗ trợ. Hãy dùng PDF, DOCX, JPG, PNG, WEBP, TXT.');
       }
     }
 
     if (!units.length) throw new UserError('Không có nội dung để dịch.');
     // Giới hạn số phần cho mọi loại tài liệu (PDF đã kiểm tra số trang ở trên), cùng mức max_pdf_pages.
-    const maxUnits = Number(getSetting('max_pdf_pages')) || 500;
     if (units.length > maxUnits) {
       throw new UserError(`Tài liệu quá dài (${units.length} phần, tối đa ${maxUnits} phần mỗi lần). Hãy chia nhỏ file.`);
     }
@@ -211,6 +281,11 @@ async function createJob(user, input, opts) {
     // Chỉ PDF/ảnh cần giữ file gốc cho worker; DOCX/TXT đã nằm trong job_units.source_text.
     const keepFile = srcPath && (kind === 'pdf' || kind === 'image');
     const jobId = tx((d) => {
+      // Đọc lại tài khoản trong transaction: trong lúc đọc PDF/Word (vài giây) tài khoản có thể vừa bị khoá
+      // hoặc vừa tiêu hết credit ở job khác.
+      const fresh = d.prepare('SELECT balance_micro, is_blocked FROM users WHERE id = ?').get(user.id);
+      if (!fresh || fresh.is_blocked) throw new UserError('Tài khoản đang bị khoá.');
+      if (fresh.balance_micro <= 0) throw new UserError('Số dư credit đã hết. Vui lòng nạp thêm.');
       // Mỗi tài khoản tối đa MAX_ACTIVE_JOBS tài liệu đang chờ/đang dịch: không ai chiếm hết hàng đợi và đĩa.
       const { n } = d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued', 'running')").get(user.id);
       if (n >= MAX_ACTIVE_JOBS) {
@@ -225,12 +300,13 @@ async function createJob(user, input, opts) {
       const id = Number(r.lastInsertRowid);
       const ins = d.prepare('INSERT INTO job_units(job_id, idx, source_text) VALUES (?, ?, ?)');
       units.forEach((u, i) => ins.run(id, i, u.source));
-      // Ghi file gốc TRƯỚC khi commit: worker chỉ thấy job khi file đã sẵn sàng.
-      // Copy lỗi thì transaction rollback, job không bao giờ vào hàng đợi.
+      // Đặt file gốc TRƯỚC khi commit: worker chỉ thấy job khi file đã sẵn sàng.
+      // Lỗi thì transaction rollback, job không bao giờ vào hàng đợi. rename (cùng ổ DATA_DIR) tức thì,
+      // không giữ khoá ghi SQLite trong lúc chép file 50 MB.
       dir = jobDir(id);
       fs.rmSync(dir, { recursive: true, force: true }); // thư mục sót lại từ lần tạo job hỏng cùng số
       fs.mkdirSync(dir, { recursive: true });
-      if (keepFile) fs.copyFileSync(srcPath, path.join(dir, 'source' + ext));
+      if (keepFile) fs.renameSync(srcPath, path.join(dir, 'source' + ext));
       return id;
     });
     return { jobId, estimateMicro: estimate, units: units.length };

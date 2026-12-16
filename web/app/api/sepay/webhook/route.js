@@ -13,6 +13,10 @@ export async function POST(req) {
   } catch {
     return Response.json({ success: false, error: 'invalid json' }, { status: 400 });
   }
+  // JSON hợp lệ nhưng không phải object (null, mảng, chuỗi): không đọc body.id được.
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return Response.json({ success: false, error: 'invalid payload' }, { status: 400 });
+  }
   try {
     const r = handleSepayWebhook(body);
     // Không ghi nội dung chuyển khoản vào log container (có tên, ghi chú của khách); chi tiết đã nằm trong bảng payments.

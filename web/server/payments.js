@@ -53,17 +53,18 @@ function checkWebhookAuth(header) {
   const key = process.env.SEPAY_WEBHOOK_KEY || '';
   if (!key) return false;
   // SePay gửi "Apikey <key>"; nhận cả "Bearer <key>" cho chắc.
-  const got = String(header || '').replace(/^(apikey|bearer)\s+/i, '').trim();
+  const got = String(header || '').trim().replace(/^(apikey|bearer)\s+/i, '').trim();
   const a = Buffer.from(got);
   const b = Buffer.from(key);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 /** Cộng credit cho một giao dịch đã gắn với user. Gọi trong tx(). */
-function _credit(d, paymentId, userId, amountVnd, sepayId, note) {
+function _credit(d, paymentId, userId, amountVnd, sepayId, note, createdBy = 'sepay') {
   const micro = vndToMicro(amountVnd);
   // Dùng chung hàm ghi sổ cái với billing.js: một nguồn sự thật cho mọi biến động số dư.
-  _applyLedger(d, { userId, kind: 'topup', amountMicro: micro, note, ref: `sepay:${sepayId}`, createdBy: 'sepay' });
+  // createdBy: 'sepay' khi tự khớp mã, email admin khi gán tay (dấu vết kiểm toán trên sổ cái).
+  _applyLedger(d, { userId, kind: 'topup', amountMicro: micro, note, ref: `sepay:${sepayId}`, createdBy });
   d.prepare("UPDATE payments SET user_id = ?, credit_micro = ?, status = 'matched' WHERE id = ?").run(userId, micro, paymentId);
   return micro;
 }
@@ -72,7 +73,7 @@ function _credit(d, paymentId, userId, amountVnd, sepayId, note) {
  * Xử lý body webhook SePay. Trả { status, ... } — luôn idempotent.
  */
 function handleSepayWebhook(body) {
-  const sepayId = String(body.id ?? '');
+  const sepayId = String(body.id ?? '').trim();
   const amount = Math.round(Number(body.transferAmount) || 0);
   if (!sepayId || !(amount > 0)) return { status: 'ignored', reason: 'thiếu id hoặc số tiền' };
   // SePay luôn gửi transferType: thiếu trường này thì không coi là tiền vào.
@@ -123,8 +124,9 @@ function assignPayment(paymentId, email, adminEmail) {
     const u = d.prepare('SELECT id FROM users WHERE email = ?').get(String(email || '').trim().toLowerCase());
     if (!u) throw new Error('Không tìm thấy người dùng với email này');
     const micro = _credit(d, p.id, u.id, p.amount_vnd, p.sepay_id,
-      `Chuyển khoản ${p.amount_vnd.toLocaleString('vi-VN')}đ (admin gán)`);
-    d.prepare('UPDATE payments SET note = ? WHERE id = ?').run(`Gán bởi ${adminEmail}`, p.id);
+      `Chuyển khoản ${p.amount_vnd.toLocaleString('vi-VN')}đ (admin gán)`, adminEmail || 'admin');
+    // Nối thêm, không ghi đè ghi chú đối soát ban đầu (VD "Webhook không ghi số tài khoản nhận").
+    d.prepare('UPDATE payments SET note = ? WHERE id = ?').run([p.note, `Gán bởi ${adminEmail}`].filter(Boolean).join(' · '), p.id);
     return micro;
   });
 }

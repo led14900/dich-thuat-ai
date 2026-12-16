@@ -12,16 +12,24 @@ const topupKeys = (me) => new Set((me?.ledger || []).filter(l => l.kind === 'top
 /** Nút chép nhanh: trên điện thoại không quét được QR đang hiện trên chính màn hình đó. */
 function CopyButton({ text, label }) {
   const [ok, setOk] = useState(null); // true: đã chép, false: trình duyệt chặn
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
     try { await navigator.clipboard.writeText(String(text)); setOk(true); } catch { setOk(false); }
-    setTimeout(() => setOk(null), 2500);
+    // Bấm liên tiếp: hẹn giờ cũ không được tắt sớm chữ "Đã chép" của lần mới.
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOk(null), 2500);
   }
   return (
-    <button type="button" onClick={copy} aria-label={`Chép ${label}`} className="ml-2 inline-flex min-h-8 items-center rounded-md border border-line px-2 text-xs font-medium text-muted hover:text-ink">
-      <span aria-live="polite">{ok ? 'Đã chép' : ok === false ? 'Không chép được, hãy gõ tay' : 'Chép'}</span>
+    <button type="button" onClick={copy} aria-label={`Chép ${label}`} title={ok === false ? 'Trình duyệt chặn chép, hãy gõ tay' : undefined}
+      className="ml-2 inline-flex min-h-8 items-center rounded-md border border-line px-2 text-xs font-medium text-muted hover:text-ink">
+      <span aria-live="polite">{ok ? 'Đã chép' : ok === false ? 'Lỗi chép, gõ tay' : 'Chép'}</span>
     </button>
   );
 }
+
+const POLL_MS = 4000;
+const LONG_WAIT_MS = 10 * 60_000; // chờ quá lâu: nhắc cách xử lý thay vì chỉ "Đang chờ" mãi
 
 /**
  * Nạp credit: chọn số tiền → hiện VietQR → tự cập nhật khi SePay báo đã nhận tiền.
@@ -31,7 +39,12 @@ function CopyButton({ text, label }) {
 export default function Topup({ onPaid, email }) {
   const [info, setInfo] = useState(null);
   const [infoErr, setInfoErr] = useState('');
-  const [amount, setAmount] = useState(150_000);
+  const [amountText, setAmountText] = useState('150000'); // giữ chuỗi gõ vào: xoá hết được, không nhảy con trỏ
+  const amount = Number(amountText.replace(/\D/g, '')) || 0;
+  const setAmount = (v) => setAmountText(String(typeof v === 'function' ? v(amount) : v));
+  const [expired, setExpired] = useState(false);   // phiên đăng nhập hết: dừng chờ
+  const [longWait, setLongWait] = useState(false);
+  const [qrBroken, setQrBroken] = useState(false); // ảnh QR không tải được
   const [qr, setQr] = useState(null);
   const [err, setErr] = useState('');
   const [paid, setPaid] = useState(null);
@@ -47,34 +60,45 @@ export default function Topup({ onPaid, email }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Không tải được thông tin nạp tiền.');
       setInfo(d);
-      if (d.min_vnd > 0) setAmount(a => Math.max(a, d.min_vnd));
+      if (d.min_vnd > 0) setAmountText(a => String(Math.max(Number(a) || 0, d.min_vnd)));
     } catch (e) { setInfoErr(e.message || 'Mất kết nối, vui lòng thử lại.'); }
   }, []);
   useEffect(() => { loadInfo(); }, [loadInfo]);
 
   // Đang hiện QR: hỏi sổ cái mỗi 4 giây (lần sau chỉ gửi khi lần trước đã xong).
+  // Tab ẩn (đang ở app ngân hàng) thì tạm dừng, quay lại thì hỏi ngay; lỗi mạng thì giãn dần.
   useEffect(() => {
     if (!qr) return;
-    let alive = true, timer;
+    setLongWait(false); setExpired(false); setQrBroken(false);
+    let alive = true, timer, fails = 0, inFlight = false;
+    const started = Date.now();
+    const schedule = (ms) => { clearTimeout(timer); if (alive && !document.hidden) timer = setTimeout(check, ms); };
     const check = async () => {
+      if (!alive || inFlight) return;
+      inFlight = true;
       try {
         const r = await fetch('/api/me', { cache: 'no-store' });
-        if (r.ok) {
-          const d = await r.json();
-          if (!alive) return;
-          const fresh = (d.ledger || []).filter(l => l.kind === 'topup' && !seen.current.has(topupKey(l)));
-          if (fresh.length) {
-            setPaid(fresh.reduce((sum, l) => sum + l.amount_micro, 0));
-            setQr(null);
-            onPaidRef.current?.(d);
-            return;
-          }
+        if (!alive) return;
+        if (r.status === 401 || r.status === 403) { setExpired(true); return; }
+        if (!r.ok) throw new Error(String(r.status));
+        const d = await r.json();
+        if (!alive) return;
+        fails = 0;
+        const fresh = (d.ledger || []).filter(l => l.kind === 'topup' && !seen.current.has(topupKey(l)));
+        if (fresh.length) {
+          setPaid(fresh.reduce((sum, l) => sum + l.amount_micro, 0));
+          setQr(null);
+          onPaidRef.current?.(d);
+          return;
         }
-      } catch { /* mạng chập chờn: hỏi lại lượt sau */ }
-      if (alive) timer = setTimeout(check, 4000);
+      } catch { fails++; /* mạng chập chờn: hỏi lại lượt sau */ } finally { inFlight = false; }
+      if (Date.now() - started > LONG_WAIT_MS) setLongWait(true);
+      schedule(Math.min(60_000, POLL_MS * 2 ** fails));
     };
-    timer = setTimeout(check, 4000);
-  return () => { alive = false; clearTimeout(timer); };
+    const onVis = () => { if (!document.hidden) { clearTimeout(timer); check(); } };
+    document.addEventListener('visibilitychange', onVis);
+    schedule(POLL_MS);
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [qr]);
 
   async function create() {
@@ -122,11 +146,11 @@ export default function Topup({ onPaid, email }) {
 
   const minVnd = Number(info?.min_vnd) || 0;
   return (
-    <div className="card p-6">
+    <div className="card @container min-w-0 p-6">
       <h2 className="font-bold">Nạp credit bằng chuyển khoản</h2>
       <p className="mt-1 text-xs text-muted">1 credit = {rate.toLocaleString('vi-VN')}đ · Tự động cộng sau khoảng 1 phút</p>
 
-      {paid && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800">✓ Đã nhận tiền, cộng {credit(paid)} credit. Cảm ơn bạn!</p>}
+      {paid && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800" role="status">✓ Đã nhận tiền, cộng {credit(paid)} credit. Cảm ơn bạn!</p>}
 
       {!qr ? (
         <>
@@ -140,27 +164,40 @@ export default function Topup({ onPaid, email }) {
             ))}
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <input className="input" inputMode="numeric" aria-label="Số tiền nạp (đồng)" value={amount.toLocaleString('vi-VN')}
-              onChange={e => setAmount(Number(e.target.value.replace(/\D/g, '')) || 0)} />
-            <span className="whitespace-nowrap text-sm text-muted">≈ {toCredit(amount, 2)} credit</span>
+            <input className="input min-w-0" inputMode="numeric" aria-label="Số tiền nạp (đồng)" value={amountText} placeholder="Nhập số tiền"
+              onChange={e => setAmountText(e.target.value.replace(/\D/g, '').slice(0, 12))} />
+            <span className="whitespace-nowrap text-sm text-muted">{amount.toLocaleString('vi-VN')}đ ≈ {toCredit(amount, 2)} credit</span>
           </div>
           {amount > 0 && amount < minVnd && <p className="mt-2 text-sm text-amber-700">Tối thiểu {minVnd.toLocaleString('vi-VN')}đ mỗi lần nạp.</p>}
           {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
-          <button onClick={create} disabled={busy || !amount || amount < minVnd} className="btn-accent mt-4 w-full">{busy && <Spinner />} Tạo mã QR</button>
+          <button type="button" onClick={create} disabled={busy || !amount || amount < minVnd} className="btn-accent mt-4 w-full">{busy && <Spinner />} Tạo mã QR</button>
         </>
       ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-[180px_1fr]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr.qr} alt="Mã QR chuyển khoản" className="w-full rounded-lg border border-line" />
-          <dl className="space-y-2 text-sm">
+        // Chia cột theo bề rộng thật của thẻ (container query), không theo màn hình: trang Credit chia 2 cột từ md
+        // nên ở ~768px thẻ còn rất hẹp, QR cạnh thông tin sẽ làm số tài khoản tràn ra ngoài.
+        <div className="mt-4 grid gap-4 @sm:grid-cols-[160px_minmax(0,1fr)]">
+          {qrBroken
+            ? <p className="grid aspect-square w-full max-w-60 place-items-center rounded-lg border border-line bg-paper p-3 text-center text-xs text-muted">Không tải được ảnh QR. Hãy chuyển khoản theo thông tin bên cạnh.</p>
+            // eslint-disable-next-line @next/next/no-img-element
+            : <img src={qr.qr} alt="Mã QR chuyển khoản" onError={() => setQrBroken(true)} className="aspect-square w-full max-w-60 rounded-lg border border-line bg-paper" />}
+          <div className="min-w-0">
+          <dl className="space-y-2 text-sm [&_dd]:[overflow-wrap:anywhere]">
             <div><dt className="text-muted">Ngân hàng</dt><dd className="font-semibold">{qr.bank}</dd></div>
             <div><dt className="text-muted">Số tài khoản</dt><dd className="font-semibold">{qr.account_number}<CopyButton text={qr.account_number} label="số tài khoản" /></dd></div>
             {qr.account_name && <div><dt className="text-muted">Chủ tài khoản</dt><dd className="font-semibold">{qr.account_name}</dd></div>}
             <div><dt className="text-muted">Số tiền</dt><dd className="font-semibold">{qr.amount.toLocaleString('vi-VN')}đ<CopyButton text={qr.amount} label="số tiền" /></dd></div>
             <div><dt className="text-muted">Nội dung (bắt buộc)</dt><dd className="font-mono text-lg font-bold text-accent-dark">{qr.code}<CopyButton text={qr.code} label="nội dung chuyển khoản" /></dd></div>
-            <p className="flex items-center gap-2 pt-1 text-xs text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden="true" />Đang chờ tiền về…</p>
-            <button onClick={() => setQr(null)} className="text-xs text-muted underline">Đổi số tiền</button>
           </dl>
+          {expired ? (
+            <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết nên không theo dõi được tiền về. Nếu đã chuyển khoản, đừng chuyển lần nữa: <a href="/login" className="font-medium underline">đăng nhập lại</a> để xem số dư.</p>
+          ) : (
+            <p className="flex items-center gap-2 pt-3 text-xs text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden="true" />Đang chờ tiền về…</p>
+          )}
+          {longWait && !expired && (
+            <p className="mt-2 text-xs text-amber-800">Chưa thấy tiền về sau 10 phút. Nếu đã chuyển khoản, đừng chuyển lần nữa: kiểm tra đúng nội dung <b>{qr.code}</b> rồi liên hệ quản trị viên kèm ảnh giao dịch.</p>
+          )}
+          <button type="button" onClick={() => setQr(null)} className="mt-1 inline-flex min-h-11 items-center text-xs text-muted underline">Đổi số tiền</button>
+          </div>
         </div>
       )}
     </div>

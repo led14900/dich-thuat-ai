@@ -7,8 +7,9 @@ const TARGETS = ['VI', 'EN', '日', '中', 'FR', '한', 'DE', 'ES'];
 export default function TargetCycle() {
   const [k, setK] = useState(0);
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => setK(x => (x + 1) % TARGETS.length), 2200);
+    // Theo dõi cả khi người dùng đổi "giảm chuyển động" lúc trang đang mở; tab ẩn thì không đổi chữ.
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const t = setInterval(() => { if (!mq.matches && !document.hidden) setK(x => (x + 1) % TARGETS.length); }, 2200);
     return () => clearInterval(t);
   }, []);
   return (

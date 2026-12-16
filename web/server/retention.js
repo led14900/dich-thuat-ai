@@ -16,9 +16,12 @@ function deleteSource(jobId) {
   if (fs.existsSync(dir)) {
     for (const f of fs.readdirSync(dir)) if (f.startsWith('source')) fs.rmSync(path.join(dir, f), { force: true });
   }
-  const d = getDb();
-  d.prepare('UPDATE job_units SET source_text = NULL WHERE job_id = ?').run(jobId);
-  d.prepare("UPDATE jobs SET source_deleted_at = COALESCE(source_deleted_at, datetime('now')) WHERE id = ?").run(jobId);
+  // Xoá file trước rồi mới đánh dấu: lỗi giữa chừng thì source_deleted_at còn NULL và sweep thử lại.
+  // Hai câu UPDATE trong một transaction để database không lệch (chữ đã xoá mà chưa đánh dấu, hay ngược lại).
+  tx((d) => {
+    d.prepare('UPDATE job_units SET source_text = NULL WHERE job_id = ?').run(jobId);
+    d.prepare("UPDATE jobs SET source_deleted_at = COALESCE(source_deleted_at, datetime('now')) WHERE id = ?").run(jobId);
+  });
 }
 
 /**
@@ -52,20 +55,37 @@ function purgeJob(jobId) {
  * không có job nhưng còn mới thì để yên: có thể là job đang được tạo (file ghi trước khi commit).
  */
 function cleanupDirs() {
+  let n = cleanupTmp();
   const root = path.join(DATA_DIR, 'jobs');
-  if (!fs.existsSync(root)) return 0;
+  if (!fs.existsSync(root)) return n;
   const get = getDb().prepare('SELECT content_purged_at FROM jobs WHERE id = ?');
-  let n = 0;
   for (const name of fs.readdirSync(root)) {
     if (!/^\d+$/.test(name)) continue;
-    const full = path.join(root, name);
-    const job = get.get(Number(name));
-    let remove = false;
-    if (job) remove = !!job.content_purged_at;
-    else {
-      try { remove = Date.now() - fs.statSync(full).mtimeMs > 3600_000; } catch { remove = false; }
-    }
-    if (remove) { fs.rmSync(full, { recursive: true, force: true }); n++; }
+    // Một thư mục lỗi (quyền, ổ đĩa...) không được chặn việc dọn các thư mục khác.
+    try {
+      const full = path.join(root, name);
+      const job = get.get(Number(name));
+      let remove = false;
+      if (job) remove = !!job.content_purged_at;
+      else {
+        try { remove = Date.now() - fs.statSync(full).mtimeMs > 3600_000; } catch { remove = false; }
+      }
+      if (remove) { fs.rmSync(full, { recursive: true, force: true }); n++; }
+    } catch (e) { console.warn(`[retention] không dọn được thư mục job ${name}:`, e.message); }
+  }
+  return n;
+}
+
+/** Thư mục tạm của bước nhận file (data/tmp/dich-*) cũ hơn 1 giờ: tiến trình web chết giữa chừng nên không tự xoá. */
+function cleanupTmp() {
+  const root = path.join(DATA_DIR, 'tmp');
+  if (!fs.existsSync(root)) return 0;
+  let n = 0;
+  for (const name of fs.readdirSync(root)) {
+    try {
+      const full = path.join(root, name);
+      if (Date.now() - fs.statSync(full).mtimeMs > 3600_000) { fs.rmSync(full, { recursive: true, force: true }); n++; }
+    } catch (e) { console.warn(`[retention] không dọn được thư mục tạm ${name}:`, e.message); }
   }
   return n;
 }
@@ -74,15 +94,22 @@ function cleanupDirs() {
 function sweep() {
   const d = getDb();
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
+  // Lỗi ở một job (file bị khoá, quyền...) chỉ bỏ qua job đó; các job khác vẫn được dọn trong lượt này.
+  const each = (rows, fn, what) => {
+    for (const j of rows) {
+      try { fn(j.id); } catch (e) { console.warn(`[retention] ${what} job #${j.id} lỗi:`, e.message); }
+    }
+  };
   // Job xong mà còn file gốc (VD dữ liệu từ bản cũ): xoá file gốc ngay.
-  for (const j of d.prepare("SELECT id FROM jobs WHERE status = 'done' AND source_deleted_at IS NULL").all()) deleteSource(j.id);
+  each(d.prepare("SELECT id FROM jobs WHERE status = 'done' AND source_deleted_at IS NULL").all(), deleteSource, 'xoá file gốc');
+  // Thiếu finished_at (dữ liệu cũ, trạng thái ghi dở) thì tính từ lúc tạo: không job nào được nằm lại vô thời hạn.
   const old = d.prepare(
     `SELECT id FROM jobs WHERE status NOT IN ('queued', 'running') AND content_purged_at IS NULL
-       AND finished_at IS NOT NULL AND finished_at < datetime('now', ?)`
+       AND COALESCE(finished_at, created_at) < datetime('now', ?)`
   ).all(`-${ttl} hours`);
   let n = 0;
-  for (const j of old) if (purgeJob(j.id)) n++;
-  cleanupDirs();
+  each(old, (id) => { if (purgeJob(id)) n++; }, 'xoá nội dung');
+  try { cleanupDirs(); } catch (e) { console.warn('[retention] dọn thư mục lỗi:', e.message); }
   return n;
 }
 

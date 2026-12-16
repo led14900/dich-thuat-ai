@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
 import { getSetting } from '@/server/db';
 import { currentUser } from '@/server/session';
-import { credit, usd } from '@/components/format';
+import { credit, usd, BRAND } from '@/components/format';
+import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';
 import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
@@ -112,10 +113,12 @@ export default async function Home() {
         </div>
       </section>
 
-      <div className="marquee-wrap overflow-hidden border-b border-line bg-ink py-3 text-sm text-white/80" aria-label="Ngôn ngữ hỗ trợ">
-        <div className="marquee flex w-max gap-3">
+      <div className="marquee-wrap overflow-hidden border-b border-line bg-ink py-3 text-sm text-white/80">
+        {/* Dải chạy chỉ để trang trí: trình đọc màn hình đọc câu tóm tắt thay vì từng cặp ngôn ngữ và mũi tên. */}
+        <p className="sr-only">Dịch qua lại giữa 18 ngôn ngữ, gồm tiếng Việt, Anh, Trung, Nhật, Hàn, Pháp, Đức và nhiều ngôn ngữ khác.</p>
+        <div className="marquee flex w-max gap-3" aria-hidden="true">
           {[...PAIRS, ...PAIRS].map(([a, b], k) => (
-            <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2" aria-hidden={k >= PAIRS.length || undefined}>
+            <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2">
               {a}<svg viewBox="0 0 20 10" className="h-2.5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 5h17M14 1l4 4-4 4" /></svg>
               <b className="font-semibold text-white">{b}</b><span className="ml-3 text-white/25">•</span>
             </span>
@@ -194,7 +197,8 @@ export default async function Home() {
                     <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-line sm:ml-0" aria-hidden>
                       <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.min(100, Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100)))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
                     </div>
-                    {vnd > 0 && <div className="text-xs text-muted">≈ {Math.max(1, Math.round(page / 1e6 * vnd)).toLocaleString('vi-VN')}đ</div>}
+                    {/* Làm tròn lên tối thiểu 1đ chỉ khi có phí: model giá 0 không hiện "≈ 1đ". */}
+                    {vnd > 0 && <div className="text-xs text-muted">≈ {(page > 0 ? Math.max(1, Math.round(page / 1e6 * vnd)) : 0).toLocaleString('vi-VN')}đ</div>}
                   </td>
                 </tr>
               ); })}
@@ -213,8 +217,9 @@ export default async function Home() {
           <div className="mt-10 divide-y divide-line">
             {FAQ.map(([q, a], k) => (
               <details key={q} style={{ '--d': `${k * 60}ms` }} className="reveal group py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
-                  {q}<span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent transition duration-300 group-open:rotate-45 group-open:bg-accent group-open:text-white group-hover:scale-110">+</span>
+                {/* Safari không ẩn tam giác mặc định chỉ bằng list-none: ẩn thêm ::-webkit-details-marker. */}
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                  {q}<span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent-dark transition duration-300 group-open:rotate-45 group-open:bg-accent-dark group-open:text-white group-hover:scale-110">+</span>
                 </summary>
                 <p className="faq-a mt-3 text-muted">{a}</p>
               </details>
@@ -269,18 +274,19 @@ function LangFlow() {
 
 /** Dữ liệu có cấu trúc cho Google: ứng dụng web + câu hỏi thường gặp. */
 function jsonLd(FAQ, bonus) {
-  const site = (process.env.NEXTAUTH_URL || 'https://dich.airender.vn').replace(/\/+$/, '');
+  const site = siteUrl();
   const data = [
     {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
-      name: 'Dịch AI',
+      name: BRAND,
       url: site,
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: 'vi',
       description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng và công thức toán. Trả theo token thật.',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: bonus > 0 ? 'Trả theo lượng dùng, tặng credit dùng thử khi đăng ký' : 'Trả theo lượng dùng, không thuê bao' },
+      // Chỉ khai báo giá 0 khi thật sự có credit dùng thử miễn phí; dịch vụ còn lại tính theo lượng dùng.
+      ...(bonus > 0 ? { offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Đăng ký miễn phí, tặng credit dùng thử; sau đó trả theo lượng dùng, không thuê bao' } } : {}),
     },
     {
       '@context': 'https://schema.org',

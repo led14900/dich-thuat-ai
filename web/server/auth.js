@@ -19,16 +19,21 @@ function authSecret() {
   } catch {}
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const secret = crypto.randomBytes(32).toString('base64');
+  // Ghi đủ nội dung vào file tạm rồi link sang tên thật (nguyên tử): hai tiến trình cùng khởi động lần đầu
+  // thì chỉ một bên thắng, bên kia gặp EEXIST và đọc được khoá ĐẦY ĐỦ (ghi thẳng với 'wx' thì có khe file rỗng).
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   try {
-    // 'wx': hai tiến trình cùng khởi động lần đầu thì chỉ một bên ghi, bên kia đọc lại khoá đó.
-    fs.writeFileSync(file, secret, { mode: 0o600, flag: 'wx' });
+    fs.writeFileSync(tmp, secret, { mode: 0o600 });
+    fs.linkSync(tmp, file);
     return secret;
   } catch (err) {
     if (err.code !== 'EEXIST') throw err;
     const s = fs.readFileSync(file, 'utf8').trim();
     if (s) return s;
-    fs.writeFileSync(file, secret, { mode: 0o600 }); // file rỗng (ghi dở lần trước): ghi lại
+    fs.writeFileSync(file, secret, { mode: 0o600 }); // file rỗng do bản cũ ghi dở: ghi lại
     return secret;
+  } finally {
+    fs.rmSync(tmp, { force: true });
   }
 }
 

@@ -19,7 +19,8 @@ export const GET = handler(async (req, { params }) => {
 export const POST = handler(async (req, { params }) => {
   const admin = await requireAdmin();
   const { id } = await params;
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return json({ error: 'Yêu cầu không hợp lệ' }, 400);
   if (body.action === 'adjust') {
     const amount = fromCredit(body.credit);
     try {

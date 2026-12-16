@@ -7,6 +7,6 @@ export const metadata = { title: 'Bản dịch đã lưu' };
 
 export default async function StoragePage() {
   const user = await currentUser();
-  if (!user) redirect('/login');
+  if (!user) redirect(`/login?callbackUrl=${encodeURIComponent('/app/storage')}`); // đăng nhập xong quay lại đúng trang này
   return <StorageManager userId={user.id} />;
 }

@@ -13,21 +13,26 @@ const stripTail = (t) => {
   return TAGS.some(tag => tag.startsWith(part)) ? t.slice(0, m.index) : t;
 };
 
+// Tìm thẻ bằng regex không phân biệt hoa thường ngay trên chuỗi gốc: toLowerCase() cả chuỗi có thể đổi độ dài
+// (VD chữ "İ"), làm lệch vị trí cắt.
 function between(block, tag) {
-  const lower = block.toLowerCase();
-  const open = lower.indexOf(`<${tag}>`);
-  if (open < 0) return null;
-  const from = open + tag.length + 2;
-  const close = lower.indexOf(`</${tag}>`, from);
-  if (close >= 0) return { text: block.slice(from, close).trim(), closed: true };
+  const open = new RegExp(`<${tag}>`, 'i').exec(block);
+  if (!open) return null;
+  const from = open.index + open[0].length;
+  const closeRe = new RegExp(`</${tag}>`, 'ig');
+  closeRe.lastIndex = from;
+  const close = closeRe.exec(block);
+  if (close) return { text: block.slice(from, close.index).trim(), closed: true };
   return { text: stripTail(block.slice(from)).trim(), closed: false };
 }
 
 /** → { sections: [{ original, translation, done }] } hoặc { text } (chế độ sạch / trích xuất trang). */
 export function parseLive(raw, stage) {
   const t = raw || '';
-  if (stage === 'translate' && /<section>/i.test(t)) {
-    const sections = t.split(/<section>/i).slice(1).map((b) => {
+  // Song ngữ khi <section> đi liền <original> (đúng giao thức), không chỉ vì tài liệu tự có chữ "<section>":
+  // chế độ sạch dịch tài liệu HTML có thẻ đó thì vẫn hiện chữ, không ra khung trống.
+  if (stage === 'translate' && /<section>\s*<original>/i.test(t)) {
+    const sections = t.split(/<section>(?=\s*<original>)/i).slice(1).map((b) => {
       const o = between(b, 'original');
       const tr = between(b, 'translation');
       return { original: o?.text || '', translation: tr?.text || '', done: !!tr?.closed };

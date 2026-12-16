@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { credit, dt, LEDGER_KIND } from '@/components/format';
@@ -28,16 +28,25 @@ export default function Billing({ vndPerCredit, promo }) {
   const [page, setPage] = useState(1);
   const [hist, setHist] = useState(null);
   const [histErr, setHistErr] = useState('');
+  const [histLoading, setHistLoading] = useState(false);
+  const [histTick, setHistTick] = useState(0); // tăng để tải lại trang lịch sử hiện tại (VD vừa nạp tiền)
+  const histSeq = useRef(0);                   // chuyển trang nhanh: chỉ nhận phản hồi của lần hỏi mới nhất
   const loadHist = useCallback(async (p) => {
-    setHistErr('');
+    const seq = ++histSeq.current;
+    setHistErr(''); setHistLoading(true);
     try {
       const r = await fetch(`/api/me/history?page=${p}&size=${SIZE}`, { cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
+      if (seq !== histSeq.current) return;
       if (!r.ok) throw new Error(j.error || 'Không tải được lịch sử.');
       setHist(j);
-    } catch (e) { setHistErr(e.message || 'Mất kết nối, vui lòng thử lại.'); }
+    } catch (e) {
+      if (seq === histSeq.current) setHistErr(e.message || 'Mất kết nối, vui lòng thử lại.');
+    } finally {
+      if (seq === histSeq.current) setHistLoading(false);
+    }
   }, []);
-  useEffect(() => { loadHist(page); }, [loadHist, page]);
+  useEffect(() => { loadHist(page); }, [loadHist, page, histTick]);
   if (!d) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-16 text-center text-muted">
@@ -60,12 +69,23 @@ export default function Billing({ vndPerCredit, promo }) {
           <p className="mt-1 text-sm text-muted">credit · 1 credit = 1 USD dùng dịch{vndPerCredit ? ` · nạp ${vndPerCredit.toLocaleString('vi-VN')}đ / credit` : ''}</p>
           <Link href="/app" className="btn-accent mt-5">Dịch tài liệu</Link>
         </div>
-        <Topup email={d.user.email} onPaid={(fresh) => { setD(fresh); setPage(1); loadHist(1); router.refresh(); /* số dư trên thanh đầu trang */ }} />
+        <Topup email={d.user.email} onPaid={(fresh) => {
+          setD(fresh);
+          // Một đường tải lại duy nhất: về trang 1 (nếu đang ở trang khác) và hỏi lại lịch sử qua effect.
+          setPage(1); setHistTick(t => t + 1);
+          router.refresh(); /* số dư trên thanh đầu trang */
+        }} />
       </div>
 
       <div className="card mt-6 overflow-x-auto">
-        <h2 className="border-b border-line px-5 py-4 font-bold">Lịch sử credit</h2>
-        <table className="w-full text-sm">
+        <h2 className="flex items-center gap-2 border-b border-line px-5 py-4 font-bold">Lịch sử credit{histLoading && hist && <span className="text-xs font-normal text-muted">Đang tải…</span>}</h2>
+        {/* Lỗi khi đã có dữ liệu cũ (VD chuyển trang): báo rõ, đừng để bảng cũ trông như trang mới. */}
+        {histErr && hist && (
+          <p className="border-b border-line bg-red-50 px-5 py-3 text-sm text-red-700" role="alert">
+            {histErr} <button type="button" onClick={() => loadHist(page)} className="font-medium underline">Thử lại</button>
+          </p>
+        )}
+        <table className={`w-full text-sm transition-opacity ${histLoading && hist ? 'opacity-60' : ''}`}>
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
             <tr><th className="hidden w-48 px-5 py-3 sm:table-cell">Thời gian</th><th className="px-4 py-3 sm:px-5">Nội dung</th><th className="px-4 py-3 text-right sm:px-5">Credit</th></tr>
           </thead>

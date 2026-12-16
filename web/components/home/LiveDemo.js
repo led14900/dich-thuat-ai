@@ -38,7 +38,8 @@ const SAMPLES = [
     file: 'product-manual.docx', lang: 'English', flag: 'EN', to: '日本語', toFlag: 'JA',
     src: ['Safety notice', 'Do not expose the battery to temperatures above 60°C or leave it in direct sunlight.'],
     rows: [['Item', 'Limit'], ['Temperature', '60°C']],
-    dst: ['安全上の注意', 'バッテリーを60°C以上の環境に置いたり、直射日光の当たる場所に放置したりしないでください。'],
+    // "above 60°C" là trên 60°C (không gồm 60°C): dùng を超える, không dùng 以上 (từ 60°C trở lên).
+    dst: ['安全上の注意', 'バッテリーを60°Cを超える環境に置いたり、直射日光の当たる場所に放置したりしないでください。'],
     drows: [['項目', '上限'], ['温度', '60°C']],
   },
   {
@@ -64,15 +65,30 @@ export default function LiveDemo() {
   const i = order[step];
   const [n, setN] = useState(0);          // số ký tự bản dịch đã "trả về"
   const [reduce, setReduce] = useState(false);
+  const [paused, setPaused] = useState(false); // khuất khỏi màn hình hoặc tab ẩn: dừng hẹn giờ cho đỡ tốn pin
+  const box = useRef(null);
   const timer = useRef();
   const s = SAMPLES[i];
   const full = s.dst.join('\n');
 
   // Sau khi mở trang mới xáo ngẫu nhiên thứ tự (tránh lệch giữa HTML máy chủ và trình duyệt).
+  // Giữ nguyên mẫu đầu đang hiện, chỉ xáo các mẫu sau: không chớp đổi mẫu ngay khi vừa mở trang.
   useEffect(() => {
     const o = SAMPLES.map((_, k) => k);
-    for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
+    for (let k = o.length - 1; k > 1; k--) { const j = 1 + Math.floor(Math.random() * k); [o[k], o[j]] = [o[j], o[k]]; }
     setOrder(o);
+  }, []);
+
+  useEffect(() => {
+    let visible = true, hidden = document.hidden;
+    const update = () => setPaused(!visible || hidden);
+    const io = 'IntersectionObserver' in window
+      ? new IntersectionObserver(([e]) => { visible = e.isIntersecting; update(); })
+      : null;
+    if (io && box.current) io.observe(box.current);
+    const onVis = () => { hidden = document.hidden; update(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { io?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
   }, []);
 
   useEffect(() => {
@@ -86,10 +102,11 @@ export default function LiveDemo() {
   useEffect(() => {
     if (reduce) { setN(full.length); return; }
     clearTimeout(timer.current);
+    if (paused) return;
     if (n < full.length) timer.current = setTimeout(() => setN(n + 1 + (Math.random() < 0.3 ? 1 : 0)), n === 0 ? 900 : PER_CHAR);
     else timer.current = setTimeout(() => { setN(0); setStep((step + 1) % SAMPLES.length); }, HOLD);
     return () => clearTimeout(timer.current);
-  }, [n, step, reduce, full.length]);
+  }, [n, step, reduce, paused, full.length]);
 
   const shown = full.slice(0, n);
   const [title, ...rest] = shown.split('\n');
@@ -97,9 +114,11 @@ export default function LiveDemo() {
   const done = n >= full.length;
   const pct = Math.min(100, Math.round((n / full.length) * 100));
   const tokens = Math.round(1200 + n * 9.3);
+  // Nhãn theo loại file mẫu: ảnh là 1 trang, Word chia theo phần, PDF theo trang.
+  const where = /\.(jpe?g|png|webp)$/i.test(s.file) ? 'Ảnh 1/1' : /\.docx$/i.test(s.file) ? `Phần ${(i % 3) + 2}/6` : `Trang ${(i % 4) + 3}/12`;
 
   return (
-    <div className="card relative overflow-hidden shadow-xl shadow-ink/5" aria-label="Minh hoạ dịch tài liệu">
+    <div ref={box} className="card relative overflow-hidden shadow-xl shadow-ink/5" aria-label="Minh hoạ dịch tài liệu">
       <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]/70" />
         <span key={s.file} className="fade-up ml-2 truncate text-xs text-muted">{s.file} → {s.to} · Song ngữ 2 cột</span>
@@ -108,9 +127,10 @@ export default function LiveDemo() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 divide-x divide-line text-sm">
+      {/* Giữ 2 cột cả trên điện thoại (đây là minh hoạ song ngữ 2 cột), nhưng chữ và lề gọn hơn cho đủ chỗ. */}
+      <div className="grid grid-cols-2 divide-x divide-line text-[13px] sm:text-sm [&>*]:min-w-0">
         {/* Bản gốc + tia quét */}
-        <div key={'s' + i} className="fade-up relative min-h-[15rem] space-y-2 overflow-hidden p-4 sm:p-5">
+        <div key={'s' + i} className="fade-up relative min-h-[15rem] space-y-2 overflow-hidden p-3 [overflow-wrap:anywhere] sm:p-5">
           <span className="badge bg-ink/5 text-ink">{s.flag} · {s.lang}</span>
           <p className="font-semibold">{s.src[0]}</p>
           <p className="text-muted">{s.src[1]}</p>
@@ -120,12 +140,13 @@ export default function LiveDemo() {
         </div>
 
         {/* Bản dịch trả về từng chữ */}
-        <div className="relative min-h-[15rem] space-y-2 bg-accent/5 p-4 sm:p-5">
+        <div className="relative min-h-[15rem] space-y-2 bg-accent/5 p-3 [overflow-wrap:anywhere] sm:p-5">
           <span key={'t' + i} className="pop-in badge bg-accent/15 text-accent-dark">{s.toFlag} · {s.to}</span>
           <p className="font-semibold">{title}{n > 0 && !body && !done && <Caret />}</p>
           {body && <p className="text-ink/80">{body}{!done && <Caret />}</p>}
-          {done && s.drows && <div className="pop-in"><MiniTable rows={s.drows} /></div>}
-          {done && s.math && <p className="pop-in rounded-md bg-white py-2 text-center font-serif text-base italic">{s.math}</p>}
+          {/* Bảng/công thức luôn chiếm chỗ (ẩn tới khi dịch xong): khung không nhảy cao thấp mỗi vòng. */}
+          {s.drows && <div className={done ? 'pop-in' : 'invisible'} aria-hidden={!done || undefined}><MiniTable rows={s.drows} /></div>}
+          {s.math && <p className={`rounded-md bg-white py-2 text-center font-serif text-base italic ${done ? 'pop-in' : 'invisible'}`} aria-hidden={!done || undefined}>{s.math}</p>}
           {n === 0 && !reduce && (
             <div className="space-y-2 pt-1" aria-hidden>
               <div className="skeleton h-3 w-2/3" /><div className="skeleton h-3 w-full" /><div className="skeleton h-3 w-5/6" />
@@ -139,7 +160,7 @@ export default function LiveDemo() {
           <div className={`h-full rounded-full bg-accent transition-[width] duration-150 ${done ? '' : 'progress-active'}`} style={{ width: `${pct}%` }} />
         </div>
         <div className="flex items-center justify-between">
-          <span>Trang {step + 3}/12 · <span className="tabular-nums">{tokens.toLocaleString('vi-VN')}</span> token</span>
+          <span>{where} · <span className="tabular-nums">{tokens.toLocaleString('vi-VN')}</span> token</span>
           <span className="font-semibold tabular-nums text-accent-dark">−{(tokens * 0.00000064).toFixed(4).replace('.', ',')} credit</span>
         </div>
       </div>

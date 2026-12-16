@@ -28,7 +28,12 @@ export const POST = handler(async (req) => {
   const changes = [];
   for (const [k, min] of Object.entries(MIN)) {
     if (body[k] === undefined) continue;
-    const n = Math.round(Number(body[k]));
+    // Number('') / Number(null) / Number(false) đều ra 0, Number(true) ra 1: ô bị xoá trống không được lặng lẽ lưu thành 0.
+    const v = body[k];
+    if (v === null || typeof v === 'boolean' || (typeof v === 'string' && !v.trim()) || (typeof v !== 'string' && typeof v !== 'number')) {
+      return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
+    }
+    const n = Math.round(Number(v));
     if (!Number.isSafeInteger(n) || n < min) return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
     changes.push([k, n]);
   }

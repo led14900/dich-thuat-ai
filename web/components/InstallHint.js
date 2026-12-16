@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { BRAND } from './format';
 
 const KEY = 'install-hint-dismissed';
 const SNOOZE_DAYS = 30;
@@ -14,6 +15,7 @@ const SNOOZE_DAYS = 30;
 export default function InstallHint() {
   const path = usePathname() || '';
   const [mode, setMode] = useState(null); // 'prompt' | 'ios' | null
+  const [iosKind, setIosKind] = useState('iphone'); // 'iphone' | 'ipad' | 'other' (Chrome/Firefox/Edge iOS) | 'inapp' (Facebook, Zalo...)
   const [evt, setEvt] = useState(null);
 
   useEffect(() => {
@@ -26,6 +28,13 @@ export default function InstallHint() {
     const ua = navigator.userAgent;
     // iPadOS báo là Mac nhưng có màn hình cảm ứng.
     const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios) {
+      // Vị trí nút Chia sẻ khác nhau: Safari iPhone ở thanh dưới, iPad và Chrome/Firefox/Edge iOS ở thanh trên;
+      // trình duyệt nhúng trong Facebook/Zalo... không có "Thêm vào MH chính", phải mở bằng Safari trước.
+      const ipad = /iPad/.test(ua) || /Macintosh/.test(ua);
+      setIosKind(/FBAN|FBAV|FB_IAB|Instagram|Zalo|Line\/|Messenger|TikTok/i.test(ua) ? 'inapp'
+        : /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'other' : ipad ? 'ipad' : 'iphone');
+    }
     const t = ios ? setTimeout(() => setMode('ios'), 2500) : null;
     const onInstalled = () => setMode(null);
     window.addEventListener('appinstalled', onInstalled);
@@ -48,12 +57,14 @@ export default function InstallHint() {
       <div className="flex items-start gap-3">
         <img src="/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">Cài Dịch AI lên màn hình chính</p>
-          {mode === 'ios' ? (
+          <p className="font-semibold">Cài {BRAND} lên màn hình chính</p>
+          {mode === 'ios' && iosKind === 'inapp' ? (
+            <p className="mt-1 text-muted">Trình duyệt trong ứng dụng này không cài được. Mở trang bằng <b>Safari</b> (menu ⋯ → Mở bằng trình duyệt) rồi chọn <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>.</p>
+          ) : mode === 'ios' ? (
             <p className="mt-1 text-muted">
               Bấm nút <b>Chia sẻ</b>{' '}
               <svg viewBox="0 0 24 24" className="inline h-4 w-4 -translate-y-px text-[#0a84ff]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="biểu tượng Chia sẻ"><path d="M12 3v12M8 7l4-4 4 4" /><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" /></svg>{' '}
-              ở thanh dưới của Safari, rồi chọn <b>Thêm vào MH chính</b> (Add to Home Screen).
+              {iosKind === 'iphone' ? 'ở thanh dưới của Safari' : iosKind === 'ipad' ? 'ở góc trên bên phải của Safari' : 'trên thanh địa chỉ'}, rồi chọn <b>Thêm vào MH chính</b> (Add to Home Screen).
             </p>
           ) : (
             <p className="mt-1 text-muted">Mở nhanh như ứng dụng, toàn màn hình, không cần vào trình duyệt.</p>

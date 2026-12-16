@@ -12,21 +12,23 @@ export default function UpdateNotice() {
   const [stale, setStale] = useState(false);
   useEffect(() => {
     if (!MINE) return;
-    let last = 0;
+    let last = 0, done = false;
     const check = async () => {
-      if (document.hidden || Date.now() - last < 30_000) return;
+      if (done || document.hidden || Date.now() - last < 30_000) return;
       last = Date.now();
       try {
         const r = await fetch('/api/version', { cache: 'no-store' });
         if (!r.ok) return;
         const { version } = await r.json();
-        if (version && version !== MINE) setStale(true);
+        // Đã biết có bản mới: báo một lần rồi thôi hỏi máy chủ.
+        if (version && version !== MINE) { setStale(true); stop(); }
       } catch {}
     };
     const t = setInterval(check, EVERY);
+    const stop = () => { done = true; clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+    return stop;
   }, []);
   if (!stale) return null;
   return (

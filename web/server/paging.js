@@ -5,7 +5,8 @@
 function pageArgs(req, { size: def = 20, max = 100 } = {}) {
   const sp = new URL(req.url).searchParams;
   const size = Math.min(max, Math.max(1, parseInt(sp.get('size'), 10) || def));
-  const page = Math.max(1, parseInt(sp.get('page'), 10) || 1);
+  // Chặn trần: ?page=1e30 làm OFFSET vượt số nguyên an toàn, SQLite báo lỗi thành 500.
+  const page = Math.min(1_000_000, Math.max(1, parseInt(sp.get('page'), 10) || 1));
   return { page, size, offset: (page - 1) * size };
 }
 
@@ -21,16 +22,22 @@ const HISTORY_SQL = `
            NULL AS output_tokens, NULL AS units_total
     FROM ledger WHERE user_id = :uid AND kind != 'charge'
     UNION ALL
-    SELECT MAX(l.id), 'charge', l.job_id, NULL, NULL, MAX(l.created_at), SUM(l.amount_micro), NULL,
-           j.file_name, j.kind, COUNT(*), j.input_tokens, j.output_tokens, j.units_total
-    FROM ledger l LEFT JOIN jobs j ON j.id = l.job_id
-    WHERE l.user_id = :uid AND l.kind = 'charge' GROUP BY l.job_id
+    SELECT c.sort_id, 'charge', c.job_id, NULL, NULL, c.created_at, c.amount_micro, NULL,
+           j.file_name, j.kind, c.n, j.input_tokens, j.output_tokens, j.units_total
+    FROM (SELECT job_id, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro, COUNT(*) AS n
+          FROM ledger WHERE user_id = :uid AND kind = 'charge' GROUP BY job_id) c
+    LEFT JOIN jobs j ON j.id = c.job_id
   )`;
+// Gộp sổ cái trước rồi mới JOIN jobs: SQL chuẩn (cột của jobs không nằm ngoài GROUP BY), chạy được cả trên Postgres.
 
 function ledgerHistory(db, userId, { size, offset }) {
   const rows = db.prepare(`${HISTORY_SQL} SELECT * FROM rows ORDER BY sort_id DESC LIMIT :size OFFSET :offset`)
     .all({ uid: userId, size, offset });
-  const { total } = db.prepare(`${HISTORY_SQL} SELECT COUNT(*) AS total FROM rows`).get({ uid: userId });
+  // Đếm thẳng trên ledger (index ledger_user_kind), không chạy lại cả CTE kèm JOIN chỉ để lấy tổng số dòng.
+  const { total } = db.prepare(
+    `SELECT (SELECT COUNT(*) FROM ledger WHERE user_id = :uid AND kind != 'charge')
+          + (SELECT COUNT(DISTINCT COALESCE(job_id, -1)) FROM ledger WHERE user_id = :uid AND kind = 'charge') AS total`
+  ).get({ uid: userId });
   return { rows, total };
 }
 

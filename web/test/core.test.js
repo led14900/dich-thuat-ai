@@ -1,4 +1,4 @@
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
 const path = require('path');
@@ -9,6 +9,11 @@ process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
 require('module').Module._initPaths();
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dich-test-'));
 const { getDb } = require('../server/db');
+// Dọn thư mục dữ liệu tạm sau khi chạy (đóng database trước: Windows không xoá được file đang mở).
+after(() => {
+  try { getDb().close(); } catch { /* đã đóng */ }
+  fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+});
 const billing = require('../server/billing');
 const { chunkMarkdown } = require('../server/ingest');
 const { buildMarkdown } = require('../server/markdown-export');
@@ -273,7 +278,8 @@ test('inline Markdown: dấu nhân không thành chữ nghiêng, liên kết/g�
 test('file Word: code nhiều dòng có ngắt dòng, không lọt ký tự Markdown, cột 2 cột vừa khổ giấy', async () => {
   const DocxGenerator = require('../../lib/docx-generator');
   const { reconstructBilingualSections } = DocxGenerator;
-  const { execFileSync } = require('child_process');
+  // JSZip (đi kèm thư viện docx) thay cho lệnh unzip: chạy được cả trên Windows và image Docker tối giản.
+  const JSZip = require('jszip');
   const md = '```\nline1\nline2\n```\n\n> ⚠️ **Lưu ý**\n\n- [link](https://a.b) ~~x~~ $x^2$\n\n| A | B\n|---|---\n| 1 | 2';
   for (const mode of ['clean', 'bilingual', 'two-column']) {
     const out = path.join(process.env.DATA_DIR, `t-${mode}.docx`);
@@ -281,7 +287,7 @@ test('file Word: code nhiều dòng có ngắt dòng, không lọt ký tự Mark
       { page: 1, markdown: md, bilingualSections: [{ original: md, translation: '- `__init__` mục' }] },
       { page: 2, markdown: 'y', bilingualSections: [{ original: 'y', translation: 'z' }] },
     ], out);
-    const xml = execFileSync('unzip', ['-p', out, 'word/document.xml']).toString();
+    const xml = await (await JSZip.loadAsync(fs.readFileSync(out))).file('word/document.xml').async('string');
     const texts = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]);
     assert.ok(xml.includes('<w:br/>'), `${mode}: code block mất xuống dòng`);
     assert.ok(!texts.some(t => /\*\*|~~|\]\(|^> |\n/.test(t)), `${mode}: lọt Markdown: ${texts.join('|')}`);
@@ -368,4 +374,55 @@ test('DOCX: giữ bảng Word thành bảng Markdown, thoát dấu | trong ô; a
   const b2 = billing.adminAdjust(u.id, 1_000_000, 'thưởng', 'admin', 'op-12345678');
   assert.strictEqual(b1, b2);
   assert.throws(() => billing.adminAdjust(u.id, 2_000_000, 'khác', 'admin', 'op-12345678'), /Mã thao tác/);
+});
+
+test('cắt văn bản: khối code có dòng trống không bị tách; tiếng Việt cắt sau "! " / "? "', () => {
+  const code = '```\nfunction a() {\n\n  return 1;\n}\n```';
+  const chunks = chunkMarkdown(`Mở đầu\n\n${code}\n\nKết`, 4000);
+  assert.ok(chunks.some(c => c.includes(code)), 'khối code bị tách đôi');
+  const long = ('Câu hỏi thử nghiệm dài dòng? ').repeat(200);
+  for (const c of chunkMarkdown(long, 1000)) assert.match(c, /\?$/);
+});
+
+test('nhận file: chặn sớm file sai bảng mã, ảnh đổi đuôi, định dạng lạ; đọc được UTF-16', async () => {
+  const { createJob } = require('../server/ingest');
+  const u = billing.upsertUserOnLogin({ email: 'ingest@gmail.com', name: 'I' });
+  const model = billing.listModels({ enabledOnly: true })[0];
+  const opts = { modelId: model.id, targetLang: 'Vietnamese', sourceLang: 'auto', mode: 'bilingual', templateId: 'default' };
+  const up = (fileName, buffer) => createJob(u, { kind: 'file', fileName, buffer }, { ...opts });
+  await assert.rejects(up('a.txt', Buffer.from([0x54, 0xea, 0x6e, 0x20, 0x66, 0x69, 0x6c, 0x65])), /UTF-8/); // Windows-1252
+  await assert.rejects(up('a.jpg', Buffer.from('không phải ảnh, chỉ là chữ')), /không đúng định dạng/);
+  await assert.rejects(up('a.exe', Buffer.from('MZ')), /TXT, MD/);
+  const r = await up('u16.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Xin chào thế giới', 'utf16le')]));
+  assert.strictEqual(getDb().prepare('SELECT source_text FROM job_units WHERE job_id = ?').get(r.jobId).source_text, 'Xin chào thế giới');
+  // Thư mục tạm của bước nhận file nằm trong DATA_DIR và được dọn ngay.
+  assert.deepStrictEqual(fs.readdirSync(path.join(process.env.DATA_DIR, 'tmp')), []);
+});
+
+test('dọn máy chủ: job thiếu finished_at vẫn bị xoá khi quá hạn; lịch sử credit đếm đúng tổng', () => {
+  const { sweep } = require('../server/retention');
+  const { ledgerHistory } = require('../server/paging');
+  const u = billing.upsertUserOnLogin({ email: 'sweep@gmail.com', name: 'S' });
+  const d = getDb();
+  const id = Number(d.prepare(`INSERT INTO jobs(user_id, kind, status, model_id, target_lang, input_price_per_m, output_price_per_m, units_total, created_at)
+    VALUES (?, 'text', 'failed', 'google/x', 'Vietnamese', 1, 2, 1, datetime('now', '-30 hours'))`).run(u.id).lastInsertRowid);
+  d.prepare("INSERT INTO job_units(job_id, idx, status, source_text) VALUES (?, 0, 'pending', 'gốc')").run(id);
+  sweep();
+  assert.ok(d.prepare('SELECT content_purged_at FROM jobs WHERE id = ?').get(id).content_purged_at);
+
+  const { rows, total } = ledgerHistory(d, u.id, { size: 10, offset: 0 });
+  assert.strictEqual(total, rows.length); // chỉ có dòng quà đăng ký
+});
+
+test('worker: mỗi tài khoản chỉ chạy một job một lúc', () => {
+  const { claimJob } = require('../worker/index');
+  const u = billing.upsertUserOnLogin({ email: 'claim@gmail.com', name: 'C' });
+  const d = getDb();
+  const mk = () => Number(d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m, units_total)
+    VALUES (?, 'text', 'google/x', 'Vietnamese', 1, 2, 1)`).run(u.id).lastInsertRowid);
+  const a = mk(), b = mk();
+  while (claimJob()) { /* nhận hết job đang chờ của mọi tài khoản */ }
+  const st = (id) => d.prepare('SELECT status FROM jobs WHERE id = ?').get(id).status;
+  assert.strictEqual(st(a), 'running');
+  assert.strictEqual(st(b), 'queued');
 });

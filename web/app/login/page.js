@@ -9,26 +9,38 @@ import LoginButtons from './LoginButtons';
 
 export const dynamic = 'force-dynamic';
 
-const DESCRIPTION = `Đăng nhập ${BRAND} bằng Gmail để dịch PDF, Word, ảnh chụp bằng AI. Tài khoản mới có credit dịch thử, không cần thẻ.`;
+// Mô tả chia sẻ theo cấu hình thưởng hiện hành: admin tắt thưởng đăng ký thì không quảng bá credit dịch thử.
+const description = (bonus) => `Đăng nhập ${BRAND} bằng Gmail để dịch PDF, Word, ảnh chụp bằng AI.`
+  + (bonus > 0 ? ' Tài khoản mới có credit dịch thử, không cần thẻ.' : ' Trả theo lượng dùng, không thuê bao.');
 
-// Mã lỗi next-auth gửi về /login?error=... — hiện kèm mã để dễ tra lỗi cấu hình.
+// Mã lỗi next-auth gửi về /login?error=... Câu chữ dành cho người dùng; chi tiết cấu hình xem ở log máy chủ.
 const LOGIN_ERRORS = {
   AccessDenied: 'Tài khoản này không được phép đăng nhập.',
-  OAuthCallback: 'Google từ chối xác thực. Thường do Client Secret sai hoặc không khớp Client ID.',
-  OAuthSignin: 'Không bắt đầu được đăng nhập Google. Kiểm tra Client ID.',
-  Callback: 'Đăng nhập Google xong nhưng web không lưu được tài khoản.',
-  Configuration: 'Máy chủ chưa cấu hình đăng nhập đúng.',
+  OAuthCallback: 'Xác thực Google bị gián đoạn hoặc đã bị huỷ. Vui lòng thử lại.',
+  OAuthSignin: 'Chưa mở được trang đăng nhập Google. Vui lòng thử lại sau ít phút.',
+  Callback: 'Đăng nhập Google xong nhưng chưa lưu được tài khoản. Vui lòng thử lại.',
+  Configuration: 'Đăng nhập đang tạm bảo trì. Vui lòng quay lại sau.',
   OAuthAccountNotLinked: 'Email này đã gắn với cách đăng nhập khác.',
 };
 
-export const metadata = {
-  title: 'Đăng nhập bằng Gmail',
-  description: DESCRIPTION,
-  alternates: { canonical: '/login' },
-  // Khai báo lại ảnh: openGraph/twitter của trang ghi đè cả khối của layout, không gộp.
-  openGraph: { type: 'website', locale: 'vi_VN', siteName: BRAND, url: '/login', title: `Đăng nhập ${BRAND}`, description: DESCRIPTION, images: ['/opengraph-image.png'] },
-  twitter: { card: 'summary_large_image', title: `Đăng nhập ${BRAND}`, description: DESCRIPTION, images: ['/opengraph-image.png'] },
-};
+/** Chỉ nhận đường dẫn nội bộ ("/app/..."), không nhận "//host" hay địa chỉ ngoài: tránh chuyển hướng ra trang lạ. */
+function safeCallback(v) {
+  const s = typeof v === 'string' ? v : '';
+  // Không quay về chính /login (đã đăng nhập mà về /login sẽ chuyển hướng vòng tròn).
+  return /^\/(?![\/\\])/.test(s) && !/[\r\n]/.test(s) && !/^\/login(?:[/?#]|$)/.test(s) ? s : '/app';
+}
+
+export function generateMetadata() {
+  const DESCRIPTION = description(Number(getSetting('signup_bonus_micro')));
+  return {
+    title: 'Đăng nhập bằng Gmail',
+    description: DESCRIPTION,
+    alternates: { canonical: '/login' },
+    // Khai báo lại ảnh: openGraph/twitter của trang ghi đè cả khối của layout, không gộp.
+    openGraph: { type: 'website', locale: 'vi_VN', siteName: BRAND, url: '/login', title: `Đăng nhập ${BRAND}`, description: DESCRIPTION, images: ['/opengraph-image.png'] },
+    twitter: { card: 'summary_large_image', title: `Đăng nhập ${BRAND}`, description: DESCRIPTION, images: ['/opengraph-image.png'] },
+  };
+}
 
 const BENEFITS = [
   'PDF (cả bản scan), Word, ảnh chụp, văn bản dán vào',
@@ -38,8 +50,12 @@ const BENEFITS = [
 ];
 
 export default async function LoginPage({ searchParams }) {
-  if (await currentUser()) redirect('/app');
-  const { error } = (await searchParams) || {};
+  const sp = (await searchParams) || {};
+  const callbackUrl = safeCallback(sp.callbackUrl);
+  if (await currentUser()) redirect(callbackUrl);
+  // ?error=a&error=b cho ra mảng; tra bằng hasOwn để "constructor", "toString"... không lấy nhầm hàm của Object.
+  const error = Array.isArray(sp.error) ? sp.error[0] : sp.error;
+  const errorText = typeof error === 'string' && Object.hasOwn(LOGIN_ERRORS, error) ? LOGIN_ERRORS[error] : 'Đăng nhập chưa thành công, vui lòng thử lại.';
   const bonus = Number(getSetting('signup_bonus_micro')) / 1e6;
 
   return (
@@ -62,16 +78,17 @@ export default async function LoginPage({ searchParams }) {
         <h1 className="mt-4 text-2xl font-bold">Đăng nhập {BRAND}</h1>
         <p className="mt-2 text-sm text-muted">
           Dùng Gmail, không cần mật khẩu riêng.
-          {bonus > 0 && <> Tài khoản mới có <b className="text-accent-dark">{bonus.toLocaleString('vi-VN')} credit</b> dịch thử.</>}
+          {bonus > 0 && <> Tài khoản mới có <b className="text-accent-dark">{bonus.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} credit</b> dịch thử.</>}
         </p>
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {LOGIN_ERRORS[error] || 'Đăng nhập chưa thành công, vui lòng thử lại.'}
+            {errorText}
             {/* Chỉ hiện mã dạng chữ-số: không để đường dẫn lạ chèn câu chữ tuỳ ý vào trang. */}
             {/^[A-Za-z0-9_]{1,40}$/.test(String(error)) && <span className="mt-1 block text-xs text-red-500">Mã lỗi: {String(error)}</span>}
           </p>
         )}
-        <LoginButtons google={!!process.env.GOOGLE_CLIENT_ID} dev={devLoginEnabled()} />
+        {/* Thiếu Client Secret thì đăng nhập Google chắc chắn lỗi: không hiện nút. */}
+        <LoginButtons google={!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)} dev={devLoginEnabled()} callbackUrl={callbackUrl} />
         <p className="mt-6 text-xs text-muted">
           Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Máy chủ xoá tài liệu sau khi dịch xong: bản dịch lưu trên trình duyệt của bạn.
         </p>

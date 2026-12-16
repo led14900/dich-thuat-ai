@@ -9,6 +9,8 @@
 require('../server/env').loadEnv();
 const fs = require('fs');
 const path = require('path');
+// Chạy từ thư mục khác web/ (VD gốc repo) mà chưa đặt DATA_DIR: vẫn mở đúng web/data, không tạo database rỗng mới.
+if (!process.env.DATA_DIR) process.env.DATA_DIR = path.join(__dirname, '..', 'data');
 const { getDb, DATA_DIR } = require('../server/db');
 const { purgeJob, cleanupDirs } = require('../server/retention');
 
@@ -18,11 +20,14 @@ const jobs = getDb().prepare(
 ).all();
 const running = getDb().prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'running')").get().n;
 
+// Worker có thể tạo/xoá file trong lúc đang đếm: file vừa biến mất thì bỏ qua, không dừng script.
 function dirSize(dir) {
-  if (!fs.existsSync(dir)) return 0;
-  return fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  return entries.reduce((n, e) => {
     const p = path.join(dir, e.name);
-    return n + (e.isDirectory() ? dirSize(p) : fs.statSync(p).size);
+    if (e.isDirectory()) return n + dirSize(p);
+    try { return n + fs.lstatSync(p).size; } catch { return n; }
   }, 0);
 }
 const mb = (b) => (b / 1024 / 1024).toFixed(1) + ' MB';

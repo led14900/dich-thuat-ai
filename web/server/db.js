@@ -173,8 +173,6 @@ const MODEL_CATALOG = [
  * admin chưa đụng tới (giá 0 và đang tắt); model admin đã nhập giá hay đã xoá thì giữ nguyên.
  */
 function applyModelCatalog(db) {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'model_catalog_version'").get();
-  if (Number(row?.value || 0) >= MODEL_CATALOG_VERSION) return;
   const upsert = db.prepare(
     `INSERT INTO models(id, label, description, input_price_per_m, output_price_per_m, vision, enabled, sort_order)
      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
@@ -185,7 +183,13 @@ function applyModelCatalog(db) {
   );
   db.exec('BEGIN IMMEDIATE');
   try {
-    for (const m of MODEL_CATALOG) upsert.run(...m);
+    // Đọc phiên bản SAU khi giữ khoá ghi: web và worker cùng khởi động thì chỉ một bên nạp bảng giá.
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'model_catalog_version'").get();
+    if (Number(row?.value || 0) >= MODEL_CATALOG_VERSION) { db.exec('COMMIT'); return; }
+    // Model admin đã chủ động xoá (billing.deleteModel ghi lại) thì không tạo lại khi nâng phiên bản bảng giá.
+    let deleted = [];
+    try { deleted = JSON.parse(db.prepare("SELECT value FROM settings WHERE key = 'models_deleted'").get()?.value || '[]'); } catch { deleted = []; }
+    for (const m of MODEL_CATALOG) if (!deleted.includes(m[0])) upsert.run(...m);
     // Bản đầu gợi ý nhầm tên "codex/gpt-6-sol" (không có trên ProxyAI): xoá nếu chưa ai dùng.
     db.prepare(`DELETE FROM models WHERE id = 'codex/gpt-6-sol' AND enabled = 0 AND input_price_per_m = 0
                 AND NOT EXISTS (SELECT 1 FROM jobs WHERE model_id = 'codex/gpt-6-sol')`).run();
@@ -193,9 +197,14 @@ function applyModelCatalog(db) {
       .run(String(MODEL_CATALOG_VERSION));
     db.exec('COMMIT');
   } catch (e) {
-    db.exec('ROLLBACK');
+    safeRollback(db);
     throw e;
   }
+}
+
+/** ROLLBACK không được che lỗi gốc (VD SQLite đã tự rollback, "no transaction is active"). */
+function safeRollback(d) {
+  try { d.exec('ROLLBACK'); } catch { /* giữ lỗi gốc */ }
 }
 
 /** Nâng cấp database cũ, mỗi bước chạy một lần. */
@@ -212,6 +221,9 @@ function migrate(db) {
   if (!jobCols.includes('content_purged_at')) db.exec('ALTER TABLE jobs ADD COLUMN content_purged_at TEXT');
   // Người dùng bấm Xoá trong "Tài liệu gần đây": ẩn khỏi danh sách của họ, admin và lịch sử credit vẫn thấy.
   if (!jobCols.includes('hidden_at')) db.exec('ALTER TABLE jobs ADD COLUMN hidden_at TEXT');
+  // Index một phần cho retention.sweep (chạy 10 phút/lần): chỉ chứa job còn phải dọn, không quét lại job cũ đã dọn.
+  db.exec("CREATE INDEX IF NOT EXISTS jobs_need_source_del ON jobs(id) WHERE status = 'done' AND source_deleted_at IS NULL");
+  db.exec('CREATE INDEX IF NOT EXISTS jobs_need_purge ON jobs(id) WHERE content_purged_at IS NULL');
 
   // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
   const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');
@@ -258,7 +270,7 @@ function getDb() {
       migrate(conn);
       conn.exec('COMMIT');
     } catch (e) {
-      conn.exec('ROLLBACK');
+      safeRollback(conn);
       throw e;
     }
     applyModelCatalog(conn);
@@ -279,7 +291,7 @@ function tx(fn) {
     d.exec('COMMIT');
     return r;
   } catch (err) {
-    d.exec('ROLLBACK');
+    safeRollback(d);
     throw err;
   }
 }

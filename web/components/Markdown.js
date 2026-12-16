@@ -22,6 +22,8 @@ const md = new Marked({
       const text = this.parser.parseInline(token.tokens);
       const href = safeHref(token.href);
       if (!href) return text;
+      // Neo "#mục" và đường dẫn tương đối mở ngay trong trang; chỉ liên kết ra ngoài mới mở tab mới.
+      if (!/^(https?|mailto):/i.test(href)) return `<a href="${esc(href)}">${text}</a>`;
       return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer nofollow">${text}</a>`;
     },
     // Không tự tải ảnh ngoài khi xem trước tài liệu riêng tư: chỉ hiện chú thích ảnh.
@@ -44,7 +46,9 @@ const CODE = (n) => `${n}`;
 function extractMath(src) {
   const maths = [];
   const codes = [];
-  let s = src.replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => { codes.push(m); return CODE(codes.length - 1); });
+  // Code: khối rào ``` hoặc ~~~ (rào dài hơn cũng được, đóng bằng đúng rào mở) và code trong dòng
+  // bằng một hay nhiều dấu ` (``a `b` c``). Code thụt lề 4 cách chưa tách riêng.
+  let s = src.replace(/(`{3,}|~{3,})[\s\S]*?\1|(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/g, (m) => { codes.push(m); return CODE(codes.length - 1); });
   const put = (latex, display) => { maths.push({ latex: latex.trim(), display }); return MATH(maths.length - 1); };
   s = s
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => put(t, true))
@@ -60,7 +64,7 @@ function mathHtml({ latex, display }) {
   try {
     return temml.renderToString(latex, { displayMode: display, throwOnError: false });
   } catch {
-    return `<code>${latex.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code>`;
+    return `<code>${esc(latex)}</code>`;
   }
 }
 

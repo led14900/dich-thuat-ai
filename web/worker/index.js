@@ -13,6 +13,8 @@ const path = require('path');
 process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
 require('module').Module._initPaths();
 require('../server/env').loadEnv();
+// Chạy worker từ thư mục khác web/ mà chưa đặt DATA_DIR: vẫn dùng web/data như web (db.js tính theo cwd).
+if (!process.env.DATA_DIR) process.env.DATA_DIR = path.join(__dirname, '..', 'data');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 
@@ -34,11 +36,15 @@ const BASE_URL = process.env.AI_BASE_URL;
 const API_KEY = process.env.AI_API_KEY;
 const JOB_CONCURRENCY = Number(process.env.WORKER_JOB_CONCURRENCY) || 2;
 const UNIT_CONCURRENCY = Number(process.env.WORKER_UNIT_CONCURRENCY) || 3;
-const REASONING_EFFORT = process.env.AI_REASONING_EFFORT || 'low';
+// "omit": không gửi tham số (proxy/model không nhận reasoning_effort). Giá trị khác, kể cả "none"
+// (tắt suy nghĩ ở Gemini 2.5/3), gửi nguyên: bỏ trường đi thì model lại suy nghĩ ở mức mặc định, tốn hơn.
+const REASONING_EFFORT = (process.env.AI_REASONING_EFFORT || 'low').trim().toLowerCase();
 const RENDER_DPI = Number(process.env.PDF_RENDER_DPI) || 150;
 const POLL_MS = 2000;
 // Đặt khi nhận SIGTERM/SIGINT: các lane ngừng nhận trang mới, job dở quay về hàng đợi.
 let stopping = false;
+// Đặt khi không ghi được trạng thái job: thoát mã lỗi để Docker khởi động lại worker.
+let fatalExit = false;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 /** Nhận dạng ảnh theo byte đầu file: lib mặc định ghi image/png cho mọi ảnh khi không chạy trong Electron. */
@@ -58,7 +64,7 @@ function sniffImageMime(buf) {
 class ProxyProvider extends OpenAICompatibleProvider {
   _buildBaseChatBody(messages) {
     const body = super._buildBaseChatBody(messages);
-    if (REASONING_EFFORT && REASONING_EFFORT !== 'none') body.reasoning_effort = REASONING_EFFORT;
+    if (REASONING_EFFORT && REASONING_EFFORT !== 'omit') body.reasoning_effort = REASONING_EFFORT;
     return body;
   }
 
@@ -72,6 +78,32 @@ class ProxyProvider extends OpenAICompatibleProvider {
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
+}
+
+/** Lỗi do worker tự đặt câu chữ: an toàn để hiện cho khách và ghi vào file xuất. */
+function unitError(message, code) {
+  const e = new Error(message);
+  e.safe = true;
+  if (code) e.code = code;
+  return e;
+}
+
+/**
+ * Câu báo lỗi cho khách (lưu vào job_units.error, hiện trên web và trong file Markdown).
+ * Lỗi thô của proxy có thể kèm nội dung phản hồi, tên model nội bộ, thậm chí một đoạn tài liệu:
+ * chỉ ghi log máy chủ, khách nhận câu ngắn theo loại lỗi.
+ */
+function customerError(err) {
+  const m = String(err?.message || err || '');
+  if (err?.safe) return m.slice(0, 500);
+  // Lỗi "dừng sớm" của lib đã là câu tiếng Việt do lib tự viết (trừ khi kèm lỗi thô giữa luồng).
+  if (/dừng sớm khi/.test(m) && !/máy chủ báo lỗi giữa luồng/.test(m)) return m.replace(/^.*?dừng sớm khi/, 'AI dừng sớm khi').slice(0, 500);
+  const status = (m.match(/(?:stream error|HTTP)\s+(\d{3})/) || [])[1];
+  if (status === '429') return 'AI đang quá tải nên chưa dịch được phần này. Bấm "Dịch tiếp" để thử lại.';
+  if (!status && /timeout|timed out|aborted|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket|network/i.test(m)) {
+    return 'Mất kết nối tới AI khi dịch phần này. Bấm "Dịch tiếp" để thử lại.';
+  }
+  return `AI không xử lý được phần này${status ? ` (mã lỗi ${status})` : ''}. Bấm "Dịch tiếp" để thử lại.`;
 }
 
 /** Ước lượng token khi proxy không trả usage — để không bao giờ dịch miễn phí ngoài ý muốn. */
@@ -144,7 +176,7 @@ function extractPromptFor(templateId) {
 /** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
 /**
  * Ghi phần chữ AI đang trả về vào job_units.live_text để trang web hiện dần từng câu.
- * Gộp ghi tối đa ~2,5 lần/giây cho nhẹ database; stage: 'extract' (đọc trang) | 'translate'.
+ * Gộp ghi tối đa ~1,5 lần/giây cho nhẹ database; stage: 'extract' (đọc trang) | 'translate'.
  */
 function liveWriter(jobId, idx, stage) {
   // status = 'running': lượt ghi trễ (hẹn giờ) sau khi trang đã xong thì bỏ qua.
@@ -165,7 +197,8 @@ function liveWriter(jobId, idx, stage) {
     if (closed) return;
     text += chunk;
     if (timer) return;
-    const wait = Math.max(0, 400 - (Date.now() - last));
+    // ~0,7 giây: bằng nhịp trang job hỏi /live, ghi dày hơn chỉ thêm tải ghi SQLite mà khách không thấy.
+    const wait = Math.max(0, 700 - (Date.now() - last));
     timer = setTimeout(flush, wait);
   };
   // Gọi khi bước stream kết thúc: huỷ lượt ghi đang hẹn để chữ bước đọc ảnh không đè lên bước dịch.
@@ -196,7 +229,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
 
   // Đã có bản trích xuất (lần trước đọc ảnh xong nhưng bước dịch lỗi / worker khởi động lại): không đọc ảnh lại.
   if ((job.kind === 'pdf' || job.kind === 'image') && !sourceMd) {
-    if (!srcFile) throw new Error('Không còn file gốc trên máy chủ');
+    if (!srcFile) throw unitError('Không còn file gốc trên máy chủ để dịch tiếp. Hãy tải file lên để dịch lại.', 'NO_SOURCE');
     let img;
     try {
       img = job.kind === 'pdf'
@@ -205,7 +238,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     } catch (e) {
       // Lỗi của pdftoppm có đường dẫn trên máy chủ: ghi log, chỉ báo khách câu ngắn.
       log(`job #${job.id} phần ${unit.idx + 1} không render được: ${e.message}`);
-      throw new Error(job.kind === 'pdf' ? 'Không đọc được trang PDF này.' : 'Không đọc được file ảnh.');
+      throw unitError(job.kind === 'pdf' ? 'Không đọc được trang PDF này.' : 'Không đọc được file ảnh.');
     }
     const prompt = extractPromptFor(job.template_id);
     const r = await withLive(job.id, unit.idx, 'extract', live => provider.processImageStream(img, prompt, live));
@@ -214,10 +247,15 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     // Lưu bản trích xuất ngay để lỡ bước dịch lỗi thì không phải đọc ảnh lại.
     getDb().prepare('UPDATE job_units SET source_text = ?, extract_usage = ? WHERE job_id = ? AND idx = ?')
       .run(sourceMd, JSON.stringify(usage), job.id, unit.idx);
+    // Đọc ảnh có thể mất vài chục giây: khách vừa huỷ / hết credit / worker đang dừng thì không gọi tiếp bước dịch.
+    // Bản trích xuất và usage đã lưu ở trên, Dịch tiếp sẽ dịch từ đó và tính tiền một lần.
+    const stop = stopCheck(job.id);
+    if (stop) throw Object.assign(new Error('dừng trước bước dịch'), { stopReason: stop });
   }
 
-  if (!sourceMd || /^\s*\[Trang trắng\]\s*$/.test(sourceMd)) {
-    return { markdown: sourceMd || '', sections: null, usage };
+  // Trang trắng hoặc chỉ có khoảng trắng: không gọi AI dịch (tốn token cho nội dung rỗng).
+  if (!sourceMd || !sourceMd.trim() || /^\s*\[Trang trắng\]\s*$/.test(sourceMd)) {
+    return { markdown: sourceMd && sourceMd.trim() ? sourceMd : '', sections: null, usage };
   }
 
   const r = await withLive(job.id, unit.idx, 'translate',
@@ -225,20 +263,32 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   usage = addUsage(usage, usageOf(r.usageStats, sourceMd.length + 900, r.text, 0));
   // Trang có chữ mà AI trả về rỗng: coi là lỗi (không tính tiền, Dịch tiếp thử lại), không đánh dấu xong.
   if (!String(r.text || '').trim() && !(r.bilingualSections && r.bilingualSections.length)) {
-    throw new Error('AI trả về bản dịch rỗng cho phần này.');
+    throw unitError('AI trả về bản dịch rỗng cho phần này. Bấm "Dịch tiếp" để thử lại.');
   }
   return { markdown: r.text, sections: r.bilingualSections || null, usage };
 }
 
 /** Lỗi do khoá API của CHỦ SITE (hết tiền, sai khoá...) — dừng cả job, không phải lỗi của trang. */
 function isFatalProviderError(err) {
-  return /invalid_api_key|key_revoked|key_expired|key_disabled|budget_exhausted|model_not_allowed|model_not_priced|monthly_quota|daily_quota|key_locked/.test(err.message || '');
+  if (err?.safe) return false;
+  return /invalid_api_key|key_revoked|key_expired|key_disabled|budget_exhausted|model_not_allowed|model_not_priced|model_not_found|monthly_quota|daily_quota|key_locked|insufficient_quota|account_deactivated|unauthorized|(?:stream error|HTTP)\s+(?:401|403)\b/i
+    .test(String(err?.message || err || ''));
 }
 
 function jobState(jobId) {
   return getDb().prepare(
     'SELECT j.status, j.cancel_requested, u.balance_micro, u.is_blocked FROM jobs j JOIN users u ON u.id = j.user_id WHERE j.id = ?'
   ).get(jobId);
+}
+
+/** Lý do phải dừng job ngay (hoặc null): worker dừng, job bị xoá, khách huỷ, tài khoản bị khoá, hết credit. */
+function stopCheck(jobId) {
+  if (stopping) return 'shutdown';
+  const st = jobState(jobId);
+  if (!st || st.cancel_requested) return 'cancelled';
+  if (st.is_blocked) return 'blocked';
+  if (st.balance_micro <= 0) return 'out_of_credit';
+  return null;
 }
 
 function parseSections(json) {
@@ -295,6 +345,9 @@ async function runJob(job) {
   let failedCount = 0;
   let failStreak = 0;
   let inFlight = 0;
+  // Lý do dừng đầu tiên được giữ: lane khác gặp lỗi sau đó (thường do chính việc dừng) không đè
+  // "shutdown" thành "failed" — job phải quay lại hàng đợi khi worker bật lại, không bị đánh dấu lỗi.
+  const setStop = (r) => { if (!stopReason) stopReason = r; };
 
   // Toàn bộ vòng đời job nằm trong try: lỗi chuẩn bị (thiếu thư mục...) không làm sập worker.
   try {
@@ -314,13 +367,10 @@ async function runJob(job) {
     let cursor = 0;
     async function lane() {
       while (!stopReason && cursor < pending.length) {
-        if (stopping) { stopReason = 'shutdown'; break; }
-        const st = jobState(job.id);
-        if (st.cancel_requested) { stopReason = 'cancelled'; break; }
-        if (st.is_blocked) { stopReason = 'cancelled'; break; }
-        if (st.balance_micro <= 0) { stopReason = 'out_of_credit'; break; }
+        const stop = stopCheck(job.id);
+        if (stop) { setStop(stop); break; }
         // Số dư chỉ đủ cho ít trang: đợi trang đang chạy xong rồi mới mở trang mới.
-        if (inFlight > 0 && st.balance_micro < (inFlight + 1) * unitEst) { await sleep(500); continue; }
+        if (inFlight > 0 && (jobState(job.id)?.balance_micro ?? 0) < (inFlight + 1) * unitEst) { await sleep(500); continue; }
 
         const unit = pending[cursor++];
         inFlight++;
@@ -331,22 +381,31 @@ async function runJob(job) {
             r = await translateUnit(job, unit, provider, srcFile, tmpDir);
           } catch (err) {
             clearLive(job.id, unit.idx);
-            const msg = String(err.message || err).slice(0, 500);
-            log(`job #${job.id} phần ${unit.idx + 1} lỗi: ${msg}`);
+            const backToPending = () => getDb().prepare("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
+            // Dừng giữa bước đọc ảnh và bước dịch: trang chưa xong, không phải trang lỗi.
+            if (err.stopReason) { backToPending(); setStop(err.stopReason); break; }
+            log(`job #${job.id} phần ${unit.idx + 1} lỗi: ${String(err.message || err).slice(0, 500)}`);
+            // Mất file gốc thì mọi trang còn lại đều hỏng theo: dừng cả job ngay, không ghi lỗi từng trang.
+            if (err.code === 'NO_SOURCE') {
+              if (!stopReason) fatal = err.message;
+              backToPending();
+              setStop('failed');
+              break;
+            }
             if (isFatalProviderError(err)) {
-              fatal = 'Hệ thống dịch tạm thời gián đoạn. Bạn chỉ trả tiền cho phần đã dịch xong; vui lòng thử lại sau.';
-              getDb().prepare("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
-              stopReason = 'failed';
+              if (!stopReason) fatal = 'Hệ thống dịch tạm thời gián đoạn. Bạn chỉ trả tiền cho phần đã dịch xong; vui lòng thử lại sau.';
+              backToPending();
+              setStop('failed');
               break;
             }
             failedCount++;
             failStreak++;
-            // Lỗi không có usage thì không tính tiền.
-            chargeUnit(job.id, unit.idx, { inputTokens: 0, outputTokens: 0 }, { error: msg });
+            // Lỗi không có usage thì không tính tiền. Khách chỉ thấy câu báo lỗi đã lọc, log giữ chi tiết.
+            chargeUnit(job.id, unit.idx, { inputTokens: 0, outputTokens: 0 }, { error: customerError(err) });
             // Dừng khi lỗi liên tiếp (thường là lỗi hệ thống lặp lại) hoặc lỗi quá nhiều so với cả tài liệu.
             if (failStreak >= 5 || (failedCount >= 5 && failedCount > job.units_total * 0.3)) {
-              fatal = 'Quá nhiều trang bị lỗi, đã dừng để tránh tốn credit.';
-              stopReason = 'failed';
+              if (!stopReason) fatal = 'Quá nhiều trang bị lỗi, đã dừng để tránh tốn credit.';
+              setStop('failed');
             }
             continue;
           }
@@ -381,6 +440,8 @@ async function runJob(job) {
        FROM job_units WHERE job_id = ?`
     ).get(job.id);
     if (stopReason === 'cancelled') finishJob(job.id, 'cancelled', 'Đã huỷ. Phần đã dịch vẫn tải được.');
+    // Trạng thái "cancelled" để giao diện xử lý như job dừng giữa chừng, nhưng nói rõ lý do cho khách.
+    else if (stopReason === 'blocked') finishJob(job.id, 'cancelled', 'Tài khoản đang tạm khoá nên đã dừng dịch. Phần đã dịch vẫn tải được.');
     else if (stopReason === 'out_of_credit') finishJob(job.id, 'out_of_credit', 'Hết credit giữa chừng. Nạp thêm rồi bấm "Dịch tiếp".');
     else if (stopReason === 'failed') finishJob(job.id, 'failed', fatal);
     else if (c.failed > 0 || c.left > 0) {
@@ -395,10 +456,28 @@ async function runJob(job) {
     }
   } catch (err) {
     log(`job #${job.id} lỗi hệ thống:`, err);
-    try {
-      getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
-      finishJob(job.id, 'failed', 'Lỗi hệ thống khi xử lý tài liệu.');
-    } catch (e) { log(`job #${job.id} không ghi được trạng thái lỗi:`, e.message); }
+    // Database bận/lỗi tạm thời: thử lại vài lần. Không ghi được thì job kẹt "running" và chặn mọi job
+    // khác của tài khoản này (claimJob) tới lần khởi động worker sau.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        tx((d) => {
+          d.prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
+          d.prepare(`UPDATE jobs SET status = 'failed', error = ?, finished_at = datetime('now') WHERE id = ?`)
+            .run('Lỗi hệ thống khi xử lý tài liệu.', job.id);
+        });
+        break;
+      } catch (e) {
+        log(`job #${job.id} không ghi được trạng thái lỗi (lần ${attempt}):`, e.message);
+        if (attempt >= 5) {
+          // Hết cách: dừng worker để Docker khởi động lại, bước khởi động sẽ đưa job về hàng đợi.
+          log('dừng worker để khôi phục trạng thái job');
+          stopping = true;
+          fatalExit = true;
+          break;
+        }
+        await sleep(2000 * attempt);
+      }
+    }
   } finally {
     if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
     log(`job #${job.id} kết thúc`);
@@ -424,34 +503,62 @@ function claimJob() {
   });
 }
 
+/** Xoá thư mục tạm job*-* do lần chạy trước để lại (worker bị kill giữa trang: finally không chạy). */
+function cleanupTmp() {
+  const os = require('os');
+  try {
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (/^job\d+-/.test(name)) fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });
+    }
+  } catch (e) { log('dọn thư mục tạm lỗi:', e.message); }
+}
+
 async function main() {
+  // Dọn tài liệu quá hạn trên máy chủ: lúc khởi động và mỗi 10 phút. Chạy cả khi thiếu cấu hình AI:
+  // cam kết xoá tài liệu không được phụ thuộc vào việc dịch có chạy hay không.
+  const sweep = () => { try { const n = retention.sweep(); if (n) log(`đã xoá nội dung ${n} job quá hạn`); } catch (e) { log('dọn dẹp lỗi:', e.message); } };
   if (!BASE_URL || !API_KEY) {
-    console.error('Thiếu AI_BASE_URL hoặc AI_API_KEY trong .env');
-    process.exit(1);
+    console.error('Thiếu AI_BASE_URL hoặc AI_API_KEY trong .env: worker chỉ dọn tài liệu quá hạn, không dịch.');
+    sweep();
+    setInterval(sweep, 10 * 60 * 1000);
+    return;
   }
   // Worker chết giữa chừng: job đang chạy quay về hàng đợi, trang đã xong giữ nguyên.
   getDb().prepare("UPDATE jobs SET status = 'queued' WHERE status = 'running'").run();
   getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE status = 'running'").run();
+  cleanupTmp();
   log(`worker sẵn sàng — ${BASE_URL}, ${JOB_CONCURRENCY} job × ${UNIT_CONCURRENCY} phần song song`);
 
   let running = 0;
-  // Dọn tài liệu quá hạn trên máy chủ: lúc khởi động và mỗi 10 phút.
-  const sweep = () => { try { const n = retention.sweep(); if (n) log(`đã xoá nội dung ${n} job quá hạn`); } catch (e) { log('dọn dẹp lỗi:', e.message); } };
   sweep();
   setInterval(sweep, 10 * 60 * 1000).unref();
-  const stop = () => { stopping = true; log('đang dừng worker...'); if (running === 0) process.exit(0); };
+  const exit = () => process.exit(fatalExit ? 1 : 0);
+  const stop = () => { stopping = true; log('đang dừng worker...'); if (running === 0) exit(); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
+  let claimFails = 0;
   for (;;) {
-    if (stopping) { if (running === 0) process.exit(0); }
-    else while (running < JOB_CONCURRENCY) {
-      const job = claimJob();
-      if (!job) break;
-      running++;
-      runJob(job)
-        .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, e))
-        .finally(() => { running--; });
+    if (stopping) { if (running === 0) exit(); }
+    else {
+      try {
+        while (running < JOB_CONCURRENCY) {
+          const job = claimJob();
+          if (!job) break;
+          running++;
+          runJob(job)
+            .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, e))
+            .finally(() => { running--; });
+        }
+        claimFails = 0;
+      } catch (e) {
+        // Database bận quá busy_timeout / lỗi I/O tạm thời: không để lỗi này làm sập worker giữa lúc
+        // các job khác đang gọi AI. Lùi dần rồi thử lại; lỗi kéo dài thì dừng có kiểm soát.
+        claimFails++;
+        log(`nhận job lỗi (lần ${claimFails}):`, e.message);
+        if (claimFails >= 30) { log('database lỗi kéo dài, dừng worker'); fatalExit = true; stopping = true; }
+        await sleep(Math.min(30_000, 1000 * claimFails));
+      }
     }
     await new Promise(r => setTimeout(r, POLL_MS));
   }

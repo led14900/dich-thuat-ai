@@ -10,7 +10,9 @@
 
 Mã QR trên banner dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên bài đăng vẫn cần có link.
 
-Các con số trong bài lấy theo cài đặt hiện tại của trang: nạp 1.500đ/credit, tặng 5 credit khi đăng ký, 18 ngôn ngữ. Đổi giá trong trang quản trị thì sửa lại bài cho khớp.
+Các con số trong bài lấy theo cài đặt hiện tại của trang: nạp 1.500đ/credit, tặng 5 credit cho tài khoản mới, 18 ngôn ngữ. Đổi giá trong trang quản trị thì sửa lại bài **và** `banner.html` (rồi chụp lại ảnh) cho khớp.
+
+"Hàng nghìn trang với 5 credit" là ước tính của trang cho model rẻ nhất đang bật (GPT-6 Luna, khoảng 0,0023 credit một trang A4 chữ dày, song ngữ); trang ít chữ thì rẻ hơn, model đắt thì ít trang hơn nhiều. Đổi bảng giá model thì kiểm tra lại câu này.
 
 ---
 
@@ -21,7 +23,7 @@ Ai từng dịch một file PDF dài chắc biết cảnh này: copy sang công 
 Mình làm Dịch AI để bỏ bước đó.
 
 Tải PDF, Word hoặc ảnh chụp lên, chọn ngôn ngữ, vài phút sau nhận file Word đã dịch:
-✅ Bảng, tiêu đề, danh sách nằm đúng chỗ như bản gốc
+✅ Giữ cấu trúc bảng, tiêu đề, danh sách như bản gốc
 ✅ Công thức toán ra phương trình thật trong Word, bấm vào sửa được
 ✅ Dịch được cả bản scan và ảnh chụp bằng điện thoại
 ✅ Chọn song ngữ 2 cột để đối chiếu, xen kẽ, hoặc chỉ bản dịch
@@ -29,21 +31,23 @@ Tải PDF, Word hoặc ảnh chụp lên, chọn ngôn ngữ, vài phút sau nh�
 
 Chỉ trả cho phần đã dịch xong (theo token thực tế), không thuê bao. Hết credit giữa chừng thì phần đã dịch vẫn tải về được.
 
-🎁 Đăng nhập bằng Gmail là có sẵn 5 credit để dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
+🎁 Tài khoản Google đăng ký lần đầu được tặng 5 credit dịch thử, ước tính đủ khoảng hai nghìn trang với model rẻ nhất (tuỳ độ dày chữ).
 💰 Đang khuyến mại: nạp 100 credit chỉ 150.000đ.
 
-File gốc bị xoá khỏi máy chủ ngay khi dịch xong. Bản dịch lưu trong trình duyệt của bạn, bạn tự xoá lúc nào cũng được.
+File gốc bị xoá khỏi máy chủ ngay khi dịch xong. Bản dịch chuyển về lưu trong trình duyệt bạn đang dùng rồi xoá khỏi máy chủ (chậm nhất sau 24 giờ nếu chưa mở lại). Bản lưu trên trình duyệt không tự sang máy khác, nên tải file Word / Markdown về nếu cần giữ lâu.
 
 👉 Dịch thử: https://dich.airender.vn
 
 ---
 
-## Bài 2: Bản ngắn (đăng lại, story, nhóm)
+## Bài 2: Bản ngắn (đăng lại, nhóm)
 
-Dịch PDF, Word, ảnh scan sang tiếng Việt mà bảng và công thức vẫn đúng chỗ.
+Đăng Story thì chưa có mẫu ảnh dọc 9:16; dùng chữ ngắn này kèm nhãn dán liên kết (link sticker) tới trang, vì người xem không bấm được địa chỉ in trên ảnh.
+
+Dịch PDF, Word, ảnh scan sang tiếng Việt mà vẫn giữ bảng và công thức.
 Nhận file Word, có bản song ngữ 2 cột để đối chiếu.
 
-Đăng nhập Gmail nhận ngay 5 credit dịch thử. Nạp 100 credit chỉ 150k.
+Tài khoản Google mới nhận 5 credit dịch thử. Nạp 100 credit chỉ 150k.
 👉 https://dich.airender.vn
 
 ---
@@ -58,7 +62,7 @@ Dịch AI đọc công thức thành LaTeX, chỉ dịch phần chữ, giữ ngu
 
 Chọn song ngữ 2 cột để đọc bản gốc và bản dịch cạnh nhau. Bài giảng chụp bằng điện thoại cũng dịch được.
 
-Đăng nhập Gmail là có sẵn 5 credit dịch thử.
+Tài khoản Google đăng ký lần đầu được tặng 5 credit dịch thử.
 👉 https://dich.airender.vn
 
 ---
@@ -67,7 +71,7 @@ Chọn song ngữ 2 cột để đọc bản gốc và bản dịch cạnh nhau.
 
 Hợp đồng, catalogue, hướng dẫn kỹ thuật bằng tiếng Trung, Nhật, Hàn, Anh... cần bản tiếng Việt gửi sếp hay khách trong ngày?
 
-Tải file lên Dịch AI, chọn chuyên ngành (pháp lý, tài chính, logistics, kỹ thuật, y khoa...), nhận lại file Word giữ nguyên bố cục: bảng giá vẫn là bảng, điều khoản vẫn đánh số đúng. Cần dịch ngược từ tiếng Việt sang ngôn ngữ khác cũng được.
+Tải file lên Dịch AI, chọn chuyên ngành (pháp lý, tài chính, logistics, kỹ thuật, y khoa...), nhận lại file Word giữ cấu trúc bản gốc: bảng giá vẫn là bảng, điều khoản giữ số thứ tự (nên đối chiếu lại số liệu trước khi gửi đi). Cần dịch ngược từ tiếng Việt sang ngôn ngữ khác cũng được.
 
 Chỉ trả cho phần đã dịch xong. Nạp 100 credit chỉ 150.000đ.
 Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch xong.
@@ -88,32 +92,32 @@ Ai làm văn phòng chắc gặp cảnh này rồi: khách gửi hợp đồng t
 
 Dịch AI làm phần đó cho bạn:
 📄 Tải PDF, Word hoặc ảnh chụp lên, nhận lại file Word đã dịch
-📊 Bảng giá vẫn là bảng, điều khoản vẫn đánh số đúng, tiêu đề đúng chỗ
+📊 Bảng giá vẫn là bảng, điều khoản giữ số thứ tự, tiêu đề giữ cấp như bản gốc
 🔁 Chọn song ngữ 2 cột để đối chiếu từng câu trước khi gửi đi
 🌏 18 ngôn ngữ, dịch tiếng Việt sang tiếng Anh, Trung, Nhật, Hàn... cũng được
 🏷️ Chọn chuyên ngành: pháp lý, tài chính, logistics, kỹ thuật, xây dựng...
 
 Vì là token dư nên giá rất mềm: nạp 100 credit chỉ 150.000đ, dịch một trang A4 chỉ từ vài đồng (tuỳ model bạn chọn). Không thuê bao, dịch bao nhiêu trả bấy nhiêu.
 
-🎁 Đăng nhập Gmail là có sẵn 5 credit dịch thử, đủ dịch hàng nghìn trang với model rẻ nhất.
+🎁 Tài khoản Google mới được tặng 5 credit dịch thử, ước tính đủ khoảng hai nghìn trang với model rẻ nhất.
 
-Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch được lưu về trình duyệt của bạn rồi xoá khỏi máy chủ (chậm nhất sau 24 giờ).
+Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch được lưu về trình duyệt của bạn rồi xoá khỏi máy chủ (chậm nhất sau 24 giờ). Bản lưu chỉ nằm trên trình duyệt đó, nên tải file Word về nếu cần giữ lâu.
 
 App mới ra nên chắc chắn còn chỗ chưa ổn. Mời anh em vào dùng thử, góp ý thẳng tay giúp mình: chỗ nào dịch chưa chuẩn, chỗ nào khó dùng, cần thêm tính năng gì cứ bình luận ngay dưới bài này 👇
 
-Nếu mọi người thấy okie, mình sẽ làm tiếp app trên điện thoại và thêm nhiều thứ hay ho nữa. Dùng thấy được thì ủng hộ mình bằng cách giới thiệu đồng nghiệp nhé 🙏
+Trên điện thoại đã mở trang dùng được luôn, thêm ra màn hình chính như một app. Nếu mọi người thấy okie, mình sẽ làm thêm nhiều thứ hay ho nữa. Dùng thấy được thì ủng hộ mình bằng cách giới thiệu đồng nghiệp nhé 🙏
 👉 https://dich.airender.vn
 
 **Bản ngắn cho Meta Ads** (văn bản chính):
-> Dư nhiều token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. PDF, Word, ảnh scan ra file Word giữ nguyên bảng biểu. Tặng 5 credit dùng thử.
+> Dư token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. PDF, Word, ảnh scan ra file Word giữ bảng. Tặng 5 credit.
 
 **Phương án kêu gọi góp ý** (văn bản chính):
-> Dư token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. Mời anh em dùng thử, góp ý giúp. Okie mình làm tiếp app điện thoại.
+> Dư token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. Mời anh em dùng thử và góp ý giúp mình nhé.
 
 **Dòng tiêu đề:**
 - Dư token AI, làm app dịch giá gốc
 - Dịch hợp đồng, báo giá giữ nguyên bảng
-- Tặng 5 credit, dịch thử hàng nghìn trang
+- Tặng 5 credit dịch thử miễn phí
 
 **Nhắm đối tượng gợi ý:** 23–45 tuổi; nhân viên văn phòng, hành chính, thư ký, trợ lý, xuất nhập khẩu, mua hàng, kế toán, pháp chế; sở thích Microsoft Office, xuất nhập khẩu, thương mại quốc tế, tiếng Trung, tiếng Nhật, tiếng Hàn.
 
@@ -122,10 +126,10 @@ Nếu mọi người thấy okie, mình sẽ làm tiếp app trên điện tho�
 ## Quảng cáo trả phí (Meta Ads)
 
 **Văn bản chính** (hiện trên ảnh, nên dưới 125 ký tự):
-> Dịch PDF, Word, ảnh scan bằng AI. Bảng, tiêu đề, công thức giữ nguyên. Đăng nhập Gmail tặng 5 credit.
+> Dịch PDF, Word, ảnh scan bằng AI. Giữ bảng, tiêu đề, công thức. Tài khoản mới tặng 5 credit.
 
 **Phương án khác:**
-> Nhận file Word đã dịch, bố cục giống hệt bản gốc. 18 ngôn ngữ. Nạp 100 credit chỉ 150k.
+> Nhận file Word đã dịch, giữ cấu trúc bản gốc. 18 ngôn ngữ. Nạp 100 credit chỉ 150k.
 
 **Dòng tiêu đề** (dưới ảnh, nên dưới 40 ký tự):
 - Dịch tài liệu, giữ nguyên định dạng
@@ -145,7 +149,7 @@ Nếu mọi người thấy okie, mình sẽ làm tiếp app trên điện tho�
 ## Bình luận ghim (đặt ngay dưới bài)
 
 Link dịch thử: https://dich.airender.vn
-Đăng nhập Gmail là có 5 credit, đủ dịch hàng nghìn trang với model rẻ nhất. Ai gặp lỗi khi dịch cứ bình luận ở đây, mình xem ngay.
+Tài khoản Google mới được tặng 5 credit, ước tính đủ khoảng hai nghìn trang với model rẻ nhất. Ai gặp lỗi khi dịch cứ bình luận ở đây, mình xem ngay.
 
 ---
 

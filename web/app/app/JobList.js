@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { credit, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 import { listDocIds, deleteDoc, clearDocs } from '@/components/localDocs';
@@ -14,8 +15,11 @@ export default function JobList({ userId }) {
   const [total, setTotal] = useState(0);
   const [capped, setCapped] = useState(false);
   const [tick, setTick] = useState(0); // tăng để tải lại danh sách ngay (sau khi xoá)
-  const [busyId, setBusyId] = useState(null);
+  const [busyIds, setBusyIds] = useState(() => new Set()); // job đang xoá (có thể xoá nhiều cái cùng lúc)
+  const [expired, setExpired] = useState(false); // phiên đăng nhập hết hạn: dừng hỏi lại
   const SIZE = 10;
+  const router = useRouter();
+  const wasActive = useRef(false);
 
   useEffect(() => {
     let alive = true, timer, fails = 0;
@@ -23,6 +27,8 @@ export default function JobList({ userId }) {
       let next = 15000;
       try {
         const r = await fetch(`/api/jobs?page=${page}&size=${SIZE}`, { cache: 'no-store' });
+        // Hết phiên hoặc tài khoản bị khoá: hỏi lại cũng vô ích, nhắc đăng nhập lại.
+        if (r.status === 401 || r.status === 403) { if (alive) setExpired(true); return; }
         if (!r.ok) throw new Error(String(r.status));
         const { jobs, total, active, capped } = await r.json();
         if (!alive) return;
@@ -34,7 +40,11 @@ export default function JobList({ userId }) {
         setFailed(false);
         setJobs(jobs || []);
         listDocIds(userId).then(ids => { if (alive) setSaved(ids); }).catch(() => {});
-        if (active || (jobs || []).some(j => j.status === 'queued' || j.status === 'running')) next = 3000;
+        const nowActive = !!active || (jobs || []).some(j => j.status === 'queued' || j.status === 'running');
+        // Có tài liệu vừa dịch xong/dừng: số dư đã đổi, làm mới số dư ở form dịch và thanh đầu trang.
+        if (wasActive.current && !nowActive) router.refresh();
+        wasActive.current = nowActive;
+        if (nowActive) next = 3000;
       } catch {
         // Lỗi mạng/máy chủ: thử lại thưa dần, đừng để danh sách treo ở khung chờ mãi.
         fails++;
@@ -45,13 +55,14 @@ export default function JobList({ userId }) {
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [userId, page, tick]);
+  }, [userId, page, tick, router]);
 
   // Xoá tài liệu khỏi danh sách: xoá nội dung còn trên máy chủ và bản lưu trong trình duyệt này.
   // Lịch sử credit vẫn giữ dòng phí của tài liệu.
   async function removeJob(j) {
     if (!confirm(`Xoá "${j.file_name}" khỏi Tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Hãy tải file về trước nếu cần giữ. Lịch sử credit vẫn giữ.`)) return;
-    setBusyId(j.id);
+    if (busyIds.has(j.id)) return;
+    setBusyIds(s => new Set(s).add(j.id));
     try {
       const r = await fetch(`/api/jobs/${j.id}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
@@ -61,10 +72,10 @@ export default function JobList({ userId }) {
       setTick(t => t + 1);
       if (!localOk) alert('Đã xoá trên máy chủ nhưng chưa xoá được bản lưu trên trình duyệt này. Vào mục "Bản dịch" để xoá.');
     } catch (e) { alert(e.message); }
-    finally { setBusyId(null); }
+    finally { setBusyIds(s => { const n = new Set(s); n.delete(j.id); return n; }); }
   }
   async function removeAllSaved() {
-    if (!confirm(`Xoá toàn bộ ${saved.size} bản dịch đã lưu trên trình duyệt này? Máy chủ không giữ bản sao nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
+    if (!confirm(`Xoá toàn bộ ${saved.size} bản dịch đã lưu trên trình duyệt này? Tài liệu đã dịch xong không còn bản trên máy chủ nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
     try { await clearDocs(userId); setSaved(new Set()); } catch (e) { alert(e.message); }
   }
 
@@ -73,11 +84,12 @@ export default function JobList({ userId }) {
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-bold">Tài liệu gần đây</h2>
         {saved.size > 0 && (
-          <button onClick={removeAllSaved} className="text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
+          <button type="button" onClick={removeAllSaved} className="-mr-2 min-h-9 px-2 text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
         )}
       </div>
-      {failed && <p className="mt-3 text-xs text-amber-800" role="status">Không tải được danh sách, đang thử lại…</p>}
-      {jobs === null && !failed && (
+      {expired && <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết. <a href="/login" className="font-medium underline">Đăng nhập lại</a></p>}
+      {failed && !expired && <p className="mt-3 text-xs text-amber-800" role="status">Không tải được danh sách, đang thử lại…</p>}
+      {jobs === null && !failed && !expired && (
         <div className="mt-4 space-y-3" aria-busy="true" aria-label="Đang tải">
           {[0, 1, 2].map(i => <div key={i}><div className="skeleton h-3.5 w-3/4" /><div className="skeleton mt-2 h-3 w-1/2" /></div>)}
         </div>
@@ -89,7 +101,7 @@ export default function JobList({ userId }) {
           const pct = j.units_total ? Math.round((j.units_done / j.units_total) * 100) : 0;
           return (
             <li key={j.id}>
-              <Link href={`/app/jobs/${j.id}`} className="-mx-2 block rounded-lg px-2 py-3 transition-colors hover:bg-paper">
+              <Link href={`/app/jobs/${j.id}`} className="-mx-2 block rounded-lg px-2 pt-3 pb-1.5 transition-colors hover:bg-paper">
                 <div className="flex items-start justify-between gap-2">
                   <span className="line-clamp-1 text-sm font-medium">{j.file_name}</span>
                   <span className={`badge shrink-0 gap-1 ${cls}`}>{j.status === 'running' && <Spinner className="h-3 w-3" />}{label}</span>
@@ -104,14 +116,17 @@ export default function JobList({ userId }) {
                   </div>
                 )}
               </Link>
-              {/* Nút Xoá nằm ngoài Link: không lồng nút bấm trong thẻ <a>. */}
+              {/* Nút Xoá nằm ngoài Link: không lồng nút bấm trong thẻ <a>. Hàng riêng, không dùng lề âm
+                  chồng lên Link: chạm mép dưới tài liệu không trúng nhầm nút Xoá. */}
               {j.status !== 'queued' && j.status !== 'running' && (
-                <div className="-mt-2.5 flex items-center justify-between gap-2 pb-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2 pb-1 text-xs">
                   {saved.has(j.id) ? <span className="text-emerald-700">Đã lưu trên trình duyệt này</span>
                     : j.content_purged_at ? <span className="text-muted">Không có trên trình duyệt này</span>
-                    : j.status === 'done' ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu bản dịch</Link> : <span />}
-                  <button onClick={() => removeJob(j)} disabled={busyId === j.id} className="-my-2 inline-flex min-h-9 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
-                    {busyId === j.id && <Spinner className="h-3 w-3" />}Xoá
+                    : j.status === 'done' ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu bản dịch</Link>
+                    // Dừng giữa chừng (hết credit, huỷ, lỗi): phần đã dịch vẫn tải được tới khi máy chủ xoá.
+                    : j.units_done > 0 ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu phần đã dịch</Link> : <span />}
+                  <button type="button" onClick={() => removeJob(j)} disabled={busyIds.has(j.id)} className="inline-flex min-h-9 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
+                    {busyIds.has(j.id) && <Spinner className="h-3 w-3" />}Xoá
                   </button>
                 </div>
               )}

@@ -12,6 +12,8 @@
 }
 
 body { @apply bg-paper text-ink antialiased; }
+/* viewport-fit=cover: xoay ngang iPhone có tai thỏ thì chừa vùng an toàn hai bên (dọc thì giá trị là 0). */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100; }
 @utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-2; }
@@ -96,7 +98,6 @@ body { @apply bg-paper text-ink antialiased; }
 @keyframes travel-y { 0% { top: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
 @keyframes gradient-pan { to { background-position: 200% center; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes reveal { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
 .net-bg { mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 78%); }
 .net-flow { stroke-dasharray: 14 86; animation: net-flow 4s ease-in-out infinite; }

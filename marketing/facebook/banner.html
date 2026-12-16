@@ -5,7 +5,8 @@
 <!-- Mẫu banner Facebook. Mở với ?size=square|portrait|landscape; render.js chụp ra PNG. -->
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#0b2545; --ink2:#13315c; --accent:#0e9f9a; --accent2:#22c3bd; --paper:#f7f9fc; --line:#e3e8ef; --muted:#5b6b82; }
+  /* --accent-strong: chữ nhỏ trên nền sáng và nền nút CTA, tương phản ≥ 4,5:1 (--accent chỉ ~3:1). */
+  :root { --ink:#0b2545; --accent:#0e9f9a; --accent-strong:#0b7f7b; --accent2:#22c3bd; --paper:#f7f9fc; --line:#e3e8ef; --muted:#5b6b82; }
   * { box-sizing: border-box; margin: 0; }
   body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; background: #000; }
   .ad { position: relative; overflow: hidden; color: #fff; background: radial-gradient(120% 90% at 85% 10%, #134e6f 0%, var(--ink) 55%, #071a33 100%); }
@@ -29,7 +30,7 @@
   .doc { position: relative; margin-top: 44px; background: #fff; color: var(--ink); border-radius: 22px; box-shadow: 0 30px 80px rgb(0 0 0 / .45); overflow: hidden; }
   .doc .bar { display: flex; align-items: center; gap: 8px; padding: 14px 22px; background: var(--paper); border-bottom: 1px solid var(--line); font-size: 18px; color: var(--muted); }
   .doc .bar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-  .doc .bar b { margin-left: auto; color: var(--accent); font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .doc .bar b { margin-left: auto; color: var(--accent-strong); font-size: 16px; display: flex; align-items: center; gap: 8px; }
   .doc .bar b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgb(14 159 154 / .2); }
   .cols { display: grid; grid-template-columns: 1fr 1fr; }
   .col { padding: 22px 24px 26px; font-size: 19px; line-height: 1.5; }
@@ -48,13 +49,10 @@
   .price { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #3b1d00; border-radius: 18px; padding: 18px 26px; box-shadow: 0 12px 30px rgb(245 158 11 / .35); }
   .price small { display: block; font-size: 20px; font-weight: 600; opacity: .8; }
   .price strong { font-size: 40px; font-weight: 800; letter-spacing: -.5px; }
-  .price s { font-size: 22px; opacity: .65; margin-left: 8px; font-weight: 500; }
   .free { font-size: 24px; line-height: 1.4; color: #c7d4e6; }
   .free b { color: #fff; }
   .cta { position: absolute; left: 72px; right: 72px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; }
-  .url { font-size: 34px; font-weight: 700; color: #fff; }
-  .url span { color: #5eead4; }
-  .btn { background: var(--accent); color: #fff; font-weight: 700; font-size: 28px; padding: 18px 34px; border-radius: 14px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
+  .btn { background: var(--accent-strong); color: #fff; font-weight: 700; font-size: 28px; padding: 18px 34px; border-radius: 14px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
 
   /* Ngang: chữ bên trái, tài liệu bên phải, gọn hơn */
   .landscape .brand { font-size: 24px; } .landscape .brand img { width: 42px; height: 42px; }
@@ -62,12 +60,11 @@
   .landscape .sub { font-size: 21px; margin-top: 14px; }
   .landscape .chips { margin-top: 18px; } .landscape .chip { font-size: 16px; padding: 6px 14px; }
   .landscape .offer { margin-top: 24px; gap: 16px; }
-  .landscape .price { padding: 12px 18px; border-radius: 14px; } .landscape .price strong { font-size: 30px; } .landscape .price small { font-size: 15px; } .landscape .price s { font-size: 17px; }
+  .landscape .price { padding: 12px 18px; border-radius: 14px; } .landscape .price strong { font-size: 30px; } .landscape .price small { font-size: 15px; }
   .landscape .free { font-size: 17px; }
   .landscape .doc { margin-top: 0; }
   .landscape .col { padding: 16px 18px 18px; font-size: 15px; } .landscape .col h3 { font-size: 17px; } .landscape .col table { font-size: 13px; } .landscape .math { font-size: 19px; }
   .landscape .doc .bar { font-size: 14px; padding: 10px 16px; } .landscape .doc .bar b { font-size: 13px; }
-  .landscape .url-line { margin-top: 22px; font-size: 24px; font-weight: 700; } .landscape .url-line span { color: #5eead4; }
   .portrait .doc { margin-top: 40px; }
   /* Vuông: bỏ bảng trong khung tài liệu và tiết chế chữ cho đủ chỗ nút CTA ở đáy */
   .square h1 { font-size: 68px; margin-top: 22px; }
@@ -116,11 +113,12 @@
   <div class="text">
     <div class="brand"><img src="../../web/public/icon-192.png" alt="">Dịch AI</div>
     <h1>Dịch tài liệu bằng AI,<br><em>giữ nguyên định dạng.</em></h1>
-    <p class="sub">PDF, Word, ảnh chụp, bản scan. Bảng, tiêu đề và công thức toán nằm đúng chỗ như bản gốc.</p>
+    <p class="sub">PDF, Word, ảnh chụp, bản scan. Giữ bảng, tiêu đề và công thức toán theo cấu trúc bản gốc.</p>
     <div class="chips"><span class="chip">18 ngôn ngữ</span><span class="chip">Song ngữ 2 cột</span><span class="chip">Công thức LaTeX</span><span class="chip long">Chỉ trả phần đã dịch</span></div>
     <div class="offer">
-      <div class="price"><small>Nạp 100 credit chỉ</small><strong>150.000đ</strong><s>2.600.000đ</s></div>
-      <p class="free">Đăng nhập Gmail,<br>nhận <b>5 credit</b> dịch thử.</p>
+      <!-- Không gạch giá 2.600.000đ: đó là 100 USD phí AI quy theo giá USD, không phải giá bán trước đây. Ghi rõ 1 credit = 1 USD phí AI. -->
+      <div class="price"><small>Nạp 100 credit (100 USD phí AI)</small><strong>150.000đ</strong></div>
+      <p class="free">Tài khoản Google mới<br>nhận <b>5 credit</b> dịch thử.</p>
     </div>
     <div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small>dich.airender.vn</small></p></div>
   </div>
@@ -149,10 +147,12 @@
   <div class="cta"><div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small>dich.airender.vn</small></p></div><span class="btn">Dịch thử miễn phí →</span></div>
 </div>
 <script>
-  const size = new URLSearchParams(location.search).get('size') || 'square';
+  // Chỉ nhận 3 khổ có thiết kế; gõ sai (?size=portait) thì dùng khổ vuông thay vì trang vỡ bố cục.
+  const req = new URLSearchParams(location.search).get('size');
+  const size = ['square', 'portrait', 'landscape'].includes(req) ? req : 'square';
   const ad = document.getElementById('ad');
   ad.classList.add(size);
-  // Ngang: không có thanh CTA dưới đáy (link nằm trong cột chữ); vuông/dọc thì ẩn dòng link trong cột chữ.
+  // Ngang: không có thanh CTA dưới đáy (mã QR nằm trong cột chữ); vuông/dọc thì ẩn mã QR trong cột chữ.
   if (size === 'landscape') document.querySelector('.cta').remove();
   else document.querySelector('.text .qr').remove();
 </script>

@@ -97,10 +97,12 @@ function adminAdjust(userId, amountMicro, note, adminEmail, opId = null) {
 }
 
 /**
- * Nạp tiền tự động (SePay, sau này). ref = mã giao dịch ngân hàng, UNIQUE
- * nên webhook gửi lặp không cộng trùng. Trả về false nếu đã xử lý trước đó.
+ * Cộng credit kèm mã tham chiếu duy nhất (gọi lặp cùng ref không cộng trùng). Trả về false nếu đã xử lý.
+ * Webhook SePay không dùng hàm này (payments.js ghi sổ cái trong transaction riêng của nó).
  */
 function topup(userId, amountMicro, ref, note) {
+  // Chỉ khoản cộng: số âm truyền nhầm vào đây sẽ thành trừ tiền khách.
+  if (!Number.isSafeInteger(amountMicro) || amountMicro <= 0) throw new Error('Số credit nạp không hợp lệ');
   try {
     tx(d => _applyLedger(d, { userId, kind: 'topup', amountMicro, ref, note }));
     return true;
@@ -169,11 +171,40 @@ function saveModel(m) {
      ON CONFLICT(id) DO UPDATE SET label = excluded.label, description = excluded.description,
        input_price_per_m = excluded.input_price_per_m, output_price_per_m = excluded.output_price_per_m,
        vision = excluded.vision, enabled = excluded.enabled, sort_order = excluded.sort_order`
-  ).run(m.id, m.label || m.id, m.description || null, inP, outP, m.vision ? 1 : 0, m.enabled ? 1 : 0, Number(m.sort_order) || 100);
+  ).run(m.id, m.label || m.id, m.description || null, inP, outP, m.vision ? 1 : 0, m.enabled ? 1 : 0, sortOrderOf(m.sort_order));
+  // Admin thêm lại model đã xoá: bỏ khỏi danh sách "đã xoá" để bảng giá mới được cập nhật nó như thường.
+  forgetDeleted(m.id);
+}
+
+/** Thứ tự hiển thị: 0 là hợp lệ (đưa lên đầu); trống / không phải số thì mặc định 100. */
+function sortOrderOf(v) {
+  if (v === '' || v == null) return 100;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : 100;
+}
+
+function deletedModelIds(d) {
+  try { return JSON.parse(d.prepare("SELECT value FROM settings WHERE key = 'models_deleted'").get()?.value || '[]'); } catch { return []; }
+}
+
+function forgetDeleted(id) {
+  tx((d) => {
+    const list = deletedModelIds(d);
+    if (!list.includes(id)) return;
+    d.prepare("UPDATE settings SET value = ? WHERE key = 'models_deleted'").run(JSON.stringify(list.filter(x => x !== id)));
+  });
 }
 
 function deleteModel(id) {
-  getDb().prepare('DELETE FROM models WHERE id = ?').run(id);
+  if (!id) throw new Error('Thiếu Model ID');
+  tx((d) => {
+    d.prepare('DELETE FROM models WHERE id = ?').run(id);
+    // Ghi lại để db.applyModelCatalog không tạo lại model này khi nâng phiên bản bảng giá.
+    const list = deletedModelIds(d);
+    if (!list.includes(id)) list.push(id);
+    d.prepare("INSERT INTO settings(key, value) VALUES ('models_deleted', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify(list));
+  });
 }
 
 // ── Ước tính chi phí trước khi dịch ───────────────────────────────────────

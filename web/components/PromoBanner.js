@@ -5,7 +5,8 @@
  * Chỉ hiện khi giá nạp rẻ hơn giá USD thị trường.
  */
 const vnd = (n) => n.toLocaleString('vi-VN') + 'đ';
-const short = (n) => (n % 1000 === 0 ? `${(n / 1000).toLocaleString('vi-VN')}k` : vnd(n));
+// "150k" cho số tròn nghìn dưới 1 triệu; từ 1 triệu trở lên viết đủ ("1.500.000đ", không phải "1.500k").
+const short = (n) => (n % 1000 === 0 && n < 1_000_000 ? `${(n / 1000).toLocaleString('vi-VN')}k` : vnd(n));
 
 export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelLabel, example = 100, className = '' }) {
   if (!(vndPerCredit > 0) || !(marketVnd > vndPerCredit)) return null;
@@ -21,8 +22,10 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
         <div className="text-sm leading-relaxed text-amber-950">
           <p className="text-base font-bold">
             Nạp {example} credit chỉ <span className="text-orange-700">{short(example * vndPerCredit)}</span>
-            {' '}<span className="text-sm font-normal text-amber-800/70 line-through">{vnd(example * marketVnd)}</span>
+            {' '}<del className="text-sm font-normal text-amber-800/70" aria-label={`thay vì ${vnd(example * marketVnd)} theo giá USD thị trường`}>{vnd(example * marketVnd)}</del>
           </p>
+          {/* Giá gạch ngang là quy đổi theo tỷ giá USD, không phải giá bán cũ của dịch vụ: ghi rõ căn cứ. */}
+          <p className="text-xs text-amber-800/70">Giá gạch ngang: {example} USD quy đổi theo giá USD thị trường.</p>
           {/* Chỉ nói "hàng nghìn" khi ước tính thật sự tới mức đó; không có ước tính thì không hứa số trang. */}
           {roundPages > 0 && (
             <p className="mt-0.5">

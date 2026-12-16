@@ -1,5 +1,5 @@
 import { handler, requireAdmin, json } from '@/server/session';
-import { getDb } from '@/server/db';
+import { getDb, tx } from '@/server/db';
 import { listModels } from '@/server/billing';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +23,9 @@ function priceOf(m) {
   ];
   for (const [i, o, mul] of cands) {
     if (!(i > 0 && o > 0) || !Number.isFinite(i) || !Number.isFinite(o)) continue;
+    // Kiểu "USD / 1M token" mà số nhỏ bất thường thường là giá theo 1 token gắn nhầm tên trường:
+    // điền vào sẽ rẻ đi cả triệu lần. Bỏ qua để admin nhập tay.
+    if (mul === 1 && (i < 0.001 || o < 0.001)) continue;
     const input = +(i * mul).toFixed(6);
     const output = +(o * mul).toFixed(6);
     // Làm tròn mà ra 0 thì coi như không đọc được giá.
@@ -46,8 +49,14 @@ export const POST = handler(async () => {
     return json({ error: 'Không kết nối được proxy AI' }, 502);
   }
   if (!mr.ok) return json({ error: `Proxy trả lỗi ${mr.status}: ${(await mr.text()).slice(0, 300)}` }, 502);
-  const data = await mr.json();
-  const ids = (data.data || []).map(m => m.id).filter(id => /^(google|codex)\//.test(id));
+  let data;
+  try {
+    data = await mr.json();
+  } catch {
+    // Proxy/CDN trả trang HTML lỗi kèm mã 200: báo lỗi proxy, không phải lỗi máy chủ của site.
+    return json({ error: 'Proxy AI trả về dữ liệu không đọc được' }, 502);
+  }
+  const ids = (data?.data || []).map(m => m.id).filter(id => /^(google|codex)\//.test(id));
   // Bỏ model ảnh / video / nhạc / giọng nói — không dùng để dịch văn bản.
   const chatIds = ids.filter(id => !/image|banana|imagen|veo|lyria|tts|live|transcribe|embedding|music|video|audio/i.test(id));
   const ins = getDb().prepare('INSERT OR IGNORE INTO models(id, label, enabled, sort_order) VALUES (?, ?, 0, 200)');
@@ -57,13 +66,16 @@ export const POST = handler(async () => {
     `UPDATE models SET input_price_per_m = ?, output_price_per_m = ?
      WHERE id = ? AND enabled = 0 AND input_price_per_m = 0 AND output_price_per_m = 0`
   );
-  const byId = Object.fromEntries((data.data || []).map(m => [m.id, m]));
+  const byId = Object.fromEntries((data?.data || []).map(m => [m.id, m]));
   let added = 0, priced = 0;
-  for (const id of chatIds) {
-    added += Number(ins.run(id, id.split('/')[1]).changes);
-    const p = priceOf(byId[id]);
-    if (p) priced += Number(setPrice.run(p.input, p.output, id).changes);
-  }
+  // Một transaction: lỗi giữa chừng không để lại danh sách thêm dở.
+  tx(() => {
+    for (const id of chatIds) {
+      added += Number(ins.run(id, id.split('/')[1]).changes);
+      const p = priceOf(byId[id]);
+      if (p) priced += Number(setPrice.run(p.input, p.output, id).changes);
+    }
+  });
   let key = null;
   if (kr && kr.ok) key = await kr.json().catch(() => null);
   return json({ ok: true, added, priced, total: chatIds.length, key, models: listModels() });
