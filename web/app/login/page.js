@@ -11,6 +11,16 @@ export const dynamic = 'force-dynamic';
 
 const DESCRIPTION = `Đăng nhập ${BRAND} bằng tài khoản Gmail để dịch tài liệu PDF, Word, ảnh chụp bằng AI. Tài khoản mới được tặng credit dịch thử, không cần thẻ thanh toán.`;
 
+// Mã lỗi next-auth gửi về /login?error=... — hiện kèm mã để dễ tra lỗi cấu hình.
+const LOGIN_ERRORS = {
+  AccessDenied: 'Tài khoản này không được phép đăng nhập.',
+  OAuthCallback: 'Google từ chối xác thực. Thường do Client Secret sai hoặc không khớp Client ID.',
+  OAuthSignin: 'Không bắt đầu được đăng nhập Google. Kiểm tra Client ID.',
+  Callback: 'Đăng nhập Google xong nhưng web không lưu được tài khoản.',
+  Configuration: 'Máy chủ chưa cấu hình đăng nhập đúng.',
+  OAuthAccountNotLinked: 'Email này đã gắn với cách đăng nhập khác.',
+};
+
 export const metadata = {
   title: 'Đăng nhập bằng Gmail',
   description: DESCRIPTION,
@@ -56,7 +66,8 @@ export default async function LoginPage({ searchParams }) {
         </p>
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {error === 'AccessDenied' ? 'Tài khoản này không được phép đăng nhập.' : 'Đăng nhập chưa thành công, vui lòng thử lại.'}
+            {LOGIN_ERRORS[error] || 'Đăng nhập chưa thành công, vui lòng thử lại.'}
+            <span className="mt-1 block text-xs text-red-500">Mã lỗi: {String(error).slice(0, 40)}</span>
           </p>
         )}
         <LoginButtons google={!!process.env.GOOGLE_CLIENT_ID} dev={devLoginEnabled()} />
