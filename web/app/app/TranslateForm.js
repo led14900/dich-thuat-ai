@@ -180,7 +180,7 @@ export default function TranslateForm({ models, languages, templates, balance })
 
       <div className="mt-6 flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-xs text-muted">
-          Credit trừ theo token thật sau mỗi trang ({model ? model.label : ''}). Hết credit giữa chừng thì dừng lại, phần đã dịch vẫn tải được.
+          Trừ credit theo token sau mỗi trang{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
         </p>
         <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0}>
           {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu dịch'}

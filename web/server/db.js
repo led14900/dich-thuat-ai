@@ -146,12 +146,12 @@ const DEFAULT_SETTINGS = {
 // (chậm, làm nghiên cứu chứ không dịch).
 const MODEL_CATALOG_VERSION = 1;
 const MODEL_CATALOG = [
-  ['google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'Nhanh, rẻ — hợp tài liệu thường ngày', 0.75, 3.75, 1, 10],
+  ['google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'Nhanh, rẻ, hợp tài liệu thường ngày', 0.75, 3.75, 1, 10],
   ['google/gemini-3.6-flash', 'Gemini 3.6 Flash', 'Nhanh, rẻ', 0.75, 3.75, 1, 15],
   ['google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', 'Nhanh nhất', 0.3, 2.5, 1, 20],
   ['google/gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite', 'Rẻ nhất', 0.25, 1.5, 1, 25],
   ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'Chất lượng cao, tốc độ tốt', 1.5, 7.5, 1, 30],
-  ['google/gemini-4-carbon', 'Gemini 4 Carbon', 'Suy luận mạnh nhất — tài liệu khó', 2, 10, 1, 40],
+  ['google/gemini-4-carbon', 'Gemini 4 Carbon', 'Suy luận tốt nhất, hợp tài liệu khó', 2, 10, 1, 40],
   ['google/gemini-4-neon', 'Gemini 4 Neon', 'Suy luận mạnh, nhanh', 3, 15, 1, 45],
   ['google/gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)', 'Bản Pro thế hệ trước', 2, 12, 1, 50],
   ['codex/gpt-6-luna', 'GPT-6 Luna', 'GPT giá rẻ', 0.1, 0.5, 1, 60],
@@ -159,8 +159,8 @@ const MODEL_CATALOG = [
   ['codex/gpt-6.2-sol', 'GPT-6.2 Sol', 'GPT cân bằng', 2, 10, 1, 70],
   ['codex/gpt-6.3-astra', 'GPT-6.3 Astra', 'GPT mới nhất, mạnh nhất', 8, 40, 1, 75],
   ['google/gemini-4-argon', 'Gemini 4 Argon', 'Google đã chuyển sang Carbon từ 15/12', 2, 10, 0, 90],
-  ['google/deep-research-preview-04-2026', 'Deep Research (preview)', 'Nghiên cứu sâu, chậm — không dùng để dịch', 2, 12, 0, 95],
-  ['google/deep-research-max-preview-04-2026', 'Deep Research Max (preview)', 'Nghiên cứu sâu nhất — không dùng để dịch', 2, 12, 0, 96],
+  ['google/deep-research-preview-04-2026', 'Deep Research (preview)', 'Chậm, làm nghiên cứu, không hợp để dịch', 2, 12, 0, 95],
+  ['google/deep-research-max-preview-04-2026', 'Deep Research Max (preview)', 'Chậm nhất, làm nghiên cứu, không hợp để dịch', 2, 12, 0, 96],
 ];
 
 /**
@@ -199,6 +199,15 @@ function migrate(db) {
   const unitCols = db.prepare('PRAGMA table_info(job_units)').all().map(c => c.name);
   if (!unitCols.includes('live_text')) db.exec('ALTER TABLE job_units ADD COLUMN live_text TEXT');
   if (!unitCols.includes('live_stage')) db.exec('ALTER TABLE job_units ADD COLUMN live_stage TEXT');
+
+  // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
+  const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');
+  for (const [from, to] of [
+    ['Nhanh, rẻ — hợp tài liệu thường ngày', 'Nhanh, rẻ, hợp tài liệu thường ngày'],
+    ['Suy luận mạnh nhất — tài liệu khó', 'Suy luận tốt nhất, hợp tài liệu khó'],
+    ['Nghiên cứu sâu, chậm — không dùng để dịch', 'Chậm, làm nghiên cứu, không hợp để dịch'],
+    ['Nghiên cứu sâu nhất — không dùng để dịch', 'Chậm nhất, làm nghiên cứu, không hợp để dịch'],
+  ]) fixDesc.run(to, from);
 
   // Khuyến mại "100 credit chỉ 150k": database còn tỷ giá mặc định cũ (26.000đ hoặc 1.300đ)
   // thì đổi sang 1.500đ, một lần. Giá admin tự đặt khác thì giữ nguyên.

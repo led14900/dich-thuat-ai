@@ -8,27 +8,27 @@ import PromoBanner from '@/components/PromoBanner';
 export const dynamic = 'force-dynamic';
 
 const FEATURES = [
-  ['Giữ nguyên định dạng', 'Tiêu đề, bảng biểu, danh sách, in đậm/nghiêng được dựng lại đúng cấu trúc trong file Word.'],
-  ['3 kiểu bản dịch', 'Song ngữ xen kẽ, song ngữ 2 cột để đối chiếu, hoặc chỉ bản dịch sạch.'],
-  ['17 chuyên ngành', 'Y khoa, pháp lý, tài chính, kỹ thuật, logistics, xây dựng… giữ đúng thuật ngữ.'],
-  ['PDF scan vẫn dịch được', 'AI đọc từng trang như ảnh, nên PDF chụp, ảnh điện thoại đều dịch được.'],
-  ['Trả đúng token thật', 'Không thuê bao, không làm tròn theo trang. Hết credit giữa chừng thì phần đã dịch vẫn tải được.'],
-  ['Riêng tư', 'File chỉ bạn tải được. Không dùng để huấn luyện mô hình.'],
+  ['Giữ định dạng', 'Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên trong file Word.'],
+  ['3 kiểu bản dịch', 'Song ngữ xen kẽ, song ngữ 2 cột, hoặc chỉ bản dịch.'],
+  ['18 chuyên ngành', 'Y khoa, pháp lý, tài chính, kỹ thuật, logistics, xây dựng... dùng đúng thuật ngữ.'],
+  ['Dịch được bản scan', 'PDF scan, ảnh chụp bằng điện thoại vẫn dịch được.'],
+  ['Trả theo token', 'Không thuê bao. Hết credit giữa chừng vẫn tải được phần đã dịch.'],
+  ['Riêng tư', 'Chỉ bạn tải được file gốc và bản dịch.'],
 ];
 
 const FAQ = [
-  ['Dịch được những loại tài liệu nào?', 'PDF (kể cả PDF scan, ảnh chụp trong PDF), file Word .docx, ảnh JPG/PNG/WEBP, file TXT và văn bản dán trực tiếp. Kết quả trả về dạng file Word (.docx) và Markdown.'],
-  ['Bản dịch có giữ nguyên định dạng không?', 'Có. Tiêu đề, bảng biểu, danh sách, chữ in đậm/in nghiêng được dựng lại đúng cấu trúc trong file Word. Mỗi trang gốc là một trang Word riêng, chân trang ghi số trang gốc để đối chiếu.'],
-  ['Credit tính như thế nào?', 'Credit trừ đúng bằng chi phí token thật của model bạn chọn: token vào × giá vào + token ra × giá ra. 1 credit = 1 USD. Không thuê bao, không làm tròn theo trang.'],
-  ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã dịch vẫn tải được. Nạp thêm credit rồi bấm "Dịch tiếp", các trang đã dịch không bị tính tiền lại.'],
-  ['Nạp credit bằng cách nào?', 'Chuyển khoản ngân hàng bằng mã VietQR trong trang Credit, credit được cộng tự động sau khoảng 1 phút. Đang khuyến mại: nạp 100 credit chỉ 150.000đ.'],
-  ['Tài liệu của tôi có an toàn không?', 'File và bản dịch chỉ chủ tài khoản tải được. Tài liệu không được dùng để huấn luyện mô hình AI.'],
+  ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
+  ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
+  ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: token vào × giá vào + token ra × giá ra. Không thuê bao.'],
+  ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
+  ['Nạp credit thế nào?', 'Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng. Đang khuyến mại: 100 credit chỉ 150.000đ.'],
+  ['Tài liệu có bị người khác xem không?', 'Không. File gốc và bản dịch chỉ chủ tài khoản tải được.'],
 ];
 
 const STEPS = [
-  ['1', 'Đăng nhập Gmail', 'Một chạm, được tặng credit dùng thử.'],
-  ['2', 'Tải tài liệu lên', 'PDF, Word, ảnh chụp hoặc dán văn bản. Chọn ngôn ngữ và model.'],
-  ['3', 'Tải bản dịch', 'Nhận file Word (.docx) và Markdown. Credit trừ theo token đã dùng.'],
+  ['1', 'Đăng nhập Gmail', 'Có sẵn credit để dịch thử.'],
+  ['2', 'Tải file lên', 'Chọn ngôn ngữ, kiểu bản dịch và model.'],
+  ['3', 'Tải bản dịch', 'Nhận file Word và Markdown. Credit trừ theo token đã dùng.'],
 ];
 
 export default async function Home() {
@@ -52,8 +52,7 @@ export default async function Home() {
               Dịch tài liệu bằng AI,<br /><span className="text-accent">giữ nguyên định dạng.</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
-              Tải PDF hoặc Word lên, nhận lại file Word đã dịch với bảng biểu và tiêu đề như bản gốc.
-              Trả theo token thật, không thuê bao.
+              Tải PDF hay Word lên rồi nhận về file Word đã dịch, bảng và tiêu đề vẫn nằm đúng chỗ như bản gốc.
             </p>
             <PromoBanner {...promo} className="mt-6 max-w-md" />
             <div className="mt-8 flex flex-wrap gap-3">
@@ -61,7 +60,7 @@ export default async function Home() {
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
             {bonus > 0 && !user && (
-              <p className="mt-4 text-sm text-muted">Đăng ký bằng Gmail, tặng ngay <b>{credit(bonus, 2)} credit</b> để dịch thử.</p>
+              <p className="mt-4 text-sm text-muted">Đăng nhập Gmail, nhận <b>{credit(bonus, 2)} credit</b> dịch thử.</p>
             )}
           </div>
           <div className="card overflow-hidden shadow-sm">
@@ -89,7 +88,7 @@ export default async function Home() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-20">
-        <h2 className="text-center text-3xl font-bold">3 bước, không cần cài đặt</h2>
+        <h2 className="text-center text-3xl font-bold">3 bước là xong</h2>
         <div className="mt-10 grid gap-6 md:grid-cols-3">
           {STEPS.map(([n, t, d]) => (
             <div key={n} className="card p-6">
@@ -118,8 +117,8 @@ export default async function Home() {
       <section id="bang-gia" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
         <h2 className="text-center text-3xl font-bold">Bảng giá theo model</h2>
         <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
-          Credit trừ đúng bằng chi phí token thật của nhà cung cấp AI: <i>token vào × giá vào + token ra × giá ra</i>.
-          Giá mỗi trang là ước tính cho một trang A4 chữ dày, dịch song ngữ.
+          Credit trừ đúng chi phí token: <i>token vào × giá vào + token ra × giá ra</i>.
+          Giá mỗi trang ước tính cho trang A4 nhiều chữ, dịch song ngữ.
         </p>
         <PromoBanner {...promo} className="mx-auto mt-6 max-w-xl" />
         <div className="card mt-10 overflow-x-auto">

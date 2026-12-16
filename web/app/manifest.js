@@ -1,6 +1,6 @@
 export default function manifest() {
   return {
-    name: 'Dịch AI — Dịch tài liệu bằng AI',
+    name: 'Dịch AI: dịch tài liệu bằng AI',
     short_name: 'Dịch AI',
     description: 'Dịch PDF, Word, ảnh chụp tài liệu bằng AI, giữ nguyên định dạng.',
     start_url: '/app',

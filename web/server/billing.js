@@ -120,7 +120,7 @@ function chargeUnit(jobId, idx, usage, result) {
     if (cost > 0) {
       balance = _applyLedger(d, {
         userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId, allowNegative: true,
-        note: `Job #${jobId} — phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra`,
+        note: `Job #${jobId}, phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra`,
       });
     }
     return { cost, balance };

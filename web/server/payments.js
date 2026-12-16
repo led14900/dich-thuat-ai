@@ -93,7 +93,7 @@ function handleSepayWebhook(body) {
 
     if (status !== 'pending') return { status };
     const micro = _credit(d, paymentId, user.id, amount, sepayId,
-      `Chuyển khoản ${amount.toLocaleString('vi-VN')}đ${body.referenceCode ? ' — ' + body.referenceCode : ''}`);
+      `Chuyển khoản ${amount.toLocaleString('vi-VN')}đ${body.referenceCode ? ', mã GD ' + body.referenceCode : ''}`);
     return { status: 'matched', userId: user.id, creditMicro: micro };
   });
 }

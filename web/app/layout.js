@@ -11,12 +11,12 @@ const font = Be_Vietnam_Pro({
 });
 
 const SITE = process.env.NEXTAUTH_URL || 'https://dich.airender.vn';
-const DESCRIPTION = 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên bảng biểu, tiêu đề, định dạng. Song ngữ 2 cột, 17 chuyên ngành, trả theo token thật, không phí thuê bao.';
+const DESCRIPTION = 'Dịch PDF, Word và ảnh chụp bằng AI. File Word trả về giữ bảng, tiêu đề như bản gốc, có song ngữ 2 cột. Trả tiền theo token, không thuê bao.';
 
 export const metadata = {
   metadataBase: new URL(SITE),
   title: {
-    default: `${BRAND} — Dịch tài liệu PDF, Word bằng AI giữ nguyên định dạng`,
+    default: `Dịch tài liệu PDF, Word bằng AI giữ nguyên định dạng | ${BRAND}`,
     template: `%s | ${BRAND}`,
   },
   description: DESCRIPTION,
@@ -28,12 +28,12 @@ export const metadata = {
     locale: 'vi_VN',
     url: '/',
     siteName: BRAND,
-    title: `${BRAND} — Dịch tài liệu bằng AI, giữ nguyên định dạng`,
+    title: `Dịch tài liệu bằng AI, giữ nguyên định dạng | ${BRAND}`,
     description: DESCRIPTION,
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${BRAND} — Dịch tài liệu bằng AI, giữ nguyên định dạng`,
+    title: `Dịch tài liệu bằng AI, giữ nguyên định dạng | ${BRAND}`,
     description: DESCRIPTION,
   },
   robots: { index: true, follow: true },

@@ -9,7 +9,7 @@ import LoginButtons from './LoginButtons';
 
 export const dynamic = 'force-dynamic';
 
-const DESCRIPTION = `Đăng nhập ${BRAND} bằng tài khoản Gmail để dịch tài liệu PDF, Word, ảnh chụp bằng AI. Tài khoản mới được tặng credit dịch thử, không cần thẻ thanh toán.`;
+const DESCRIPTION = `Đăng nhập ${BRAND} bằng Gmail để dịch PDF, Word, ảnh chụp bằng AI. Tài khoản mới có credit dịch thử, không cần thẻ.`;
 
 // Mã lỗi next-auth gửi về /login?error=... — hiện kèm mã để dễ tra lỗi cấu hình.
 const LOGIN_ERRORS = {
@@ -31,10 +31,10 @@ export const metadata = {
 };
 
 const BENEFITS = [
-  'Dịch PDF (kể cả bản scan), Word, ảnh chụp và văn bản dán vào',
-  'Giữ nguyên tiêu đề, bảng biểu, danh sách trong file Word',
-  'Song ngữ xen kẽ, song ngữ 2 cột hoặc chỉ bản dịch',
-  'Trả theo token thật — không thuê bao, không phí ẩn',
+  'PDF (cả bản scan), Word, ảnh chụp, văn bản dán vào',
+  'Giữ tiêu đề, bảng, danh sách trong file Word',
+  'Song ngữ xen kẽ, 2 cột hoặc chỉ bản dịch',
+  'Trả theo token, không thuê bao',
 ];
 
 export default async function LoginPage({ searchParams }) {
@@ -61,8 +61,8 @@ export default async function LoginPage({ searchParams }) {
         <LogoMark size={48} className="mx-auto" />
         <h1 className="mt-4 text-2xl font-bold">Đăng nhập {BRAND}</h1>
         <p className="mt-2 text-sm text-muted">
-          Dùng tài khoản Gmail, không cần tạo mật khẩu riêng.
-          {bonus > 0 && <> Tài khoản mới được tặng <b className="text-accent-dark">{bonus.toLocaleString('vi-VN')} credit</b> để dịch thử.</>}
+          Dùng Gmail, không cần mật khẩu riêng.
+          {bonus > 0 && <> Tài khoản mới có <b className="text-accent-dark">{bonus.toLocaleString('vi-VN')} credit</b> dịch thử.</>}
         </p>
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -72,7 +72,7 @@ export default async function LoginPage({ searchParams }) {
         )}
         <LoginButtons google={!!process.env.GOOGLE_CLIENT_ID} dev={devLoginEnabled()} />
         <p className="mt-6 text-xs text-muted">
-          Bằng việc đăng nhập, bạn đồng ý để {BRAND} lưu email và tên tài khoản Google để quản lý credit. Tài liệu của bạn chỉ bạn tải được.
+          Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Tài liệu chỉ bạn tải được.
         </p>
       </section>
     </main>

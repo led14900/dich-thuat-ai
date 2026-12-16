@@ -7,7 +7,7 @@ import { IconWallet } from './Icons';
 
 export function Logo() {
   return (
-    <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-bold text-ink" aria-label={`${BRAND} — trang chủ`}>
+    <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-bold text-ink" aria-label={`${BRAND}, trang chủ`}>
       <LogoMark size={32} />
       <span>{BRAND}</span>
     </Link>
@@ -29,7 +29,7 @@ export default async function Header() {
               <Link href="/app" className={`${navLink} hidden md:block`}>Dịch</Link>
               <Link href="/app/billing" className={`${navLink} hidden md:block`}>Credit</Link>
               {user.isAdmin && <Link href="/admin" className={`${navLink} hidden md:block`}>Quản trị</Link>}
-              <Link href="/app/billing" className="ml-1 inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-dark" title="Số dư — bấm để nạp thêm">
+              <Link href="/app/billing" className="ml-1 inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-dark" title="Số dư, bấm để nạp thêm">
                 <IconWallet width={16} height={16} />
                 {credit(user.balance_micro, 2)} credit
               </Link>

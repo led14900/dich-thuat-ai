@@ -24,8 +24,8 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
             {' '}<span className="text-sm font-normal text-amber-800/70 line-through">{vnd(example * marketVnd)}</span>
           </p>
           <p className="mt-0.5">
-            Tha hồ dịch hàng nghìn trang tài liệu
-            {roundPages > 0 && <> — khoảng <b>{roundPages.toLocaleString('vi-VN')} trang</b>{modelLabel ? ` với ${modelLabel}` : ''}</>}.
+            Tha hồ dịch hàng nghìn trang
+            {roundPages > 0 && <>: khoảng <b>{roundPages.toLocaleString('vi-VN')} trang</b>{modelLabel ? ` với ${modelLabel}` : ''}</>}.
           </p>
         </div>
       </div>

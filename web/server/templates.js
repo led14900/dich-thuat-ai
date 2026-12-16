@@ -8,7 +8,8 @@ const path = require('path');
 function templateOptions() {
   const nodeRequire = eval('require');
   const list = nodeRequire(path.join(process.cwd(), '..', 'lib', 'prompt-templates.js'));
-  return list.map(t => ({ id: t.id, name: t.name }));
+  // Bỏ emoji đầu tên ("📄 Mặc định" → "Mặc định"): web không dùng emoji làm biểu tượng.
+  return list.map(t => ({ id: t.id, name: String(t.name).replace(/^[^\p{L}\p{N}]+/u, '').trim() }));
 }
 
 module.exports = { templateOptions };
