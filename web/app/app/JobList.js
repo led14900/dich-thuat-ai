@@ -97,12 +97,6 @@ export default function JobList({ userId }) {
                   <span>{KIND[j.kind]} · {j.units_done}/{j.units_total} · {dt(j.created_at)}</span>
                   <span>{credit(j.cost_micro)} cr</span>
                 </div>
-                {!saved.has(j.id) && (
-                  <div className="mt-0.5 text-xs">
-                    {j.content_purged_at ? <span className="text-muted">Không có trên trình duyệt này</span>
-                      : j.status === 'done' ? <span className="text-accent-dark">Mở để lưu bản dịch</span> : null}
-                  </div>
-                )}
                 {j.status === 'running' && (
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
                     {pct === 0 ? <div className="progress-indeterminate h-full" /> : <div className="progress-active h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
@@ -111,8 +105,10 @@ export default function JobList({ userId }) {
               </Link>
               {/* Nút Xoá nằm ngoài Link: không lồng nút bấm trong thẻ <a>. */}
               {j.status !== 'queued' && j.status !== 'running' && (
-                <div className="-mt-2 flex items-center justify-between gap-2 pb-2 text-xs">
-                  <span className="text-emerald-700">{saved.has(j.id) ? 'Đã lưu trên trình duyệt này' : ''}</span>
+                <div className="-mt-2.5 flex items-center justify-between gap-2 pb-1.5 text-xs">
+                  {saved.has(j.id) ? <span className="text-emerald-700">Đã lưu trên trình duyệt này</span>
+                    : j.content_purged_at ? <span className="text-muted">Không có trên trình duyệt này</span>
+                    : j.status === 'done' ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu bản dịch</Link> : <span />}
                   <button onClick={() => removeJob(j)} disabled={busyId === j.id} className="-my-2 inline-flex min-h-9 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
                     {busyId === j.id && <Spinner className="h-3 w-3" />}Xoá
                   </button>

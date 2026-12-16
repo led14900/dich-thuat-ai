@@ -22,7 +22,7 @@ body { @apply bg-paper text-ink antialiased; }
 @utility wrap { @apply mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8; }
 @utility card { @apply rounded-xl border border-line bg-white; }
 /* Chữ 16px trên điện thoại: iOS tự phóng to trang khi ô nhập nhỏ hơn 16px. */
-@utility input { @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:text-sm; }
+@utility input { @apply min-h-11 w-full min-w-0 max-w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:text-sm; }
 @utility label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted; }
 @utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
 
@@ -40,7 +40,11 @@ body { @apply bg-paper text-ink antialiased; }
 .doc table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 /* Bảng nhiều cột: cuộn ngang trong khung riêng, không bị cắt hay đẩy tràn trang trên điện thoại. */
 .doc-table { max-width: 100%; overflow-x: auto; }
-.doc .doc-table th, .doc .doc-table td { min-width: 4em; }
+/* Ô bảng không cắt giữa từ ("Thán g"): bảng rộng hơn màn hình thì vuốt ngang trong khung riêng. */
+.doc .doc-table th, .doc .doc-table td { min-width: 5.5em; word-break: normal; overflow-wrap: normal; hyphens: manual; }
+.doc .doc-table table { width: max-content; min-width: 100%; max-width: 48rem; }
+/* Link/URL dài trong bản dịch được xuống dòng thay vì đẩy tràn. */
+.doc p, .doc li { overflow-wrap: anywhere; }
 .doc th, .doc td { border: 1px solid var(--color-line); padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
 .doc th { background: var(--color-paper); font-weight: 600; }
 .doc blockquote { border-left: 3px solid var(--color-line); padding-left: 0.9em; color: var(--color-muted); }

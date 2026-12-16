@@ -265,7 +265,7 @@ export default function JobView({ id }) {
       <div className="card mt-2 p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="break-words text-lg font-bold sm:text-xl">{job.file_name}</h1>
+            <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={job.file_name}>{job.file_name}</h1>
             <p className="mt-1 text-sm text-muted">
               {KIND[job.kind]} · {job.source_lang === 'auto' ? 'Tự nhận diện' : job.source_lang} → {job.target_lang} · {MODE_LABEL[job.mode]}
               <span className="hidden sm:inline"> · {job.model_id}</span>

@@ -140,7 +140,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
           placeholder="Dán văn bản cần dịch (hỗ trợ Markdown)…" />
       )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <div>
           <label className="label" htmlFor={`${uid}-to`}>Dịch sang</label>
           <select id={`${uid}-to`} className="input" value={opts.targetLang} onChange={set('targetLang')}>
@@ -171,14 +171,14 @@ export default function TranslateForm({ models, languages, templates, balance, m
       <div className="mt-6">
         <p className="label" id={`${uid}-model`}>Model AI</p>
         {noVisionModel && <p className="mb-2 text-sm text-amber-800">Chưa có model nào đọc được PDF/ảnh. Hãy dán văn bản hoặc chọn file Word/TXT.</p>}
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby={`${uid}-model`}>
+        <div className="grid gap-2 sm:grid-cols-2 [&>*]:min-w-0" role="radiogroup" aria-labelledby={`${uid}-model`}>
           {models.filter((m, i) => allModels || i < MODELS_SHOWN || m.id === opts.modelId).map(m => (
-            <label key={m.id} className={`flex items-start gap-3 rounded-lg border p-3 text-sm transition ${!usable(m) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
+            <label key={m.id} className={`flex items-start gap-3 rounded-lg border p-2.5 text-sm sm:p-3 transition ${!usable(m) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} disabled={!usable(m)} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
               <span className="flex-1">
-                <span className="flex justify-between gap-2 font-semibold"><span>{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
+                <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
                 <span className="block text-xs text-muted">{m.description}{!usable(m) && ' (không đọc được PDF/ảnh)'}</span>
-                <span className="block text-xs text-muted">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
+                <span className="hidden text-xs text-muted sm:block">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
               </span>
             </label>
           ))}
@@ -199,13 +199,18 @@ export default function TranslateForm({ models, languages, templates, balance, m
         </p>
       )}
 
-      <div className="mt-6 flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-md text-xs text-muted">
-          Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
-        </p>
+      {/* Ghi chú giá: điện thoại hiện trên nút; máy tính nằm cạnh nút. */}
+      <p className="mt-6 border-t border-line pt-5 text-xs text-muted sm:hidden">
+        Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
+      </p>
+      {/* Điện thoại: khung nút là con trực tiếp của form nên "dính" được sát trên thanh menu dưới suốt lúc cuộn form. */}
+      <div className="sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-10 -mx-5 mt-3 border-t border-line bg-white px-5 py-3 sm:static sm:mx-0 sm:mt-6 sm:flex sm:flex-row-reverse sm:items-center sm:justify-between sm:gap-3 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5">
         <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0 || noVisionModel}>
           {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu dịch'}
         </button>
+        <p className="hidden max-w-md text-xs text-muted sm:block">
+          Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
+        </p>
       </div>
     </form>
   );
