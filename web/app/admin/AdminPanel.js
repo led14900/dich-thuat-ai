@@ -17,7 +17,7 @@ async function api(url, opts = {}) {
 
 export default function AdminPanel() {
   const [tab, setTab] = useState('users');
-  const tabs = [['users', 'Người dùng'], ['models', 'Model & giá'], ['jobs', 'Job dịch'], ['settings', 'Cài đặt']];
+  const tabs = [['users', 'Người dùng'], ['payments', 'Nạp tiền'], ['models', 'Model & giá'], ['jobs', 'Job dịch'], ['settings', 'Cài đặt']];
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-2xl font-bold">Quản trị</h1>
@@ -28,6 +28,7 @@ export default function AdminPanel() {
       </div>
       <div className="mt-6">
         {tab === 'users' && <Users />}
+        {tab === 'payments' && <Payments />}
         {tab === 'models' && <Models />}
         {tab === 'jobs' && <Jobs />}
         {tab === 'settings' && <Settings />}
@@ -149,7 +150,7 @@ function Models() {
       const d = await api('/api/admin/models/sync', { method: 'POST' });
       setModels(d.models);
       const k = d.key;
-      setMsg(`Đã thêm ${d.added} model mới (tổng ${d.total} model chat). ${k ? 'Khoá: ' + JSON.stringify(k).slice(0, 300) : ''}`);
+      setMsg(`Đã thêm ${d.added} model mới, tự lấy được giá ${d.priced} model (tổng ${d.total} model chat). ${k ? 'Khoá: ' + JSON.stringify(k).slice(0, 300) : ''}`);
     } catch (e) { setMsg(e.message); }
   }
 
@@ -161,6 +162,7 @@ function Models() {
         <span className="text-sm text-muted">Giá = USD / 1 triệu token, đúng giá nhà cung cấp tính bạn. Model giá 0 không bật được.</span>
       </div>
       {msg && <p className="rounded-lg bg-paper p-3 text-sm break-all">{msg}</p>}
+      <PricePaste onDone={setModels} />
       {edit && <ModelForm m={edit} onSave={save} onCancel={() => setEdit(null)} />}
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
@@ -244,7 +246,7 @@ function Settings() {
     try {
       await api('/api/admin/settings', { method: 'POST', body: {
         signup_bonus_micro: Math.round(Number(f.get('bonus')) * 1e6),
-        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'),
+        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'),
       } });
       alert('Đã lưu');
     } catch (err) { alert(err.message); }
@@ -254,8 +256,74 @@ function Settings() {
       <div><label className="label">Credit tặng khi đăng ký</label><input name="bonus" className="input" defaultValue={bonusCredit} inputMode="decimal" /></div>
       <div><label className="label">Tỷ giá hiển thị (VNĐ / credit)</label><input name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
       <div><label className="label">Dung lượng file tối đa (MB)</label><input name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
+      <div><label className="label">Nạp tối thiểu (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
       <div><label className="label">Số trang PDF tối đa</label><input name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>
       <div className="sm:col-span-2"><button className="btn-primary">Lưu cài đặt</button></div>
     </form>
+  );
+}
+
+function PricePaste({ onDone }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [enable, setEnable] = useState(false);
+  const [res, setRes] = useState(null);
+  if (!open) return <button onClick={() => setOpen(true)} className="text-sm font-medium text-accent-dark underline">Dán bảng giá hàng loạt (copy từ trang proxyai.mailpilot.vn)</button>;
+  async function go() {
+    try { const d = await api('/api/admin/models/prices', { method: 'POST', body: { text, enable } }); setRes(d); onDone(d.models); }
+    catch (e) { alert(e.message); }
+  }
+  return (
+    <div className="card space-y-3 p-5">
+      <p className="text-sm text-muted">Mỗi dòng một model: <code>model_id giá_vào giá_ra</code> (USD / 1M token). Ngăn cách bằng dấu cách, tab, | hoặc dấu phẩy. Dòng không đọc được sẽ bị bỏ qua.</p>
+      <textarea className="input min-h-40 font-mono" value={text} onChange={e => setText(e.target.value)}
+        placeholder={'google/gemini-3.8-flash   0.30   2.50\ncodex/gpt-6-sol | $1.25 | $10'} />
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enable} onChange={e => setEnable(e.target.checked)} /> Bật luôn các model này</label>
+        <button onClick={go} className="btn-primary">Cập nhật giá</button>
+        <button onClick={() => setOpen(false)} className="btn-ghost">Đóng</button>
+      </div>
+      {res && <p className="text-sm">Đã cập nhật {res.updated.length} model.{res.skipped.length > 0 && <span className="text-amber-700"> Bỏ qua {res.skipped.length} dòng: {res.skipped.slice(0, 3).join(' · ')}</span>}</p>}
+    </div>
+  );
+}
+
+function Payments() {
+  const [d, setD] = useState(null);
+  const load = () => api('/api/admin/payments').then(setD).catch(e => alert(e.message));
+  useEffect(() => { load(); }, []);
+  async function assign(p) {
+    const email = prompt(`Gán ${p.amount_vnd.toLocaleString('vi-VN')}đ ("${p.content}") cho email:`);
+    if (!email) return;
+    try { await api('/api/admin/payments', { method: 'POST', body: { id: p.id, email } }); load(); } catch (e) { alert(e.message); }
+  }
+  if (!d) return null;
+  const ST = { matched: ['Đã cộng', 'bg-emerald-50 text-emerald-700'], unmatched: ['Chưa khớp mã', 'bg-amber-50 text-amber-800'], ignored: ['Bỏ qua', 'bg-slate-100 text-slate-600'] };
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">Webhook SePay: <code className="rounded bg-white px-1.5 py-0.5">{d.webhook}</code> · Đã nhận {d.totals.vnd.toLocaleString('vi-VN')}đ qua {d.totals.n} giao dịch.</p>
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-paper text-left text-xs uppercase text-muted">
+            <tr><th className="px-4 py-2">Thời gian</th><th className="px-4 py-2 text-right">Số tiền</th><th className="px-4 py-2">Nội dung</th><th className="px-4 py-2">Người dùng</th><th className="px-4 py-2">Trạng thái</th></tr>
+          </thead>
+          <tbody>
+            {d.payments.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted">Chưa có giao dịch.</td></tr>}
+            {d.payments.map(p => (
+              <tr key={p.id} className="border-t border-line align-top">
+                <td className="whitespace-nowrap px-4 py-2.5 text-muted">{p.transaction_at || dt(p.created_at)}<div className="text-xs">{p.gateway} · {p.reference}</div></td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">{p.amount_vnd.toLocaleString('vi-VN')}đ</td>
+                <td className="px-4 py-2.5 font-mono text-xs">{p.content}</td>
+                <td className="px-4 py-2.5">{p.email ? <>{p.email}<div className="text-xs text-emerald-700">+{credit(p.credit_micro)} credit</div></> : '—'}{p.note && <div className="text-xs text-muted">{p.note}</div>}</td>
+                <td className="px-4 py-2.5">
+                  <span className={`badge ${(ST[p.status] || [])[1]}`}>{(ST[p.status] || [p.status])[0]}</span>
+                  {p.status !== 'matched' && <button onClick={() => assign(p)} className="ml-2 text-xs text-accent-dark underline">Gán cho user</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

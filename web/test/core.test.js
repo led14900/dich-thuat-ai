@@ -79,3 +79,27 @@ test('file .md giữ markup chuẩn, không có mũi tên xem trước', () => {
   assert.match(two, /\| A \\\| B \| C \|/);
   assert.doesNotMatch(bi + two, /→/);
 });
+
+test('SePay: cộng đúng credit, không cộng trùng, giữ giao dịch không khớp', () => {
+  process.env.SEPAY_WEBHOOK_KEY = 'k123';
+  const pay = require('../server/payments');
+  const u = billing.getUserByEmail('a@gmail.com');
+  const code = pay.paymentCode(u.id);
+  assert.strictEqual(code, `DICH${String(u.id).padStart(6, '0')}`);
+  assert.strictEqual(pay.checkWebhookAuth('Apikey k123'), true);
+  assert.strictEqual(pay.checkWebhookAuth('Apikey sai'), false);
+
+  const before = billing.getUserByEmail('a@gmail.com').balance_micro;
+  const body = { id: 9001, gateway: 'MBBank', transferType: 'in', transferAmount: 260000,
+    content: `MBVCB.123 ${code.toLowerCase()} chuyen tien`, accountNumber: '111' };
+  assert.strictEqual(pay.handleSepayWebhook(body).status, 'matched');
+  assert.strictEqual(pay.handleSepayWebhook(body).status, 'duplicate');
+  // 260.000đ / 26.000đ = 10 credit
+  assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before + 10_000_000);
+
+  assert.strictEqual(pay.handleSepayWebhook({ id: 9002, transferType: 'out', transferAmount: 5 }).status, 'ignored');
+  assert.strictEqual(pay.handleSepayWebhook({ id: 9003, transferType: 'in', transferAmount: 52000, content: 'khong co ma' }).status, 'unmatched');
+  const p = getDb().prepare("SELECT id FROM payments WHERE sepay_id = '9003'").get();
+  assert.strictEqual(pay.assignPayment(p.id, 'a@gmail.com', 'admin'), 2_000_000);
+  assert.throws(() => pay.assignPayment(p.id, 'a@gmail.com', 'admin'), /đã được cộng/);
+});

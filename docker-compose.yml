@@ -1,0 +1,43 @@
+# Chạy:  docker compose up -d --build      (trong thư mục gốc repo, cần file web/.env)
+# Xem log: docker compose logs -f
+services:
+  web:
+    build: .
+    image: dich-ai:latest
+    env_file: web/.env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - dich-data:/data
+    # Chỉ mở cho máy này; Cloudflare Tunnel đưa ra internet.
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  worker:
+    image: dich-ai:latest
+    depends_on: [web]
+    env_file: web/.env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - dich-data:/data
+    command: ["node", "--disable-warning=ExperimentalWarning", "worker/index.js"]
+    # Cho trang đang dịch dở thời gian dừng gọn.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  # Tuỳ chọn: chạy Cloudflare Tunnel trong Docker luôn.
+  #   docker compose --profile tunnel up -d
+  # Cần CF_TUNNEL_TOKEN trong file .env cạnh docker-compose.yml, và trên dashboard
+  # Cloudflare đặt service của dich.airender.vn là http://web:3000
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CF_TUNNEL_TOKEN:-}
+    depends_on: [web]
+    restart: unless-stopped
+
+# Named volume (không bind vào ổ Windows): SQLite ở chế độ WAL cần file system Linux thật.
+volumes:
+  dich-data:

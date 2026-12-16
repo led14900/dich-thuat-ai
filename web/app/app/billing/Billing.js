@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { credit, dt, LEDGER_KIND } from '@/components/format';
+import Topup from './Topup';
 
-export default function Billing({ vndPerCredit, contact }) {
+export default function Billing({ vndPerCredit }) {
   const [d, setD] = useState(null);
   useEffect(() => { fetch('/api/me', { cache: 'no-store' }).then(r => r.json()).then(setD); }, []);
   if (!d) return <main className="mx-auto max-w-4xl px-4 py-16 text-center text-muted">Đang tải…</main>;
@@ -22,15 +23,7 @@ export default function Billing({ vndPerCredit, contact }) {
           <p className="mt-1 text-sm text-muted">credit · 1 credit = 1 USD{vndPerCredit ? ` ≈ ${vndPerCredit.toLocaleString('vi-VN')}đ` : ''}</p>
           <Link href="/app" className="btn-accent mt-5">Dịch tài liệu</Link>
         </div>
-        <div className="card p-6">
-          <h2 className="font-bold">Nạp credit</h2>
-          <p className="mt-2 text-sm text-muted">
-            Hiện tại credit được nạp thủ công. Chuyển khoản và gửi email tài khoản của bạn
-            (<b className="text-ink">{d.user.email}</b>) cho quản trị viên để được cộng credit.
-          </p>
-          {contact && <p className="mt-3 rounded-lg bg-paper p-3 text-sm">{contact}</p>}
-          <p className="mt-3 text-xs text-muted">Sắp có: nạp tự động qua chuyển khoản VietQR.</p>
-        </div>
+        <Topup balance={d.user.balance_micro} email={d.user.email} onPaid={(fresh) => setD(fresh)} />
       </div>
 
       <div className="card mt-6 overflow-x-auto">

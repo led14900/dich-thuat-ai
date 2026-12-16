@@ -93,6 +93,26 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_user ON jobs(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, id);
 
+-- Giao dịch ngân hàng nhận qua webhook SePay. sepay_id UNIQUE: webhook gửi lặp không cộng trùng.
+-- status: matched (đã cộng credit) | unmatched (không tìm ra mã nạp, chờ admin gán) | ignored
+CREATE TABLE IF NOT EXISTS payments (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  sepay_id      TEXT NOT NULL UNIQUE,
+  gateway       TEXT,
+  account_number TEXT,
+  amount_vnd    INTEGER NOT NULL,
+  content       TEXT,
+  reference     TEXT,
+  user_id       INTEGER REFERENCES users(id),
+  credit_micro  INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL,
+  note          TEXT,
+  raw_json      TEXT,
+  transaction_at TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS payments_status ON payments(status, id DESC);
+
 -- Kết quả từng đơn vị (trang PDF / đoạn văn bản), để xem trước và dựng file.
 CREATE TABLE IF NOT EXISTS job_units (
   job_id         INTEGER NOT NULL REFERENCES jobs(id),
@@ -114,6 +134,7 @@ const DEFAULT_SETTINGS = {
   vnd_per_credit: '26000',
   max_upload_mb: '50',
   max_pdf_pages: '500',
+  topup_min_vnd: '20000',
 };
 
 // Model gợi ý ban đầu: TẮT và GIÁ 0 cho tới khi admin nhập giá thật.
