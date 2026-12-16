@@ -18,7 +18,7 @@ export default async function AppPage() {
     page_micro: estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }),
   }));
   return (
-    <main className="mx-auto grid max-w-6xl gap-8 px-4 py-10 lg:grid-cols-[1fr_380px]">
+    <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:gap-8 sm:py-10 lg:grid-cols-[1fr_380px]">
       <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro} />
       <JobList />
     </main>

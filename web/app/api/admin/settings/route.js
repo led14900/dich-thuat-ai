@@ -2,7 +2,7 @@ import { handler, requireAdmin, json } from '@/server/session';
 import { getDb, setSetting } from '@/server/db';
 
 export const dynamic = 'force-dynamic';
-const KEYS = ['signup_bonus_micro', 'vnd_per_credit', 'max_upload_mb', 'max_pdf_pages', 'topup_min_vnd'];
+const KEYS = ['signup_bonus_micro', 'vnd_per_credit', 'max_upload_mb', 'max_pdf_pages', 'topup_min_vnd', 'market_vnd_per_usd'];
 
 export const GET = handler(async () => {
   await requireAdmin();

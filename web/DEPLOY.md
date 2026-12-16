@@ -84,7 +84,7 @@ Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010
 ## Nạp tiền tự động qua SePay
 
 Khách vào **Credit** → chọn số tiền → hiện mã VietQR (số tiền + nội dung `DICH000012` điền sẵn) → chuyển khoản → SePay báo webhook → credit được cộng sau vài giây, trang tự báo "Đã nhận tiền".
-Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt, mặc định 26.000đ / credit).
+Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt → Giá nạp, mặc định 1.300đ / credit — khuyến mại "chỉ mất 5%" so với giá USD thị trường 26.000đ; banner tự tính % từ hai số này).
 
 1. Đăng ký [my.sepay.vn](https://my.sepay.vn), liên kết tài khoản ngân hàng nhận tiền.
 2. **Webhooks → Thêm webhook**:

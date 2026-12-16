@@ -2,6 +2,7 @@
  * Server giả lập proxy AI (OpenAI compatible) để test end-to-end không tốn tiền.
  * Mỗi lượt gọi trả usage cố định: 1000 token vào, 500 token ra.
  *   node test/mock-ai.js 4010
+ * MOCK_DELAY_MS=3000, MOCK_CHUNK_MS=150 để mỗi lượt gọi chậm lại, xem được trạng thái đang dịch.
  */
 const http = require('http');
 const port = Number(process.argv[2]) || 4010;
@@ -15,7 +16,7 @@ const tr = (t) => Object.entries(DICT).reduce((a, [k, v]) => a.split(k).join(v),
 http.createServer((req, res) => {
   let body = '';
   req.on('data', c => { body += c; });
-  req.on('end', () => {
+  req.on('end', () => setTimeout(() => {
     if (req.url.endsWith('/models')) {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ data: [{ id: 'google/gemini-3.8-flash' }, { id: 'google/gemini-nano-banana-3' }, { id: 'codex/gpt-6.2-sol' }] }));
@@ -41,9 +42,19 @@ http.createServer((req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const chunks = out.match(/[\s\S]{1,40}/g) || [''];
-    for (const c of chunks) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: c }, finish_reason: null }] })}\n\n`);
-    res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
-    res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } })}\n\n`);
-    res.end('data: [DONE]\n\n');
-  });
+    const finish = () => {
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
+      res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 } })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    };
+    // MOCK_CHUNK_MS: gửi từng mẩu cách nhau vài trăm ms như model thật đang stream.
+    const gap = Number(process.env.MOCK_CHUNK_MS) || 0;
+    let i = 0;
+    const send = () => {
+      if (i >= chunks.length) return finish();
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: chunks[i++] }, finish_reason: null }] })}\n\n`);
+      if (gap) setTimeout(send, gap); else send();
+    };
+    send();
+  }, Number(process.env.MOCK_DELAY_MS) || 0));
 }).listen(port, () => console.log('mock AI on', port));

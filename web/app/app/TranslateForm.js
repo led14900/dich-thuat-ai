@@ -3,6 +3,9 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { credit, usd, MODE_LABEL } from '@/components/format';
+import { IconUpload, IconFile, IconChevron, Spinner } from '@/components/Icons';
+
+const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
 const ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png,.webp,.txt,.md';
 
@@ -21,6 +24,8 @@ export default function TranslateForm({ models, languages, templates, balance })
     templateId: 'default',
   });
   const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState(null); // % đã tải lên
+  const [allModels, setAllModels] = useState(false);
   const [error, setError] = useState('');
 
   const set = (k) => (e) => setOpts(o => ({ ...o, [k]: e.target.value }));
@@ -43,13 +48,25 @@ export default function TranslateForm({ models, languages, templates, balance })
     Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
     if (tab === 'file') fd.append('file', file); else fd.append('text', text);
     try {
-      const r = await fetch('/api/jobs', { method: 'POST', body: fd });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || 'Không tạo được yêu cầu dịch');
+      // XHR thay cho fetch để biết % đã tải lên (file PDF lớn mất vài giây đến vài chục giây).
+      const data = await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('POST', '/api/jobs');
+        x.upload.onprogress = (ev) => { if (ev.lengthComputable) setUpload(Math.round((ev.loaded / ev.total) * 100)); };
+        x.onload = () => {
+          let d = {};
+          try { d = JSON.parse(x.responseText); } catch {}
+          if (x.status >= 200 && x.status < 300) resolve(d);
+          else reject(new Error(d.error || 'Không tạo được yêu cầu dịch'));
+        };
+        x.onerror = () => reject(new Error('Mất kết nối, vui lòng thử lại.'));
+        x.send(fd);
+      });
       router.push(`/app/jobs/${data.jobId}`);
     } catch (err) {
       setError(err.message);
       setBusy(false);
+      setUpload(null);
     }
   }
 
@@ -58,37 +75,42 @@ export default function TranslateForm({ models, languages, templates, balance })
   }
 
   return (
-    <form onSubmit={submit} className="card p-6">
-      <div className="flex items-center justify-between">
+    <form onSubmit={submit} className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Dịch tài liệu</h1>
         <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{credit(balance)} credit</b></span>
       </div>
 
-      <div className="mt-5 inline-flex rounded-lg border border-line bg-paper p-1 text-sm">
+      <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="tablist">
         {[['file', 'Tải file lên'], ['text', 'Dán văn bản']].map(([k, l]) => (
-          <button type="button" key={k} onClick={() => setTab(k)}
-            className={`rounded-md px-4 py-1.5 font-medium ${tab === k ? 'bg-white shadow-sm' : 'text-muted'}`}>{l}</button>
+          <button type="button" key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k}
+            className={`min-h-10 rounded-md px-4 font-medium transition-colors ${tab === k ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
         ))}
       </div>
 
       {tab === 'file' ? (
         <div
+          role="button" tabIndex={0} aria-label="Chọn tài liệu cần dịch"
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
           onClick={() => fileRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
-          className={`mt-4 grid min-h-44 cursor-pointer place-items-center rounded-xl border-2 border-dashed p-6 text-center transition ${drag ? 'border-accent bg-accent/5' : 'border-line hover:border-accent/60'}`}
+          className={`mt-4 grid min-h-40 cursor-pointer place-items-center rounded-xl border-2 border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${drag ? 'border-accent bg-accent/5' : 'border-line hover:border-accent/60 hover:bg-accent/[0.02]'}`}
         >
           <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => pick(e.target.files?.[0])} />
           {file ? (
-            <div>
-              <div className="font-semibold">{file.name}</div>
-              <div className="mt-1 text-sm text-muted">{(file.size / 1024 / 1024).toFixed(2)} MB · bấm để đổi file</div>
+            <div className="fade-up flex max-w-full items-center gap-3 text-left">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent-dark"><IconFile /></span>
+              <div className="min-w-0">
+                <div className="truncate font-semibold">{file.name}</div>
+                <div className="mt-0.5 text-sm text-muted">{(file.size / 1024 / 1024).toFixed(2)} MB · bấm để đổi file</div>
+              </div>
             </div>
           ) : (
             <div>
-              <div className="text-3xl">⬆</div>
-              <div className="mt-2 font-semibold">Kéo thả hoặc bấm để chọn tài liệu</div>
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent-dark"><IconUpload width={22} height={22} /></span>
+              <div className="mt-3 font-semibold"><span className="hidden sm:inline">Kéo thả hoặc bấm</span><span className="sm:hidden">Chạm</span> để chọn tài liệu</div>
               <div className="mt-1 text-sm text-muted">PDF (kể cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT</div>
             </div>
           )}
@@ -129,31 +151,40 @@ export default function TranslateForm({ models, languages, templates, balance })
       <div className="mt-6">
         <label className="label">Model AI</label>
         <div className="grid gap-2 sm:grid-cols-2">
-          {models.map(m => (
+          {models.filter((m, i) => allModels || i < MODELS_SHOWN || m.id === opts.modelId).map(m => (
             <label key={m.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
               <span className="flex-1">
-                <span className="flex justify-between font-semibold"><span>{m.label}</span><span className="text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
+                <span className="flex justify-between gap-2 font-semibold"><span>{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
                 <span className="block text-xs text-muted">{m.description}</span>
                 <span className="block text-xs text-muted">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
               </span>
             </label>
           ))}
         </div>
+        {models.length > MODELS_SHOWN && (
+          <button type="button" onClick={() => setAllModels(v => !v)} aria-expanded={allModels}
+            className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent-dark">
+            {allModels ? 'Thu gọn' : `Xem thêm ${models.length - MODELS_SHOWN} model`}
+            <IconChevron width={16} height={16} className={`transition-transform ${allModels ? 'rotate-180' : ''}`} />
+          </button>
+        )}
       </div>
 
-      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
       {balance <= 0 && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           Bạn đã hết credit. <Link href="/app/billing" className="font-semibold underline">Nạp thêm credit</Link> để tiếp tục dịch.
         </p>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+      <div className="mt-6 flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-xs text-muted">
           Credit trừ theo token thật sau mỗi trang ({model ? model.label : ''}). Hết credit giữa chừng thì dừng lại, phần đã dịch vẫn tải được.
         </p>
-        <button className="btn-accent px-6 py-3" disabled={busy || balance <= 0}>{busy ? 'Đang tải lên…' : 'Bắt đầu dịch'}</button>
+        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0}>
+          {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu dịch'}
+        </button>
       </div>
     </form>
   );

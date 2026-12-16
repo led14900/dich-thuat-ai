@@ -2,12 +2,12 @@
 import { useEffect, useState, useRef } from 'react';
 import { credit } from '@/components/format';
 
-const PRESETS = [50_000, 100_000, 200_000, 500_000, 1_000_000];
+const PRESETS = [20_000, 50_000, 130_000, 260_000, 500_000];
 
 /** Nạp credit: chọn số tiền → hiện VietQR → tự cập nhật khi SePay báo đã nhận tiền. */
 export default function Topup({ balance, onPaid, email }) {
   const [info, setInfo] = useState(null);
-  const [amount, setAmount] = useState(100_000);
+  const [amount, setAmount] = useState(130_000);
   const [qr, setQr] = useState(null);
   const [err, setErr] = useState('');
   const [paid, setPaid] = useState(null);
@@ -65,8 +65,9 @@ export default function Topup({ balance, onPaid, email }) {
           <div className="mt-4 flex flex-wrap gap-2">
             {PRESETS.map(v => (
               <button key={v} type="button" onClick={() => setAmount(v)}
-                className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${amount === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line hover:border-accent/50'}`}>
-                {v.toLocaleString('vi-VN')}đ
+                className={`min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm font-medium transition-colors ${amount === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line hover:border-accent/50'}`}>
+                <span className="block">{v.toLocaleString('vi-VN')}đ</span>
+                <span className="block text-xs font-normal text-muted">{(v / info.vnd_per_credit).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} credit</span>
               </button>
             ))}
           </div>
@@ -88,7 +89,7 @@ export default function Topup({ balance, onPaid, email }) {
             {qr.account_name && <div><dt className="text-muted">Chủ tài khoản</dt><dd className="font-semibold">{qr.account_name}</dd></div>}
             <div><dt className="text-muted">Số tiền</dt><dd className="font-semibold">{qr.amount.toLocaleString('vi-VN')}đ</dd></div>
             <div><dt className="text-muted">Nội dung (bắt buộc)</dt><dd className="font-mono text-lg font-bold text-accent-dark">{qr.code}</dd></div>
-            <p className="flex items-center gap-2 pt-1 text-xs text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-accent" />Đang chờ tiền về…</p>
+            <p className="flex items-center gap-2 pt-1 text-xs text-muted"><span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden="true" />Đang chờ tiền về…</p>
             <button onClick={() => setQr(null)} className="text-xs text-muted underline">Đổi số tiền</button>
           </dl>
         </div>

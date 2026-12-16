@@ -131,7 +131,10 @@ CREATE TABLE IF NOT EXISTS job_units (
 
 const DEFAULT_SETTINGS = {
   signup_bonus_micro: String(Math.round(0.5 * MICRO)),
-  vnd_per_credit: '26000',
+  // Giá nạp: 1 credit (= 1 USD dùng dịch) = 1.300đ, tức 5% giá USD thị trường.
+  vnd_per_credit: '1300',
+  // Giá USD thị trường, chỉ để banner khuyến mại tính % ("chỉ mất 5%").
+  market_vnd_per_usd: '26000',
   max_upload_mb: '50',
   max_pdf_pages: '500',
   topup_min_vnd: '20000',
@@ -190,6 +193,21 @@ function applyModelCatalog(db) {
   }
 }
 
+/** Nâng cấp database cũ, mỗi bước chạy một lần. */
+function migrate(db) {
+  // Bản dịch hiện dần: worker ghi phần AI đang trả về vào đây, xong trang thì xoá.
+  const unitCols = db.prepare('PRAGMA table_info(job_units)').all().map(c => c.name);
+  if (!unitCols.includes('live_text')) db.exec('ALTER TABLE job_units ADD COLUMN live_text TEXT');
+  if (!unitCols.includes('live_stage')) db.exec('ALTER TABLE job_units ADD COLUMN live_stage TEXT');
+
+  // Khuyến mại nạp 5%: database tạo trước đó còn tỷ giá cũ 26.000đ thì đổi sang 1.300đ (một lần).
+  const done = db.prepare("SELECT 1 FROM settings WHERE key = 'promo_5pct_applied'").get();
+  if (!done) {
+    db.prepare("UPDATE settings SET value = '1300' WHERE key = 'vnd_per_credit' AND value = '26000'").run();
+    db.prepare("INSERT INTO settings(key, value) VALUES ('promo_5pct_applied', '1')").run();
+  }
+}
+
 let db;
 
 function getDb() {
@@ -201,6 +219,7 @@ function getDb() {
 
   const insSetting = db.prepare('INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSetting.run(k, v);
+  migrate(db);
 
   applyModelCatalog(db);
   return db;

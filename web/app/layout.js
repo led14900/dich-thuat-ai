@@ -1,5 +1,6 @@
 import { Be_Vietnam_Pro } from 'next/font/google';
 import './globals.css';
+import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
 import { BRAND } from '@/components/format';
 
@@ -43,6 +44,7 @@ export const viewport = {
   themeColor: '#0b2545',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }) {
@@ -54,6 +56,7 @@ export default function RootLayout({ children }) {
         <footer className="mt-24 border-t border-line py-8 text-center text-sm text-muted">
           © {new Date().getFullYear()} {BRAND} · dich.airender.vn
         </footer>
+        <MobileNav />
       </body>
     </html>
   );

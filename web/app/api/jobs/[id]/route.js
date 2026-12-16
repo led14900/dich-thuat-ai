@@ -13,5 +13,6 @@ export const GET = handler(async (req, { params }) => {
     `SELECT idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error
      FROM job_units WHERE job_id = ? ORDER BY idx`
   ).all(job.id);
-  return json({ job, units });
+  // now: giờ máy chủ, để trình duyệt tính thời gian đã chạy mà không lệ thuộc đồng hồ máy người dùng.
+  return json({ job, units, now: new Date().toISOString() });
 });

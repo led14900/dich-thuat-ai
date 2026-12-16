@@ -92,6 +92,30 @@ function extractPromptFor(templateId) {
 }
 
 /** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
+/**
+ * Ghi phần chữ AI đang trả về vào job_units.live_text để trang web hiện dần từng câu.
+ * Gộp ghi tối đa ~2,5 lần/giây cho nhẹ database; stage: 'extract' (đọc trang) | 'translate'.
+ */
+function liveWriter(jobId, idx, stage) {
+  // status = 'running': lượt ghi trễ (hẹn giờ) sau khi trang đã xong thì bỏ qua.
+  const stmt = getDb().prepare("UPDATE job_units SET live_text = ?, live_stage = ? WHERE job_id = ? AND idx = ? AND status = 'running'");
+  let text = '';
+  let last = 0;
+  let timer = null;
+  const flush = () => { timer = null; last = Date.now(); stmt.run(text, stage, jobId, idx); };
+  flush();
+  return (chunk) => {
+    text += chunk;
+    if (timer) return;
+    const wait = Math.max(0, 400 - (Date.now() - last));
+    timer = setTimeout(flush, wait);
+  };
+}
+
+function clearLive(jobId, idx) {
+  getDb().prepare('UPDATE job_units SET live_text = NULL, live_stage = NULL WHERE job_id = ? AND idx = ?').run(jobId, idx);
+}
+
 async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   const bilingual = job.mode !== 'clean';
   let usage = { inputTokens: 0, outputTokens: 0 };
@@ -102,7 +126,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
       ? await renderPdfPage(srcFile, unit.idx + 1, tmpDir)
       : fs.readFileSync(srcFile);
     const prompt = extractPromptFor(job.template_id);
-    const r = await provider.processImageStream(img, prompt, () => {});
+    const r = await provider.processImageStream(img, prompt, liveWriter(job.id, unit.idx, 'extract'));
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
     sourceMd = r.text;
     // Lưu bản trích xuất ngay để lỡ bước dịch lỗi thì không phải đọc ảnh lại.
@@ -113,7 +137,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     return { markdown: sourceMd || '', sections: null, usage };
   }
 
-  const r = await provider.translateTextStream(sourceMd, job.target_lang, job.source_lang, bilingual, () => {});
+  const r = await provider.translateTextStream(sourceMd, job.target_lang, job.source_lang, bilingual, liveWriter(job.id, unit.idx, 'translate'));
   usage = addUsage(usage, usageOf(r.usageStats, sourceMd.length + 900, r.text, 0));
   return { markdown: r.text, sections: r.bilingualSections || null, usage };
 }
@@ -189,7 +213,9 @@ async function runJob(job) {
       try {
         const r = await translateUnit(job, unit, provider, srcFile, tmpDir);
         chargeUnit(job.id, unit.idx, r.usage, { markdown: r.markdown, sections: r.sections });
+        clearLive(job.id, unit.idx);
       } catch (err) {
+        clearLive(job.id, unit.idx);
         const msg = String(err.message || err).slice(0, 500);
         log(`job #${job.id} phần ${unit.idx + 1} lỗi: ${msg}`);
         if (isFatalProviderError(err)) {
@@ -242,7 +268,7 @@ async function main() {
   }
   // Worker chết giữa chừng: job đang chạy quay về hàng đợi, trang đã xong giữ nguyên.
   getDb().prepare("UPDATE jobs SET status = 'queued' WHERE status = 'running'").run();
-  getDb().prepare("UPDATE job_units SET status = 'pending' WHERE status = 'running'").run();
+  getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE status = 'running'").run();
   log(`worker sẵn sàng — ${BASE_URL}, ${JOB_CONCURRENCY} job × ${UNIT_CONCURRENCY} phần song song`);
 
   let running = 0;

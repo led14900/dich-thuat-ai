@@ -8,5 +8,5 @@ export const metadata = { title: 'Credit & nạp tiền' };
 
 export default async function BillingPage() {
   if (!(await currentUser())) redirect('/login');
-  return <Billing vndPerCredit={Number(getSetting('vnd_per_credit'))} />;
+  return <Billing vndPerCredit={Number(getSetting('vnd_per_credit'))} marketVnd={Number(getSetting('market_vnd_per_usd'))} />;
 }

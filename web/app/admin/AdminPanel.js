@@ -118,7 +118,17 @@ function UserDetail({ user, onChange }) {
       <ul className="mt-2 max-h-80 divide-y divide-line overflow-y-auto text-xs">
         {ledger.map(l => (
           <li key={l.id} className="flex justify-between gap-2 py-2">
-            <span><span className="font-medium">{LEDGER_KIND[l.kind] || l.kind}</span> <span className="text-muted">{dt(l.created_at)}</span>{l.note && <div className="text-muted">{l.note}</div>}{l.created_by && <div className="text-muted">bởi {l.created_by}</div>}</span>
+            {l.kind === 'charge' ? (
+              <span className="min-w-0">
+                <span className="font-medium">Phí dịch</span> <span className="text-muted">{dt(l.created_at)}</span>
+                <a href={`/app/jobs/${l.job_id}`} className="block truncate text-accent-dark underline">{l.file_name || `Job #${l.job_id}`}</a>
+                <div className="text-muted">
+                  {l.units_charged}{l.units_total ? `/${l.units_total}` : ''} {l.job_kind === 'pdf' ? 'trang' : 'phần'} · {num(l.input_tokens)} token vào, {num(l.output_tokens)} token ra
+                </div>
+              </span>
+            ) : (
+              <span><span className="font-medium">{LEDGER_KIND[l.kind] || l.kind}</span> <span className="text-muted">{dt(l.created_at)}</span>{l.note && <div className="text-muted">{l.note}</div>}{l.created_by && <div className="text-muted">bởi {l.created_by}</div>}</span>
+            )}
             <span className={`whitespace-nowrap font-semibold ${l.amount_micro < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{l.amount_micro > 0 ? '+' : ''}{credit(l.amount_micro)}</span>
           </li>
         ))}
@@ -246,7 +256,7 @@ function Settings() {
     try {
       await api('/api/admin/settings', { method: 'POST', body: {
         signup_bonus_micro: Math.round(Number(f.get('bonus')) * 1e6),
-        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'),
+        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'), market_vnd_per_usd: f.get('market'),
       } });
       alert('Đã lưu');
     } catch (err) { alert(err.message); }
@@ -254,7 +264,8 @@ function Settings() {
   return (
     <form onSubmit={save} className="card grid max-w-2xl gap-4 p-6 sm:grid-cols-2">
       <div><label className="label">Credit tặng khi đăng ký</label><input name="bonus" className="input" defaultValue={bonusCredit} inputMode="decimal" /></div>
-      <div><label className="label">Tỷ giá hiển thị (VNĐ / credit)</label><input name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
+      <div><label className="label">Giá nạp (VNĐ / credit)</label><input name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
+      <div><label className="label">Giá USD thị trường (VNĐ)</label><input name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Banner khuyến mại tính % = giá nạp ÷ giá này.</p></div>
       <div><label className="label">Dung lượng file tối đa (MB)</label><input name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
       <div><label className="label">Nạp tối thiểu (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
       <div><label className="label">Số trang PDF tối đa</label><input name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>
