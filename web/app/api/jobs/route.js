@@ -32,9 +32,28 @@ export const POST = handler(async (req) => {
   // Content-Length có thể vắng (chunked); khi đó vẫn còn kiểm tra file.size bên dưới và trong createJob.
   const maxMb = Number(getSetting('max_upload_mb')) || 50;
   const maxBytes = maxMb * 1024 * 1024;
+  const limit = maxBytes + 1024 * 1024; // chừa chỗ cho các trường khác của form
+  const tooBig = () => json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
   const len = Number(req.headers.get('content-length'));
-  if (len > maxBytes + 1024 * 1024) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
-  const form = await req.formData();
+  if (len > limit) return tooBig();
+  let form;
+  if (len > 0) form = await req.formData();
+  else {
+    // Không có Content-Length (gửi kiểu chunked): đọc từng phần, quá giới hạn thì dừng ngay, không đọc hết vào RAM.
+    const chunks = [];
+    let size = 0;
+    const reader = req.body?.getReader();
+    for (;;) {
+      const { done, value } = reader ? await reader.read() : { done: true };
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel().catch(() => {}); return tooBig(); }
+      chunks.push(value);
+    }
+    form = await new Request(req.url, {
+      method: 'POST', headers: { 'content-type': req.headers.get('content-type') || '' }, body: Buffer.concat(chunks),
+    }).formData();
+  }
   const opts = {
     modelId: String(form.get('modelId') || ''),
     targetLang: String(form.get('targetLang') || 'Vietnamese'),

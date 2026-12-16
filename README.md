@@ -1,4 +1,20 @@
-# AI Translate v1.2.12
+# Dịch thuật AI
+
+Repo gồm hai sản phẩm dùng chung thư viện dịch `lib/`:
+
+| | Website **Dịch AI** | App desktop **AI Translate** |
+|---|---|---|
+| Ở đâu | https://dich.airender.vn, mã nguồn trong `web/` | Ứng dụng Windows (Electron), mã nguồn ở thư mục gốc |
+| Dùng thế nào | Đăng nhập Gmail, tải PDF / Word / ảnh hoặc dán văn bản, trả bằng credit | Tự nhập API key của bạn (Gemini, Vertex AI, OpenAI-compatible) |
+| Triển khai | Docker + Cloudflare Tunnel, xem [`web/DEPLOY.md`](web/DEPLOY.md) | Tải file `.exe` ở phần dưới |
+
+Website: tài khoản mới được tặng credit dịch thử; tiền trừ theo token thực tế của phần đã dịch xong; file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch được lưu về trình duyệt của người dùng.
+
+Phần còn lại của tài liệu này nói về app desktop.
+
+---
+
+## AI Translate v1.2.12 (app desktop)
 
 AI Translate là ứng dụng desktop cho Windows giúp dịch thuật tự động các tài liệu PDF dựa trên công nghệ AI tiên tiến của Gemini Enterprise Agent Platform, Gemini API (Google AI Studio) và mọi endpoint OpenAI Compatible. Ứng dụng tập trung vào tốc độ và trải nghiệm người dùng: **giữ nguyên cấu trúc văn bản** (heading, bảng biểu, danh sách), tự động lưu lịch sử & thống kê chi phí, và không yêu cầu cài đặt rườm rà.
 

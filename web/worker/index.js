@@ -109,11 +109,26 @@ function usageOf(stats, promptChars, outText, images) {
   };
 }
 
+const MAX_RENDER_PX = 2000;
+
+/** Cạnh dài (pt) của một trang PDF, hoặc 0 nếu không đọc được. */
+async function pageLongSidePt(pdfPath, pageNum) {
+  try {
+    const { stdout } = await execFileP('pdfinfo', ['-f', String(pageNum), '-l', String(pageNum), pdfPath], { timeout: 30_000 });
+    const m = stdout.match(/Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)/);
+    return m ? Math.max(Number(m[1]), Number(m[2])) : 0;
+  } catch { return 0; }
+}
+
 async function renderPdfPage(pdfPath, pageNum, outDir) {
   const prefix = path.join(outDir, `p${pageNum}`);
+  // Render đúng PDF_RENDER_DPI; chỉ thu nhỏ về 2000px khi trang to (A3, bản vẽ). Trước đây luôn ép cạnh dài
+  // 2000px nên trang A4 ở 150 DPI (1754px) bị phóng to vô ích, tốn thêm token ảnh mà không thêm chi tiết.
+  const longPt = await pageLongSidePt(pdfPath, pageNum);
+  const cap = !longPt || (longPt / 72) * RENDER_DPI > MAX_RENDER_PX;
   await execFileP('pdftoppm', [
     '-f', String(pageNum), '-l', String(pageNum), '-r', String(RENDER_DPI),
-    '-jpeg', '-jpegopt', 'quality=85', '-scale-to', '2000', '-singlefile', pdfPath, prefix,
+    '-jpeg', '-jpegopt', 'quality=85', ...(cap ? ['-scale-to', String(MAX_RENDER_PX)] : []), '-singlefile', pdfPath, prefix,
   ], { timeout: 120_000 });
   const file = `${prefix}.jpg`;
   const buf = fs.readFileSync(file);

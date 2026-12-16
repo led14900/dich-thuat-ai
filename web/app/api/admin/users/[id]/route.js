@@ -23,7 +23,7 @@ export const POST = handler(async (req, { params }) => {
   if (body.action === 'adjust') {
     const amount = fromCredit(body.credit);
     try {
-      const balance = adminAdjust(Number(id), amount, String(body.note || '').slice(0, 300), admin.email);
+      const balance = adminAdjust(Number(id), amount, String(body.note || '').slice(0, 300), admin.email, body.opId ? String(body.opId) : null);
       return json({ ok: true, balance_micro: balance });
     } catch (err) {
       return json({ error: err.message }, 400);

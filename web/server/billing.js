@@ -80,11 +80,20 @@ function getUserByEmail(email) {
 }
 
 /** Admin cộng (+) hoặc trừ (−) credit. */
-function adminAdjust(userId, amountMicro, note, adminEmail) {
+function adminAdjust(userId, amountMicro, note, adminEmail, opId = null) {
   if (!Number.isFinite(amountMicro) || amountMicro === 0) throw new Error('Số credit không hợp lệ');
-  return tx(d => _applyLedger(d, {
-    userId, kind: 'admin_adjust', amountMicro, note: note || null, createdBy: adminEmail,
-  }));
+  // opId: mã thao tác do trình duyệt tạo. Mất mạng rồi bấm lại cùng thao tác thì không cộng/trừ lần hai.
+  const ref = opId && /^[\w-]{8,64}$/.test(opId) ? `admin:${opId}` : null;
+  return tx((d) => {
+    if (ref) {
+      const prev = d.prepare('SELECT user_id, amount_micro, balance_after_micro FROM ledger WHERE ref = ?').get(ref);
+      if (prev) {
+        if (prev.user_id !== userId || prev.amount_micro !== amountMicro) throw new Error('Mã thao tác đã dùng cho điều chỉnh khác');
+        return prev.balance_after_micro;
+      }
+    }
+    return _applyLedger(d, { userId, kind: 'admin_adjust', amountMicro, note: note || null, ref, createdBy: adminEmail });
+  });
 }
 
 /**

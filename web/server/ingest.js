@@ -27,6 +27,8 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 // Một đơn vị văn bản ~ 1–2 trang A4. Đủ ngữ cảnh, không quá dài cho một lượt trả lời.
 const CHUNK_CHARS = 4000;
 
+const MAX_ACTIVE_JOBS = 10;
+
 class UserError extends Error { constructor(m) { super(m); this.name = 'UserError'; } }
 
 /** Cắt Markdown theo đoạn (dòng trống), không cắt giữa đoạn trừ khi một đoạn quá dài. */
@@ -78,18 +80,43 @@ async function docxToMarkdown(file) {
   const mammoth = require('mammoth');
   // Không đọc ảnh nhúng (mặc định mammoth mã hoá base64 cả ảnh vào RAM rồi mới bị bỏ đi).
   const convertImage = mammoth.images.imgElement(() => ({ src: 'HINHANH' }));
-  let value;
+  let html;
   try {
-    ({ value } = await mammoth.convertToMarkdown({ path: file }, { convertImage }));
+    // Qua HTML (không dùng convertToMarkdown): Markdown của mammoth bỏ mất bảng, bảng Word thành các đoạn rời.
+    ({ value: html } = await mammoth.convertToHtml({ path: file }, { convertImage }));
   } catch (e) {
     // File hỏng, có mật khẩu hoặc là .doc đổi tên: lỗi của file, không phải lỗi máy chủ.
     console.warn('[ingest] không đọc được DOCX:', e.message);
     throw new UserError('Không đọc được file Word (file hỏng, có mật khẩu hoặc không phải .docx). Hãy lưu lại thành .docx rồi thử lại.');
   }
-  return value
-    .replace(/!\[(?:[^\]\\]|\\.)*\]\(HINHANH\)/g, '[Hình ảnh]')
-    // mammoth thoát mọi ký tự đặc biệt bằng "\", làm bản dịch đầy dấu chéo ngược.
-    .replace(/\\([\\`*_{}[\]()#+\-.!<>&])/g, '$1');
+  return htmlToMarkdown(html).replace(/!\[[^\]]*\]\(HINHANH\)/g, '[Hình ảnh]');
+}
+
+/** HTML của mammoth → Markdown, giữ bảng dạng GFM (| … |). */
+function htmlToMarkdown(html) {
+  const TurndownService = require('turndown');
+  const { tables } = require('turndown-plugin-gfm');
+  // Plugin chỉ đổi bảng có hàng tiêu đề; Word thường không đánh dấu nên coi hàng đầu là tiêu đề.
+  html = html.replace(/<table>\s*(?:<tbody>\s*)?<tr>([\s\S]*?)<\/tr>/g, (m, row) => m.replace(row, row.replace(/<td\b/g, '<th').replace(/<\/td>/g, '</th>')));
+  const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*' });
+  td.use(tables);
+  // Không thoát ký tự Markdown (\*, \_, 1\.): bản dịch sẽ đầy dấu chéo ngược. Chữ trong Word hiếm khi trùng cú pháp.
+  td.escape = (t) => t;
+  // Ô bảng phải nằm trên một dòng: nhiều đoạn / xuống dòng trong ô nối bằng dấu cách.
+  td.addRule('cellParagraph', {
+    filter: (node) => (node.nodeName === 'P' || node.nodeName === 'BR') && !!node.closest?.('td, th'),
+    replacement: (content) => ` ${content.trim()} `,
+  });
+  td.addRule('cellList', {
+    filter: (node) => node.nodeName === 'LI' && !!node.closest?.('td, th'),
+    replacement: (content) => ` • ${content.trim()} `,
+  });
+  // Dấu | có sẵn trong chữ: giữ chỗ trước, trong hàng bảng thoát thành \| để không tạo cột ma.
+  const PIPE = '\uE020';
+  return td.turndown(html.replace(/\|/g, PIPE))
+    .split('\n').map(l => (l.startsWith('|') ? l.replace(/[ \t]{2,}/g, ' ').replaceAll(PIPE, '\\|') : l.replaceAll(PIPE, '|'))).join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim() + '\n';
 }
 
 function validateOptions(opts) {
@@ -184,6 +211,11 @@ async function createJob(user, input, opts) {
     // Chỉ PDF/ảnh cần giữ file gốc cho worker; DOCX/TXT đã nằm trong job_units.source_text.
     const keepFile = srcPath && (kind === 'pdf' || kind === 'image');
     const jobId = tx((d) => {
+      // Mỗi tài khoản tối đa MAX_ACTIVE_JOBS tài liệu đang chờ/đang dịch: không ai chiếm hết hàng đợi và đĩa.
+      const { n } = d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued', 'running')").get(user.id);
+      if (n >= MAX_ACTIVE_JOBS) {
+        throw new UserError(`Bạn đang có ${n} tài liệu chờ dịch. Đợi bớt rồi tải thêm (tối đa ${MAX_ACTIVE_JOBS}).`);
+      }
       const r = d.prepare(
         `INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
            input_price_per_m, output_price_per_m, units_total, estimate_micro)

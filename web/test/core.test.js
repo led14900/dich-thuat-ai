@@ -112,12 +112,16 @@ test('SePay: cộng đúng credit, không cộng trùng, giữ giao dịch khôn
   assert.strictEqual(pay.checkWebhookAuth('Apikey sai'), false);
 
   const before = billing.getUserByEmail('a@gmail.com').balance_micro;
+  // Chưa khai báo số tài khoản nhận trên máy chủ: không tự cộng.
+  assert.strictEqual(pay.handleSepayWebhook({ id: 9000, transferType: 'in', transferAmount: 15000, content: code, accountNumber: '111' }).status, 'unmatched');
+  process.env.SEPAY_ACCOUNT_NUMBER = '111';
   const body = { id: 9001, gateway: 'MBBank', transferType: 'in', transferAmount: 15000,
     content: `MBVCB.123 ${code.toLowerCase()} chuyen tien`, accountNumber: '111' };
   assert.strictEqual(pay.handleSepayWebhook(body).status, 'matched');
   assert.strictEqual(pay.handleSepayWebhook(body).status, 'duplicate');
   // 15.000đ / 1.500đ = 10 credit
   assert.strictEqual(billing.getUserByEmail('a@gmail.com').balance_micro, before + 10_000_000);
+  delete process.env.SEPAY_ACCOUNT_NUMBER;
 
   assert.strictEqual(pay.handleSepayWebhook({ id: 9002, transferType: 'out', transferAmount: 5 }).status, 'ignored');
   assert.strictEqual(pay.handleSepayWebhook({ id: 9003, transferType: 'in', transferAmount: 3000, content: 'khong co ma' }).status, 'unmatched');
@@ -339,4 +343,29 @@ test('markdown: giữ dấu so sánh, ô trống ______, đậm chứa nghiêng 
   assert.ok(runs.every(r => !r.text.includes('*')));
   assert.ok(runs.some(r => r.bold && r.italic && r.text === 'đặc biệt'));
   assert.strictEqual(stripStrayMarkdown('Điền ___ và **y'), 'Điền ___ và y');
+});
+
+test('DOCX: giữ bảng Word thành bảng Markdown, thoát dấu | trong ô; admin điều chỉnh không cộng hai lần', async () => {
+  const d = require('docx');
+  const P = (t) => new d.Paragraph({ children: [new d.TextRun(t)] });
+  const cell = (...ps) => new d.TableCell({ children: ps });
+  const buf = await d.Packer.toBuffer(new d.Document({ sections: [{ children: [
+    P('Mở đầu'),
+    new d.Table({ rows: [
+      new d.TableRow({ children: [cell(P('Chỉ tiêu')), cell(P('2024'))] }),
+      new d.TableRow({ children: [cell(P('Doanh thu'), P('(tỷ)')), cell(P('a | b'))] }),
+    ] }),
+  ] }] }));
+  const { createJob } = require('../server/ingest');
+  const u = billing.upsertUserOnLogin({ email: 'docx@gmail.com', name: 'D' });
+  const model = billing.listModels({ enabledOnly: true })[0];
+  const r = await createJob(u, { kind: 'file', fileName: 'bang.docx', buffer: buf },
+    { modelId: model.id, targetLang: 'Vietnamese', sourceLang: 'auto', mode: 'bilingual', templateId: 'default' });
+  const md = getDb().prepare('SELECT source_text FROM job_units WHERE job_id = ?').all(r.jobId).map(x => x.source_text).join('\n');
+  assert.match(md, /\| Chỉ tiêu \| 2024 \|\n\| --- \| --- \|\n\| Doanh thu \(tỷ\) \| a \\\| b \|/);
+
+  const b1 = billing.adminAdjust(u.id, 1_000_000, 'thưởng', 'admin', 'op-12345678');
+  const b2 = billing.adminAdjust(u.id, 1_000_000, 'thưởng', 'admin', 'op-12345678');
+  assert.strictEqual(b1, b2);
+  assert.throws(() => billing.adminAdjust(u.id, 2_000_000, 'khác', 'admin', 'op-12345678'), /Mã thao tác/);
 });

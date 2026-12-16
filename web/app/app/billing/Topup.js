@@ -47,6 +47,7 @@ export default function Topup({ onPaid, email }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Không tải được thông tin nạp tiền.');
       setInfo(d);
+      if (d.min_vnd > 0) setAmount(a => Math.max(a, d.min_vnd));
     } catch (e) { setInfoErr(e.message || 'Mất kết nối, vui lòng thử lại.'); }
   }, []);
   useEffect(() => { loadInfo(); }, [loadInfo]);
@@ -73,7 +74,7 @@ export default function Topup({ onPaid, email }) {
       if (alive) timer = setTimeout(check, 4000);
     };
     timer = setTimeout(check, 4000);
-    return () => { alive = false; clearTimeout(timer); };
+  return () => { alive = false; clearTimeout(timer); };
   }, [qr]);
 
   async function create() {
@@ -119,6 +120,7 @@ export default function Topup({ onPaid, email }) {
     );
   }
 
+  const minVnd = Number(info?.min_vnd) || 0;
   return (
     <div className="card p-6">
       <h2 className="font-bold">Nạp credit bằng chuyển khoản</h2>
@@ -129,7 +131,7 @@ export default function Topup({ onPaid, email }) {
       {!qr ? (
         <>
           <div className="mt-4 flex flex-wrap gap-2">
-            {PRESETS.map(v => (
+            {PRESETS.filter(v => v >= minVnd).map(v => (
               <button key={v} type="button" onClick={() => setAmount(v)}
                 className={`min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm font-medium transition-colors ${amount === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line hover:border-accent/50'}`}>
                 <span className="block">{v.toLocaleString('vi-VN')}đ</span>
@@ -142,8 +144,9 @@ export default function Topup({ onPaid, email }) {
               onChange={e => setAmount(Number(e.target.value.replace(/\D/g, '')) || 0)} />
             <span className="whitespace-nowrap text-sm text-muted">≈ {toCredit(amount, 2)} credit</span>
           </div>
+          {amount > 0 && amount < minVnd && <p className="mt-2 text-sm text-amber-700">Tối thiểu {minVnd.toLocaleString('vi-VN')}đ mỗi lần nạp.</p>}
           {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
-          <button onClick={create} disabled={busy || !amount} className="btn-accent mt-4 w-full">{busy && <Spinner />} Tạo mã QR</button>
+          <button onClick={create} disabled={busy || !amount || amount < minVnd} className="btn-accent mt-4 w-full">{busy && <Spinner />} Tạo mã QR</button>
         </>
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-[180px_1fr]">

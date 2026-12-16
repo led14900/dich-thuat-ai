@@ -81,8 +81,10 @@ function handleSepayWebhook(body) {
   const expectedAcc = (process.env.SEPAY_ACCOUNT_NUMBER || '').trim();
   const gotAcc = String(body.accountNumber ?? '').trim();
   const wrongAccount = !!(expectedAcc && gotAcc && gotAcc !== expectedAcc);
-  // Đã cấu hình số tài khoản mà webhook không ghi tài khoản nhận: không tự cộng, để admin đối soát.
-  const missingAccount = !!(expectedAcc && !gotAcc);
+  // Không tự cộng, để admin đối soát khi: máy chủ chưa khai báo SEPAY_ACCOUNT_NUMBER (không biết tiền vào
+  // đúng tài khoản không), hoặc webhook không ghi tài khoản nhận.
+  const noAccountConfig = !expectedAcc;
+  const missingAccount = noAccountConfig || !gotAcc;
 
   return tx((d) => {
     const existing = d.prepare('SELECT id, status FROM payments WHERE sepay_id = ?').get(sepayId);
@@ -92,6 +94,7 @@ function handleSepayWebhook(body) {
     const user = userId ? d.prepare('SELECT id FROM users WHERE id = ?').get(userId) : null;
     const status = wrongAccount ? 'ignored' : (user && !missingAccount) ? 'pending' : 'unmatched';
     const note = wrongAccount ? 'Sai số tài khoản nhận'
+      : noAccountConfig ? 'Máy chủ chưa khai báo SEPAY_ACCOUNT_NUMBER, cần đối soát trước khi gán'
       : missingAccount ? 'Webhook không ghi số tài khoản nhận, cần đối soát trước khi gán' : null;
 
     const r = d.prepare(

@@ -94,6 +94,7 @@ function UserDetail({ user, onChange }) {
   const [ledger, setLedger] = useState([]);
   const [busy, setBusy] = useState(false);
   const [ledgerErr, setLedgerErr] = useState('');
+  const opRef = useRef(null);
   const [lpage, setLpage] = useState(1);
   const [ltotal, setLtotal] = useState(0);
   const loadLedger = useCallback(() => api(`/api/admin/users/${user.id}?page=${lpage}&size=20`)
@@ -105,9 +106,15 @@ function UserDetail({ user, onChange }) {
     const v = Number(String(amount).trim().replace(',', '.'));
     if (!Number.isFinite(v) || !(v > 0)) return alert('Nhập số credit > 0');
     if (!confirm(`${sign > 0 ? 'Cộng' : 'Trừ'} ${v} credit cho ${user.email}?`)) return;
+    // Cùng một thao tác (lỗi mạng rồi bấm lại) giữ nguyên mã: máy chủ không cộng/trừ hai lần.
+    const key = `${user.id}|${sign * v}|${note}`;
+    if (!opRef.current || opRef.current.key !== key) {
+      opRef.current = { key, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
+    }
     setBusy(true);
     try {
-      const r = await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action: 'adjust', credit: sign * v, note } });
+      const r = await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action: 'adjust', credit: sign * v, note, opId: opRef.current.id } });
+      opRef.current = null;
       setAmount(''); setNote('');
       onChange({ id: user.id, balance_micro: r.balance_micro });
       loadLedger();
@@ -323,7 +330,7 @@ function Settings() {
       <div><label className="label">Giá nạp (VNĐ / credit)</label><input name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
       <div><label className="label">Giá USD thị trường (VNĐ)</label><input name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Banner khuyến mại hiện giá gốc này gạch ngang; giá nạp thấp hơn thì banner mới hiện.</p></div>
       <div><label className="label">Dung lượng file tối đa (MB)</label><input name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
-      <div><label className="label">Nạp tối thiểu (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
+      <div><label className="label" title="Mức nhỏ nhất khi tạo mã QR. Khách chuyển ít hơn vẫn được cộng đúng số tiền.">Nạp tối thiểu khi tạo QR (VNĐ)</label><input name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
       <div><label className="label">Giữ bản dịch chờ tải về (giờ)</label><input name="ttl" className="input" defaultValue={s.result_ttl_hours} inputMode="numeric" /><p className="mt-1 text-xs text-muted">Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.</p></div>
       <div><label className="label">Số trang PDF tối đa</label><input name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>
       <div className="sm:col-span-2"><button className="btn-primary">Lưu cài đặt</button></div>

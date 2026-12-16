@@ -1,6 +1,6 @@
 # Nội dung đăng Facebook cho Dịch AI
 
-Ảnh đi kèm (cùng thư mục), xuất 4K, cạnh ngang 3840px. Tỉ lệ đúng chuẩn Facebook (4:5, 1:1, 1,91:1); Facebook tự thu nhỏ khi hiển thị:
+Ảnh đi kèm xuất 4K, cạnh ngang 3840px. Ảnh nặng (~19 MB) nên không lưu trong Git; tạo lại bằng `node marketing/facebook/render.js` (cần Playwright), file ra cùng thư mục. Tỉ lệ đúng chuẩn Facebook (4:5, 1:1, 1,91:1); Facebook tự thu nhỏ khi hiển thị:
 
 | File | Dùng cho |
 |---|---|

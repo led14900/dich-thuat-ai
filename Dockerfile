@@ -16,8 +16,14 @@ COPY web ./web
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd web && DATA_DIR=/tmp/build-data npm run build && rm -rf /tmp/build-data
 
+# Thư mục cache của Next ghi lúc chạy: giao cho user node (app không chạy bằng root, xem docker-entrypoint.sh).
+RUN chown -R node:node /app/web/.next
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 WORKDIR /app/web
 ENV NODE_ENV=production DATA_DIR=/data
 VOLUME /data
 EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "node_modules/next/dist/bin/next", "start", "-p", "3000", "-H", "0.0.0.0"]
