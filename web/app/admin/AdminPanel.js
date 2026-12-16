@@ -22,10 +22,14 @@ export default function AdminPanel() {
   return (
     <main className="wrap py-6 sm:py-10">
       <h1 className="text-2xl font-bold">Quản trị</h1>
-      <div className="mt-5 inline-flex rounded-lg border border-line bg-white p-1 text-sm">
-        {tabs.map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-md px-4 py-1.5 font-medium ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}>{l}</button>
-        ))}
+      {/* Một dòng, không xuống chữ; màn hình hẹp thì vuốt ngang. */}
+      <div className="-mx-3 mt-5 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="inline-flex rounded-lg border border-line bg-white p-1 text-sm" role="tablist">
+          {tabs.map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k}
+              className={`min-h-10 shrink-0 whitespace-nowrap rounded-md px-3.5 font-medium sm:px-4 ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}>{l}</button>
+          ))}
+        </div>
       </div>
       <div className="mt-6">
         {tab === 'users' && <Users />}

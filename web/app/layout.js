@@ -1,6 +1,7 @@
 import { Be_Vietnam_Pro } from 'next/font/google';
 import './globals.css';
 import UpdateNotice from '@/components/UpdateNotice';
+import InstallHint from '@/components/InstallHint';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
 import { BRAND } from '@/components/format';
@@ -16,6 +17,8 @@ const DESCRIPTION = 'Dịch PDF, Word và ảnh chụp bằng AI. File Word tr�
 
 export const metadata = {
   metadataBase: new URL(SITE),
+  // iPhone/iPad: "Thêm vào MH chính" mở toàn màn hình như ứng dụng, tên ngắn dưới biểu tượng.
+  appleWebApp: { capable: true, title: BRAND, statusBarStyle: 'default' },
   title: {
     default: `Dịch tài liệu PDF, Word bằng AI giữ nguyên định dạng | ${BRAND}`,
     template: `%s | ${BRAND}`,
@@ -59,6 +62,7 @@ export default function RootLayout({ children }) {
         </footer>
         <MobileNav />
         <UpdateNotice />
+        <InstallHint />
       </body>
     </html>
   );

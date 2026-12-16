@@ -5,19 +5,25 @@ import { pageArgs } from '@/server/paging';
 
 export const dynamic = 'force-dynamic';
 
+const RECENT_MAX = 50;
+
 export const GET = handler(async (req) => {
   const u = await requireUser();
   const { page, size, offset } = pageArgs(req, { size: 10, max: 50 });
   const db = getDb();
+  // Chỉ 50 tài liệu mới nhất, trừ những cái người dùng đã xoá khỏi danh sách.
   const jobs = db.prepare(
-    `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
-       cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
-     FROM jobs WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`
-  ).all(u.id, size, offset);
-  const { total } = db.prepare('SELECT COUNT(*) AS total FROM jobs WHERE user_id = ?').get(u.id);
+    `SELECT * FROM (
+       SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
+         cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
+       FROM jobs WHERE user_id = ? AND hidden_at IS NULL ORDER BY id DESC LIMIT ?
+     ) ORDER BY id DESC LIMIT ? OFFSET ?`
+  ).all(u.id, RECENT_MAX, size, offset);
+  const { count } = db.prepare('SELECT COUNT(*) AS count FROM jobs WHERE user_id = ? AND hidden_at IS NULL').get(u.id);
+  const total = Math.min(count, RECENT_MAX);
   // Có job đang chạy ở bất kỳ trang nào: giao diện cập nhật nhanh hơn.
   const active = !!db.prepare("SELECT 1 FROM jobs WHERE user_id = ? AND status IN ('queued', 'running') LIMIT 1").get(u.id);
-  return json({ jobs, total, page, size, active });
+  return json({ jobs, total, page, size, active, capped: count > RECENT_MAX });
 });
 
 export const POST = handler(async (req) => {

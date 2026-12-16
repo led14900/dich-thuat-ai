@@ -12,6 +12,9 @@ export default function JobList({ userId }) {
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [capped, setCapped] = useState(false);
+  const [tick, setTick] = useState(0); // tăng để tải lại danh sách ngay (sau khi xoá)
+  const [busyId, setBusyId] = useState(null);
   const SIZE = 10;
 
   useEffect(() => {
@@ -21,11 +24,12 @@ export default function JobList({ userId }) {
       try {
         const r = await fetch(`/api/jobs?page=${page}&size=${SIZE}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
-        const { jobs, total, active } = await r.json();
+        const { jobs, total, active, capped } = await r.json();
         if (!alive) return;
         // Trang đang xem bị trống (VD vừa xoá hết ở trang cuối): lùi về trang trước.
         if (!jobs?.length && page > 1) { setPage(p => Math.max(1, p - 1)); return; }
         setTotal(total || 0);
+        setCapped(!!capped);
         fails = 0;
         setFailed(false);
         setJobs(jobs || []);
@@ -41,12 +45,22 @@ export default function JobList({ userId }) {
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [userId, page]);
+  }, [userId, page, tick]);
 
-  // Xoá bản dịch lưu trong trình duyệt cho nhẹ máy. Máy chủ không giữ bản sao nên xoá là mất hẳn.
-  async function removeSaved(j) {
-    if (!confirm(`Xoá bản dịch "${j.file_name}" khỏi trình duyệt này? Máy chủ không giữ bản sao nên sẽ không mở lại được.`)) return;
-    try { await deleteDoc(userId, j.id); setSaved(await listDocIds(userId)); } catch (e) { alert(e.message); }
+  // Xoá tài liệu khỏi danh sách: xoá nội dung còn trên máy chủ và bản lưu trong trình duyệt này.
+  // Lịch sử credit vẫn giữ dòng phí của tài liệu.
+  async function removeJob(j) {
+    if (!confirm(`Xoá "${j.file_name}" khỏi Tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Hãy tải file về trước nếu cần giữ. Lịch sử credit vẫn giữ.`)) return;
+    setBusyId(j.id);
+    try {
+      const r = await fetch(`/api/jobs/${j.id}`, { method: 'DELETE' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
+      await deleteDoc(userId, j.id).catch(() => {});
+      setJobs(list => (list || []).filter(x => x.id !== j.id));
+      setTick(t => t + 1);
+    } catch (e) { alert(e.message); }
+    finally { setBusyId(null); }
   }
   async function removeAllSaved() {
     if (!confirm(`Xoá toàn bộ ${saved.size} bản dịch đã lưu trên trình duyệt này? Máy chủ không giữ bản sao nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
@@ -96,16 +110,19 @@ export default function JobList({ userId }) {
                 )}
               </Link>
               {/* Nút Xoá nằm ngoài Link: không lồng nút bấm trong thẻ <a>. */}
-              {saved.has(j.id) && (
+              {j.status !== 'queued' && j.status !== 'running' && (
                 <div className="-mt-2 flex items-center justify-between gap-2 pb-2 text-xs">
-                  <span className="text-emerald-700">Đã lưu trên trình duyệt này</span>
-                  <button onClick={() => removeSaved(j)} className="-my-2 min-h-9 px-2 text-red-700 hover:underline" aria-label={`Xoá bản dịch ${j.file_name} khỏi trình duyệt`}>Xoá</button>
+                  <span className="text-emerald-700">{saved.has(j.id) ? 'Đã lưu trên trình duyệt này' : ''}</span>
+                  <button onClick={() => removeJob(j)} disabled={busyId === j.id} className="-my-2 inline-flex min-h-9 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
+                    {busyId === j.id && <Spinner className="h-3 w-3" />}Xoá
+                  </button>
                 </div>
               )}
             </li>
           );
         })}
       </ul>
+      {capped && <p className="mt-3 text-xs text-muted">Chỉ hiện 50 tài liệu gần nhất.</p>}
       <Pager page={page} size={SIZE} total={total} onPage={(p) => { setJobs(null); setPage(p); }} compact className="mt-3 border-t border-line pt-3" />
     </aside>
   );

@@ -1,0 +1,64 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+
+const KEY = 'install-hint-dismissed';
+const SNOOZE_DAYS = 30;
+
+/**
+ * Gợi ý cài web thành ứng dụng trên màn hình chính.
+ *  - Android / máy tính (Chrome, Edge): trình duyệt báo "beforeinstallprompt" → hiện nút Cài, bấm là cài.
+ *  - iPhone / iPad: iOS không có sự kiện đó, phải tự vào Chia sẻ → "Thêm vào MH chính"; hiện hướng dẫn.
+ * Chỉ hiện trong khu vực đã đăng nhập (/app), chưa cài, và chưa bị đóng trong 30 ngày.
+ */
+export default function InstallHint() {
+  const path = usePathname() || '';
+  const [mode, setMode] = useState(null); // 'prompt' | 'ios' | null
+  const [evt, setEvt] = useState(null);
+
+  useEffect(() => {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const until = Number(localStorage.getItem(KEY) || 0);
+    if (standalone || Date.now() < until) return;
+    const onPrompt = (e) => { e.preventDefault(); setEvt(e); setMode('prompt'); };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    const ua = navigator.userAgent;
+    // iPadOS báo là Mac nhưng có màn hình cảm ứng.
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const t = ios ? setTimeout(() => setMode('ios'), 2500) : null;
+    const onInstalled = () => setMode(null);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => { clearTimeout(t); window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled); };
+  }, []);
+
+  if (!mode || !path.startsWith('/app')) return null;
+  const close = () => { localStorage.setItem(KEY, String(Date.now() + SNOOZE_DAYS * 864e5)); setMode(null); };
+  const install = async () => {
+    try { evt.prompt(); const { outcome } = await evt.userChoice; if (outcome === 'accepted') setMode(null); } catch { setMode(null); }
+  };
+
+  return (
+    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 bottom-20 z-40 mx-auto max-w-md rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
+      <div className="flex items-start gap-3">
+        <img src="/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Cài Dịch AI lên màn hình chính</p>
+          {mode === 'ios' ? (
+            <p className="mt-1 text-muted">
+              Bấm nút <b>Chia sẻ</b>{' '}
+              <svg viewBox="0 0 24 24" className="inline h-4 w-4 -translate-y-px text-[#0a84ff]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="biểu tượng Chia sẻ"><path d="M12 3v12M8 7l4-4 4 4" /><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" /></svg>{' '}
+              ở thanh dưới của Safari, rồi chọn <b>Thêm vào MH chính</b> (Add to Home Screen).
+            </p>
+          ) : (
+            <p className="mt-1 text-muted">Mở nhanh như ứng dụng, toàn màn hình, không cần vào trình duyệt.</p>
+          )}
+          <div className="mt-3 flex gap-2">
+            {mode === 'prompt' && <button onClick={install} className="btn-accent min-h-9 px-4 py-1.5">Cài</button>}
+            <button onClick={close} className="btn-ghost min-h-9 px-4 py-1.5">{mode === 'ios' ? 'Đã hiểu' : 'Để sau'}</button>
+          </div>
+        </div>
+        <button onClick={close} className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-paper" aria-label="Đóng">✕</button>
+      </div>
+    </div>
+  );
+}

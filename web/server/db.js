@@ -208,6 +208,8 @@ function migrate(db) {
   const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
   if (!jobCols.includes('source_deleted_at')) db.exec('ALTER TABLE jobs ADD COLUMN source_deleted_at TEXT');
   if (!jobCols.includes('content_purged_at')) db.exec('ALTER TABLE jobs ADD COLUMN content_purged_at TEXT');
+  // Người dùng bấm Xoá trong "Tài liệu gần đây": ẩn khỏi danh sách của họ, admin và lịch sử credit vẫn thấy.
+  if (!jobCols.includes('hidden_at')) db.exec('ALTER TABLE jobs ADD COLUMN hidden_at TEXT');
 
   // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
   const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');
