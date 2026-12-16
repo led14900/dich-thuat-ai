@@ -33,7 +33,7 @@ function Has-Key([string]$key) {
 # Chi them khi CHUA CO dong do: dong co nhung de trong (VD chu dong xoa quyen admin) thi giu nguyen.
 $defaults = [ordered]@{
   'NEXTAUTH_URL' = 'https://dich.airender.vn'
-  'ADMIN_EMAILS' = 'led14900@gmail.com'
+  'ADMIN_EMAILS' = 'led14900@gmail.com,mrhuy.kanall@gmail.com'
   'AI_BASE_URL'  = 'https://par.airender.vn/v1'
 }
 foreach ($k in $defaults.Keys) {
