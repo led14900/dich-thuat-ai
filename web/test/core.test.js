@@ -154,6 +154,7 @@ test('SePay: không cộng khi thiếu chiều giao dịch, sai/thiếu tài kho
   assert.strictEqual(pay.parseUserId('XDICH000012'), null);     // dính chữ phía trước
   assert.strictEqual(pay.parseUserId('DICH000012', 'DICH000013'), null); // hai mã khác nhau: để admin gán
   assert.strictEqual(pay.parseUserId('DICH000012', 'ck DICH000012'), 12);
+  assert.strictEqual(pay.parseUserId('MBVCB.123.GIAO DICH 000012'), null); // diễn giải ngân hàng, không phải mã nạp
 });
 
 test('máy chủ xoá file gốc khi xong, xoá bản dịch khi lưu về trình duyệt hoặc quá hạn', () => {
@@ -327,4 +328,15 @@ test('provider: bỏ part suy luận của Gemini, không mất dòng SSE cuối
   } finally {
     global.fetch = realFetch;
   }
+});
+
+test('markdown: giữ dấu so sánh, ô trống ______, đậm chứa nghiêng không sót dấu *', () => {
+  const { parseMarkdown, parseInline } = require('../../lib/markdown-parser');
+  const texts = parseMarkdown('>5 mg/L\n\n> trích dẫn').filter(e => e.runs).map(e => [!!e.quote, e.runs.map(r => r.text).join('')]);
+  assert.deepStrictEqual(texts, [[false, '>5 mg/L'], [true, 'trích dẫn']]);
+  assert.strictEqual(parseInline('Họ tên: ______').map(r => r.text).join(''), 'Họ tên: ______');
+  const runs = parseInline('**quan trọng *đặc biệt***');
+  assert.ok(runs.every(r => !r.text.includes('*')));
+  assert.ok(runs.some(r => r.bold && r.italic && r.text === 'đặc biệt'));
+  assert.strictEqual(stripStrayMarkdown('Điền ___ và **y'), 'Điền ___ và y');
 });

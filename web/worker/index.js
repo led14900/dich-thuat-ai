@@ -174,6 +174,10 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   const bilingual = job.mode !== 'clean';
   let usage = { inputTokens: 0, outputTokens: 0 };
   let sourceMd = unit.source_text;
+  // Đọc ảnh xong ở lần chạy trước (bước dịch lỗi): cộng lại usage đã lưu, trang xong mới tính tiền.
+  if (sourceMd && unit.extract_usage) {
+    try { usage = addUsage(usage, JSON.parse(unit.extract_usage)); } catch { /* bản ghi hỏng: bỏ qua */ }
+  }
 
   // Đã có bản trích xuất (lần trước đọc ảnh xong nhưng bước dịch lỗi / worker khởi động lại): không đọc ảnh lại.
   if ((job.kind === 'pdf' || job.kind === 'image') && !sourceMd) {
@@ -193,7 +197,8 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
     sourceMd = r.text;
     // Lưu bản trích xuất ngay để lỡ bước dịch lỗi thì không phải đọc ảnh lại.
-    getDb().prepare('UPDATE job_units SET source_text = ? WHERE job_id = ? AND idx = ?').run(sourceMd, job.id, unit.idx);
+    getDb().prepare('UPDATE job_units SET source_text = ?, extract_usage = ? WHERE job_id = ? AND idx = ?')
+      .run(sourceMd, JSON.stringify(usage), job.id, unit.idx);
   }
 
   if (!sourceMd || /^\s*\[Trang trắng\]\s*$/.test(sourceMd)) {
@@ -203,6 +208,10 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   const r = await withLive(job.id, unit.idx, 'translate',
     live => provider.translateTextStream(sourceMd, job.target_lang, job.source_lang, bilingual, live));
   usage = addUsage(usage, usageOf(r.usageStats, sourceMd.length + 900, r.text, 0));
+  // Trang có chữ mà AI trả về rỗng: coi là lỗi (không tính tiền, Dịch tiếp thử lại), không đánh dấu xong.
+  if (!String(r.text || '').trim() && !(r.bilingualSections && r.bilingualSections.length)) {
+    throw new Error('AI trả về bản dịch rỗng cho phần này.');
+  }
   return { markdown: r.text, sections: r.bilingualSections || null, usage };
 }
 
@@ -361,7 +370,8 @@ async function runJob(job) {
         : 'Còn phần chưa dịch. Bấm "Dịch tiếp" để dịch nốt.');
     } else {
       finishJob(job.id, 'done', null);
-      retention.deleteSource(job.id); // dịch xong: xoá file gốc ngay
+      // Dịch xong: xoá file gốc ngay. Lỗi xoá không làm job thành "lỗi"; sweep sẽ thử lại.
+      try { retention.deleteSource(job.id); } catch (e) { log(`job #${job.id} chưa xoá được file gốc: ${e.message}`); }
     }
   } catch (err) {
     log(`job #${job.id} lỗi hệ thống:`, err);

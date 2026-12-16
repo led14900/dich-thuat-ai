@@ -18,7 +18,8 @@ export default function InstallHint() {
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    const until = Number(localStorage.getItem(KEY) || 0);
+    let until = 0;
+    try { until = Number(localStorage.getItem(KEY) || 0); } catch { /* trình duyệt chặn lưu trữ */ }
     if (standalone || Date.now() < until) return;
     const onPrompt = (e) => { e.preventDefault(); setEvt(e); setMode('prompt'); };
     window.addEventListener('beforeinstallprompt', onPrompt);
@@ -32,13 +33,16 @@ export default function InstallHint() {
   }, []);
 
   if (!mode || !path.startsWith('/app')) return null;
-  const close = () => { localStorage.setItem(KEY, String(Date.now() + SNOOZE_DAYS * 864e5)); setMode(null); };
+  const close = () => {
+    try { localStorage.setItem(KEY, String(Date.now() + SNOOZE_DAYS * 864e5)); } catch { /* vẫn đóng */ }
+    setMode(null);
+  };
   const install = async () => {
     try { evt.prompt(); const { outcome } = await evt.userChoice; if (outcome === 'accepted') setMode(null); } catch { setMode(null); }
   };
 
   return (
-    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 bottom-20 z-40 mx-auto max-w-md rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
+    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 top-3 z-40 mx-auto max-w-md md:top-auto rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
       <div className="flex items-start gap-3">
         <img src="/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">

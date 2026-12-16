@@ -73,7 +73,8 @@ export default async function Home() {
   const FAQ = buildFaq({ vnd, market, ttl });
   const STEPS = steps(bonus);
   const PAIRS = langPairs();
-  const perPage = models.map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
+  // PDF chỉ dịch được bằng model đọc ảnh: "Rẻ nhất" tính trong các model đó.
+  const perPage = models.filter(m => m.vision).map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
   const minPage = perPage.length ? Math.min(...perPage) : 0;
   const maxPage = Math.max(1, ...perPage);
 
@@ -181,7 +182,8 @@ export default async function Home() {
                 <tr key={m.id} style={{ '--d': `${k * 70}ms` }} className="reveal border-t border-line transition-colors hover:bg-accent/5">
                   <td className="px-4 py-4 sm:px-5">
                     <div className="flex flex-wrap items-center gap-2 font-semibold">{m.label}
-                      {page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-dark"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
+                      {!m.vision && <span className="badge bg-paper text-muted">Chỉ văn bản</span>}
+                      {m.vision && page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-dark"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
                     </div><div className="text-xs text-muted">{m.description}</div>
                     <div className="text-xs text-muted sm:hidden">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</div>
                   </td>
@@ -190,7 +192,7 @@ export default async function Home() {
                   <td className="whitespace-nowrap px-4 py-4 text-right sm:px-5 sm:text-left">
                     <div className="font-semibold text-accent-dark">~{credit(page)} credit</div>
                     <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-line sm:ml-0" aria-hidden>
-                      <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
+                      <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.min(100, Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100)))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
                     </div>
                     {vnd > 0 && <div className="text-xs text-muted">≈ {Math.max(1, Math.round(page / 1e6 * vnd)).toLocaleString('vi-VN')}đ</div>}
                   </td>

@@ -56,9 +56,10 @@ export default function JobList({ userId }) {
       const r = await fetch(`/api/jobs/${j.id}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
-      await deleteDoc(userId, j.id).catch(() => {});
+      const localOk = await deleteDoc(userId, j.id).then(() => true, () => false);
       setJobs(list => (list || []).filter(x => x.id !== j.id));
       setTick(t => t + 1);
+      if (!localOk) alert('Đã xoá trên máy chủ nhưng chưa xoá được bản lưu trên trình duyệt này. Vào mục "Bản dịch" để xoá.');
     } catch (e) { alert(e.message); }
     finally { setBusyId(null); }
   }

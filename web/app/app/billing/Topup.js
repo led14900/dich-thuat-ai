@@ -11,13 +11,14 @@ const topupKeys = (me) => new Set((me?.ledger || []).filter(l => l.kind === 'top
 
 /** Nút chép nhanh: trên điện thoại không quét được QR đang hiện trên chính màn hình đó. */
 function CopyButton({ text, label }) {
-  const [ok, setOk] = useState(false);
+  const [ok, setOk] = useState(null); // true: đã chép, false: trình duyệt chặn
   async function copy() {
-    try { await navigator.clipboard.writeText(String(text)); setOk(true); setTimeout(() => setOk(false), 2000); } catch {}
+    try { await navigator.clipboard.writeText(String(text)); setOk(true); } catch { setOk(false); }
+    setTimeout(() => setOk(null), 2500);
   }
   return (
     <button type="button" onClick={copy} aria-label={`Chép ${label}`} className="ml-2 inline-flex min-h-8 items-center rounded-md border border-line px-2 text-xs font-medium text-muted hover:text-ink">
-      {ok ? 'Đã chép' : 'Chép'}
+      <span aria-live="polite">{ok ? 'Đã chép' : ok === false ? 'Không chép được, hãy gõ tay' : 'Chép'}</span>
     </button>
   );
 }

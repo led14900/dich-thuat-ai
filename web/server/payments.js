@@ -29,7 +29,8 @@ function paymentCode(userId) {
  * thì coi như không khớp để admin gán tay, không đoán.
  */
 function parseUserId(...texts) {
-  const re = new RegExp(`(?<![A-Z0-9])${PREFIX()}\\s?(\\d{6,9})(?!\\d)`, 'gi');
+  // Không nhận "GIAO DICH 000123": diễn giải tự động của ngân hàng hay có cụm này kèm số tham chiếu.
+  const re = new RegExp(`(?<![A-Z0-9])(?<!GIAO[\\s._-]*)${PREFIX()}\\s?(\\d{6,9})(?!\\d)`, 'gi');
   const found = new Set();
   for (const t of texts) {
     for (const m of String(t || '').matchAll(re)) {

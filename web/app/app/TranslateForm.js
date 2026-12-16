@@ -48,6 +48,9 @@ export default function TranslateForm({ models, languages, templates, balance, m
   function pick(f) {
     if (!f) return;
     setError('');
+    // Bỏ file đang chọn trước khi kiểm tra file mới: file mới không hợp lệ thì không lỡ gửi file cũ.
+    setFile(null);
+    if (fileRef.current) fileRef.current.value = '';
     // Kiểm tra trước khi tải lên (kéo thả không qua bộ lọc "accept" của hộp chọn file).
     if (!ACCEPT_RE.test(f.name)) return setError('Định dạng chưa hỗ trợ. Hãy chọn PDF, Word .docx, ảnh JPG/PNG/WEBP hoặc TXT.');
     if (!f.size) return setError('File rỗng, hãy chọn file khác.');

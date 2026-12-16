@@ -204,6 +204,8 @@ function migrate(db) {
   const unitCols = db.prepare('PRAGMA table_info(job_units)').all().map(c => c.name);
   if (!unitCols.includes('live_text')) db.exec('ALTER TABLE job_units ADD COLUMN live_text TEXT');
   if (!unitCols.includes('live_stage')) db.exec('ALTER TABLE job_units ADD COLUMN live_stage TEXT');
+  // Usage của bước đọc ảnh, lưu cùng source_text: bước dịch lỗi rồi Dịch tiếp thì vẫn tính đúng một lần.
+  if (!unitCols.includes('extract_usage')) db.exec('ALTER TABLE job_units ADD COLUMN extract_usage TEXT');
   // Không lưu tài liệu lâu trên máy chủ (xem server/retention.js).
   const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
   if (!jobCols.includes('source_deleted_at')) db.exec('ALTER TABLE jobs ADD COLUMN source_deleted_at TEXT');
