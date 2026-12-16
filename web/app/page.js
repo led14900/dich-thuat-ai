@@ -52,7 +52,7 @@ export default async function Home() {
   return (
     <main>
       <section className="border-b border-line bg-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
+        <div className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
           <div>
             <span className="badge bg-accent/10 text-accent-dark">PDF · Word · Ảnh · Văn bản</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
@@ -94,7 +94,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-20">
+      <section className="wrap py-14 sm:py-20">
         <h2 className="text-center text-3xl font-bold">3 bước là xong</h2>
         <div className="mt-10 grid gap-6 md:grid-cols-3">
           {STEPS.map(([n, t, d]) => (
@@ -108,7 +108,7 @@ export default async function Home() {
       </section>
 
       <section className="border-y border-line bg-white">
-        <div className="mx-auto max-w-6xl px-4 py-20">
+        <div className="wrap py-14 sm:py-20">
           <h2 className="text-center text-3xl font-bold">Làm được gì</h2>
           <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
             {FEATURES.map(([t, d]) => (
@@ -121,7 +121,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="bang-gia" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
+      <section id="bang-gia" className="wrap scroll-mt-20 py-14 sm:py-20">
         <h2 className="text-center text-3xl font-bold">Bảng giá theo model</h2>
         <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
           Credit trừ đúng chi phí token: <i>(token vào × giá vào + token ra × giá ra) / 1.000.000</i>, giá tính theo 1 triệu token.

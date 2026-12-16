@@ -257,12 +257,12 @@ export default function JobView({ id }) {
       + (runningUnits.length > 1 ? ` và ${runningUnits.length - 1} ${unitName.toLowerCase()} khác` : '');
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
+    <main className="wrap py-4 sm:py-8">
       <Link href="/app" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
         <IconBack width={16} height={16} /> Dịch tài liệu khác
       </Link>
 
-      <div className="card mt-2 p-5 sm:p-6">
+      <div className="card mt-2 p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="break-words text-lg font-bold sm:text-xl">{job.file_name}</h1>
@@ -379,7 +379,7 @@ export default function JobView({ id }) {
           })}
         </ul>
         </div>
-        <div ref={contentTop} className="min-h-64 min-w-0 scroll-mt-20 p-5 sm:p-6">
+        <div ref={contentTop} className="min-h-64 min-w-0 scroll-mt-20 p-3 sm:p-6">
           {shown && (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -471,7 +471,7 @@ function SkeletonLines({ n = 5, faint }) {
 
 function PageSkeleton() {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10" aria-busy="true" aria-label="Đang tải">
+    <main className="wrap py-10" aria-busy="true" aria-label="Đang tải">
       <div className="card p-6"><div className="skeleton h-6 w-1/2" /><div className="mt-3"><SkeletonLines n={3} /></div></div>
       <div className="card mt-6 p-6"><SkeletonLines n={6} /></div>
     </main>

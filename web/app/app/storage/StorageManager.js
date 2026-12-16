@@ -42,7 +42,7 @@ export default function StorageManager({ userId }) {
 
   const total = (docs || []).reduce((n, d) => n + d.size, 0);
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
       <h1 className="text-2xl font-bold">Bản dịch đã lưu</h1>
       <p className="mt-1 text-sm text-muted">Bản dịch nằm trong trình duyệt này, máy chủ không giữ bản nào. Xoá bớt cho nhẹ máy; file đã tải về máy vẫn còn.</p>
 

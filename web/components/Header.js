@@ -20,7 +20,7 @@ export default async function Header() {
   const user = await currentUser();
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+      <div className="wrap flex h-16 items-center justify-between gap-3">
         <Logo />
         <nav className="flex items-center gap-1 text-sm" aria-label="Tài khoản">
           {user ? (

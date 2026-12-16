@@ -18,6 +18,8 @@ body { @apply bg-paper text-ink antialiased; }
 /* Nền accent-dark: chữ trắng đạt tương phản 4,8:1 (WCAG AA); accent gốc chỉ 3,3:1. */
 @utility btn-accent { @apply btn bg-accent-dark text-white hover:bg-[#096a67]; }
 @utility btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
+/* Khung nội dung chung: rộng tới 1440px trên màn lớn, lề hẹp trên điện thoại. */
+@utility wrap { @apply mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8; }
 @utility card { @apply rounded-xl border border-line bg-white; }
 /* Chữ 16px trên điện thoại: iOS tự phóng to trang khi ô nhập nhỏ hơn 16px. */
 @utility input { @apply min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:text-sm; }

@@ -1,5 +1,6 @@
 import { Be_Vietnam_Pro } from 'next/font/google';
 import './globals.css';
+import UpdateNotice from '@/components/UpdateNotice';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
 import { BRAND } from '@/components/format';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }) {
           © {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}
         </footer>
         <MobileNav />
+        <UpdateNotice />
       </body>
     </html>
   );

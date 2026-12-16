@@ -34,7 +34,7 @@ export default function Billing({ vndPerCredit, promo }) {
   ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:py-10">
+    <main className="mx-auto w-full max-w-5xl px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
       <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-6">

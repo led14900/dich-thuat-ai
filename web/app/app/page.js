@@ -19,7 +19,7 @@ export default async function AppPage() {
     page_micro: estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }),
   }));
   return (
-    <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:gap-8 sm:py-10 lg:grid-cols-[1fr_380px]">
+    <main className="wrap grid gap-6 py-4 sm:gap-8 sm:py-8 lg:grid-cols-[1fr_380px] 2xl:grid-cols-[1fr_440px]">
       <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro}
         maxMb={Number(getSetting('max_upload_mb')) || 50} />
       <JobList userId={user.id} />

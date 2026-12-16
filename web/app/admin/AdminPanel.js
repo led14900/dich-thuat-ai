@@ -19,7 +19,7 @@ export default function AdminPanel() {
   const [tab, setTab] = useState('users');
   const tabs = [['users', 'Người dùng'], ['payments', 'Nạp tiền'], ['models', 'Model & giá'], ['jobs', 'Job dịch'], ['settings', 'Cài đặt']];
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
+    <main className="wrap py-6 sm:py-10">
       <h1 className="text-2xl font-bold">Quản trị</h1>
       <div className="mt-5 inline-flex rounded-lg border border-line bg-white p-1 text-sm">
         {tabs.map(([k, l]) => (
