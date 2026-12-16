@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { credit, num, dt, STATUS, LEDGER_KIND } from '@/components/format';
 
@@ -41,7 +41,13 @@ function Users() {
   const [q, setQ] = useState('');
   const [d, setD] = useState(null);
   const [sel, setSel] = useState(null);
-  const load = useCallback(() => api(`/api/admin/users?q=${encodeURIComponent(q)}`).then(setD).catch(e => alert(e.message)), [q]);
+  const seq = useRef(0); // gõ nhanh: chỉ nhận kết quả của lần tìm mới nhất
+  const load = useCallback(() => {
+    const n = ++seq.current;
+    return api(`/api/admin/users?q=${encodeURIComponent(q)}`)
+      .then(r => { if (n === seq.current) setD(r); })
+      .catch(e => { if (n === seq.current) alert(e.message); });
+  }, [q]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
   return (
@@ -57,7 +63,9 @@ function Users() {
           </thead>
           <tbody>
             {d?.users.map(u => (
-              <tr key={u.id} onClick={() => setSel(u)} className={`cursor-pointer border-t border-line hover:bg-paper ${sel?.id === u.id ? 'bg-accent/5' : ''}`}>
+              <tr key={u.id} onClick={() => setSel(u)} tabIndex={0} aria-selected={sel?.id === u.id}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(u); } }}
+                className={`cursor-pointer focus-visible:outline-2 focus-visible:outline-accent border-t border-line hover:bg-paper ${sel?.id === u.id ? 'bg-accent/5' : ''}`}>
                 <td className="px-4 py-2.5"><div className="font-medium">{u.email}{u.is_blocked ? <span className="badge ml-2 bg-red-50 text-red-700">khoá</span> : null}</div><div className="text-xs text-muted">{u.name} · {dt(u.created_at)}</div></td>
                 <td className="px-4 py-2.5 text-right font-semibold">{credit(u.balance_micro)}</td>
                 <td className="px-4 py-2.5 text-right text-muted">{credit(u.spent_micro)}</td>
@@ -67,7 +75,7 @@ function Users() {
           </tbody>
         </table>
       </div>
-      {sel ? <UserDetail key={sel.id} user={sel} onChange={(nu) => { load(); setSel(nu); }} /> : <div className="card p-6 text-sm text-muted">Chọn một người dùng để cộng/trừ credit.</div>}
+      {sel ? <UserDetail key={sel.id} user={sel} onChange={(nu) => { load(); setSel(prev => (prev?.id === nu.id ? { ...prev, ...nu } : prev)); }} /> : <div className="card p-6 text-sm text-muted">Chọn một người dùng để cộng/trừ credit.</div>}
     </div>
   );
 }
@@ -77,18 +85,21 @@ function UserDetail({ user, onChange }) {
   const [note, setNote] = useState('');
   const [ledger, setLedger] = useState([]);
   const [busy, setBusy] = useState(false);
-  const loadLedger = useCallback(() => api(`/api/admin/users/${user.id}`).then(d => setLedger(d.ledger)), [user.id]);
+  const [ledgerErr, setLedgerErr] = useState('');
+  const loadLedger = useCallback(() => api(`/api/admin/users/${user.id}`)
+    .then(d => { setLedger(d.ledger || []); setLedgerErr(''); })
+    .catch(e => setLedgerErr(e.message)), [user.id]);
   useEffect(() => { loadLedger(); }, [loadLedger]);
 
   async function adjust(sign) {
-    const v = Number(String(amount).replace(',', '.'));
-    if (!(v > 0)) return alert('Nhập số credit > 0');
+    const v = Number(String(amount).trim().replace(',', '.'));
+    if (!Number.isFinite(v) || !(v > 0)) return alert('Nhập số credit > 0');
     if (!confirm(`${sign > 0 ? 'Cộng' : 'Trừ'} ${v} credit cho ${user.email}?`)) return;
     setBusy(true);
     try {
       const r = await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action: 'adjust', credit: sign * v, note } });
       setAmount(''); setNote('');
-      onChange({ ...user, balance_micro: r.balance_micro });
+      onChange({ id: user.id, balance_micro: r.balance_micro });
       loadLedger();
     } catch (e) { alert(e.message); }
     setBusy(false);
@@ -97,8 +108,12 @@ function UserDetail({ user, onChange }) {
   async function toggleBlock() {
     const action = user.is_blocked ? 'unblock' : 'block';
     if (!confirm(`${action === 'block' ? 'Khoá' : 'Mở khoá'} ${user.email}?`)) return;
-    await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action } }).catch(e => alert(e.message));
-    onChange({ ...user, is_blocked: user.is_blocked ? 0 : 1 });
+    setBusy(true);
+    try {
+      await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action } });
+      onChange({ id: user.id, is_blocked: action === 'block' ? 1 : 0 }); // chỉ đổi khi máy chủ đã nhận
+    } catch (e) { alert(e.message); }
+    setBusy(false);
   }
 
   return (
@@ -112,9 +127,10 @@ function UserDetail({ user, onChange }) {
           <button disabled={busy} onClick={() => adjust(1)} className="btn-accent flex-1">+ Cộng</button>
           <button disabled={busy} onClick={() => adjust(-1)} className="btn-ghost flex-1">− Trừ</button>
         </div>
-        <button onClick={toggleBlock} className="w-full text-xs text-muted underline">{user.is_blocked ? 'Mở khoá tài khoản' : 'Khoá tài khoản'}</button>
+        <button disabled={busy} onClick={toggleBlock} className="w-full text-xs text-muted underline">{user.is_blocked ? 'Mở khoá tài khoản' : 'Khoá tài khoản'}</button>
       </div>
       <h3 className="mt-6 text-sm font-semibold">Sổ cái</h3>
+      {ledgerErr && <p className="mt-2 text-xs text-red-600">{ledgerErr} <button onClick={loadLedger} className="underline">Thử lại</button></p>}
       <ul className="mt-2 max-h-80 divide-y divide-line overflow-y-auto text-xs">
         {ledger.map(l => (
           <li key={l.id} className="flex justify-between gap-2 py-2">
@@ -143,8 +159,7 @@ function Models() {
   const [models, setModels] = useState([]);
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState('');
-  const load = () => api('/api/admin/models').then(d => setModels(d.models));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { api('/api/admin/models').then(d => setModels(d.models)).catch(e => setMsg(e.message)); }, []);
 
   async function save(m) {
     try { const d = await api('/api/admin/models', { method: 'POST', body: m }); setModels(d.models); setEdit(null); setMsg(''); }
@@ -152,27 +167,27 @@ function Models() {
   }
   async function remove(id) {
     if (!confirm(`Xoá ${id}?`)) return;
-    const d = await api(`/api/admin/models?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); setModels(d.models);
+    try { const d = await api(`/api/admin/models?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); setModels(d.models); }
+    catch (e) { alert(e.message); }
   }
   async function sync() {
     setMsg('Đang lấy danh sách model từ nhà cung cấp…');
     try {
       const d = await api('/api/admin/models/sync', { method: 'POST' });
       setModels(d.models);
-      const k = d.key;
-      setMsg(`Đã thêm ${d.added} model mới, tự lấy được giá ${d.priced} model (tổng ${d.total} model chat). ${k ? 'Khoá: ' + JSON.stringify(k).slice(0, 300) : ''}`);
+      setMsg(`Đã thêm ${d.added} model mới, tự lấy được giá ${d.priced} model (tổng ${d.total} model chat).${keySummary(d.key)}`);
     } catch (e) { setMsg(e.message); }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={() => setEdit({ ...EMPTY_MODEL })} className="btn-primary">+ Thêm model</button>
+        <button onClick={() => setEdit({ ...EMPTY_MODEL, __new: true })} className="btn-primary">+ Thêm model</button>
         <button onClick={sync} className="btn-ghost">Lấy danh sách từ nhà cung cấp</button>
         <span className="text-sm text-muted">Giá = USD / 1 triệu token, đúng giá nhà cung cấp tính bạn. Model giá 0 không bật được.</span>
       </div>
       {msg && <p className="rounded-lg bg-paper p-3 text-sm break-all">{msg}</p>}
-      {edit && <ModelForm m={edit} onSave={save} onCancel={() => setEdit(null)} />}
+      {edit && <ModelForm key={edit.__new ? '__new__' : edit.id} m={edit} onSave={save} onCancel={() => setEdit(null)} />}
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase text-muted">
@@ -199,12 +214,25 @@ function Models() {
   );
 }
 
+/** Thông tin khoá API từ nhà cung cấp (VD OpenRouter /key): chỉ hiện hạn mức và đã dùng, không in nguyên đối tượng. */
+function keySummary(k) {
+  const x = k?.data || k;
+  if (!x || typeof x !== 'object') return '';
+  const parts = [];
+  if (x.usage != null) parts.push(`đã dùng ${usdNum(x.usage)}`);
+  if (x.limit != null) parts.push(`hạn mức ${usdNum(x.limit)}`);
+  if (x.limit_remaining != null) parts.push(`còn ${usdNum(x.limit_remaining)}`);
+  return parts.length ? ` Khoá API: ${parts.join(', ')}.` : '';
+}
+const usdNum = (n) => (Number.isFinite(Number(n)) ? '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(n));
+
 function ModelForm({ m, onSave, onCancel }) {
-  const [f, setF] = useState(m);
+  const isNew = !!m.__new;
+  const [f, setF] = useState(() => { const { __new, ...rest } = m; return rest; });
   const set = (k, transform = v => v) => e => setF(x => ({ ...x, [k]: transform(e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value) }));
   return (
     <div className="card grid gap-3 p-5 md:grid-cols-3">
-      <div><label className="label">Model ID</label><input className="input font-mono" value={f.id} onChange={set('id')} placeholder="google/gemini-3.8-flash" /></div>
+      <div><label className="label">Model ID</label><input className="input font-mono disabled:bg-paper disabled:text-muted" value={f.id} onChange={set('id')} disabled={!isNew} placeholder="google/gemini-3.8-flash" /></div>
       <div><label className="label">Tên hiển thị</label><input className="input" value={f.label} onChange={set('label')} /></div>
       <div><label className="label">Mô tả ngắn</label><input className="input" value={f.description || ''} onChange={set('description')} /></div>
       <div><label className="label">Giá vào (USD / 1M token)</label><input className="input" inputMode="decimal" value={f.input_price_per_m} onChange={set('input_price_per_m')} /></div>
@@ -219,7 +247,9 @@ function ModelForm({ m, onSave, onCancel }) {
 
 function Jobs() {
   const [jobs, setJobs] = useState([]);
-  useEffect(() => { api('/api/admin/jobs').then(d => setJobs(d.jobs)); }, []);
+  const [err, setErr] = useState('');
+  useEffect(() => { api('/api/admin/jobs').then(d => setJobs(d.jobs)).catch(e => setErr(e.message)); }, []);
+  if (err) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>;
   return (
     <div className="card overflow-x-auto">
       <table className="w-full text-sm">
@@ -246,17 +276,26 @@ function Jobs() {
 
 function Settings() {
   const [s, setS] = useState(null);
-  useEffect(() => { api('/api/admin/settings').then(d => setS(d.settings)); }, []);
-  if (!s) return null;
+  const [err, setErr] = useState('');
+  useEffect(() => { api('/api/admin/settings').then(d => setS(d.settings)).catch(e => setErr(e.message)); }, []);
+  if (err) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>;
+  if (!s) return <p className="text-sm text-muted">Đang tải…</p>;
   const bonusCredit = Number(s.signup_bonus_micro) / 1e6;
   async function save(e) {
     e.preventDefault();
     const f = new FormData(e.target);
+    // Nhận cả "0,5" lẫn "0.5"; số nguyên thì bỏ dấu chấm/cách phân nhóm ("150.000").
+    const dec = (k) => Number(String(f.get(k) ?? '').trim().replace(',', '.'));
+    const int = (k) => Number(String(f.get(k) ?? '').replace(/[\s.,]/g, ''));
+    const bonus = dec('bonus');
+    const body = {
+      signup_bonus_micro: Math.round(bonus * 1e6),
+      vnd_per_credit: int('vnd'), max_upload_mb: int('mb'), max_pdf_pages: int('pages'), topup_min_vnd: int('minvnd'), market_vnd_per_usd: int('market'), result_ttl_hours: int('ttl'),
+    };
+    const blank = [...f.values()].some(v => String(v).trim() === '');
+    if (blank || Object.values(body).some(v => !Number.isFinite(v) || v < 0)) return alert('Có ô để trống hoặc không phải số hợp lệ.');
     try {
-      await api('/api/admin/settings', { method: 'POST', body: {
-        signup_bonus_micro: Math.round(Number(f.get('bonus')) * 1e6),
-        vnd_per_credit: f.get('vnd'), max_upload_mb: f.get('mb'), max_pdf_pages: f.get('pages'), topup_min_vnd: f.get('minvnd'), market_vnd_per_usd: f.get('market'), result_ttl_hours: f.get('ttl'),
-      } });
+      await api('/api/admin/settings', { method: 'POST', body });
       alert('Đã lưu');
     } catch (err) { alert(err.message); }
   }
@@ -278,16 +317,20 @@ function Payments() {
   const [d, setD] = useState(null);
   const load = () => api('/api/admin/payments').then(setD).catch(e => alert(e.message));
   useEffect(() => { load(); }, []);
+  const [busyId, setBusyId] = useState(null);
   async function assign(p) {
+    if (busyId) return;
     const email = prompt(`Gán ${p.amount_vnd.toLocaleString('vi-VN')}đ ("${p.content}") cho email:`);
     if (!email) return;
-    try { await api('/api/admin/payments', { method: 'POST', body: { id: p.id, email } }); load(); } catch (e) { alert(e.message); }
+    setBusyId(p.id);
+    try { await api('/api/admin/payments', { method: 'POST', body: { id: p.id, email } }); await load(); } catch (e) { alert(e.message); }
+    setBusyId(null);
   }
   if (!d) return null;
   const ST = { matched: ['Đã cộng', 'bg-emerald-50 text-emerald-700'], unmatched: ['Chưa khớp mã', 'bg-amber-50 text-amber-800'], ignored: ['Bỏ qua', 'bg-slate-100 text-slate-600'] };
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">Webhook SePay: <code className="rounded bg-white px-1.5 py-0.5">{d.webhook}</code> · Đã nhận {d.totals.vnd.toLocaleString('vi-VN')}đ qua {d.totals.n} giao dịch.</p>
+      <p className="text-sm text-muted">Webhook SePay: <code className="rounded bg-white px-1.5 py-0.5">{d.webhook}</code> · Đã nhận {Number(d.totals?.vnd || 0).toLocaleString('vi-VN')}đ qua {d.totals?.n || 0} giao dịch.</p>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase text-muted">
@@ -303,7 +346,8 @@ function Payments() {
                 <td className="px-4 py-2.5">{p.email ? <>{p.email}<div className="text-xs text-emerald-700">+{credit(p.credit_micro)} credit</div></> : '—'}{p.note && <div className="text-xs text-muted">{p.note}</div>}</td>
                 <td className="px-4 py-2.5">
                   <span className={`badge ${(ST[p.status] || [])[1]}`}>{(ST[p.status] || [p.status])[0]}</span>
-                  {p.status !== 'matched' && <button onClick={() => assign(p)} className="ml-2 text-xs text-accent-dark underline">Gán cho user</button>}
+                  {/* "Bỏ qua" (sai tài khoản nhận, không phải tiền vào) không gán được: máy chủ cũng từ chối. */}
+                  {p.status === 'unmatched' && <button onClick={() => assign(p)} disabled={!!busyId} className="ml-2 text-xs text-accent-dark underline disabled:opacity-50">{busyId === p.id ? 'Đang gán…' : 'Gán cho user'}</button>}
                 </td>
               </tr>
             ))}

@@ -16,7 +16,7 @@ export default function MobileNavLinks({ isAdmin }) {
   const cls = (on) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
   return (
     <>
-      <div className="h-16 md:hidden" aria-hidden="true" />
+      <div className="safe-bottom box-content h-16 md:hidden" aria-hidden="true" />
       <nav aria-label="Điều hướng chính" className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur md:hidden">
         <div className="mx-auto flex max-w-md">
           {items.map(([href, label, Icon, match]) => {

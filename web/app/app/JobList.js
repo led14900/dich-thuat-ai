@@ -8,22 +8,33 @@ import { listDocIds, deleteDoc, clearDocs } from '@/components/localDocs';
 export default function JobList({ userId }) {
   const [jobs, setJobs] = useState(null);
   const [saved, setSaved] = useState(new Set()); // job có bản dịch trong trình duyệt này
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let timer;
+    let alive = true, timer, fails = 0;
     const load = async () => {
-      const r = await fetch('/api/jobs', { cache: 'no-store' });
-      if (r.ok) {
+      let next = 15000;
+      try {
+        const r = await fetch('/api/jobs', { cache: 'no-store' });
+        if (!r.ok) throw new Error(String(r.status));
         const { jobs } = await r.json();
-        setJobs(jobs);
-        listDocIds(userId).then(setSaved).catch(() => {});
-        const active = jobs.some(j => j.status === 'queued' || j.status === 'running');
-        timer = setTimeout(load, active ? 3000 : 15000);
+        if (!alive) return;
+        fails = 0;
+        setFailed(false);
+        setJobs(jobs || []);
+        listDocIds(userId).then(ids => { if (alive) setSaved(ids); }).catch(() => {});
+        if ((jobs || []).some(j => j.status === 'queued' || j.status === 'running')) next = 3000;
+      } catch {
+        // Lỗi mạng/máy chủ: thử lại thưa dần, đừng để danh sách treo ở khung chờ mãi.
+        fails++;
+        next = Math.min(60000, 3000 * 2 ** fails);
+        if (alive) setFailed(true);
       }
+      if (alive) timer = setTimeout(load, document.hidden ? Math.max(next, 15000) : next);
     };
     load();
-    return () => clearTimeout(timer);
-  }, []);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [userId]);
 
   // Xoá bản dịch lưu trong trình duyệt cho nhẹ máy. Máy chủ không giữ bản sao nên xoá là mất hẳn.
   async function removeSaved(j) {
@@ -43,7 +54,8 @@ export default function JobList({ userId }) {
           <button onClick={removeAllSaved} className="text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
         )}
       </div>
-      {jobs === null && (
+      {failed && <p className="mt-3 text-xs text-amber-800" role="status">Không tải được danh sách, đang thử lại…</p>}
+      {jobs === null && !failed && (
         <div className="mt-4 space-y-3" aria-busy="true" aria-label="Đang tải">
           {[0, 1, 2].map(i => <div key={i}><div className="skeleton h-3.5 w-3/4" /><div className="skeleton mt-2 h-3 w-1/2" /></div>)}
         </div>

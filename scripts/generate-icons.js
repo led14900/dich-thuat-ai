@@ -4,7 +4,14 @@ const { loadImage, createCanvas } = require('@napi-rs/canvas');
 const pngToIcoRaw = require('png-to-ico');
 const pngToIco = pngToIcoRaw.default || pngToIcoRaw;
 
-const sourcePng = 'C:/Users/led14/.gemini/antigravity-ide/brain/778749bc-0bf3-4d66-ab1c-eb5c0aa56355/app_new_icon_1780993418821.png';
+// Ảnh nguồn truyền qua dòng lệnh, không gõ cứng đường dẫn trên máy tác giả:
+//   node scripts/generate-icons.js <đường-dẫn-ảnh-nguồn.png>
+// Cần cài thêm: npm i -D @napi-rs/canvas (không có trong package.json).
+const sourcePng = process.argv[2];
+if (!sourcePng) {
+  console.error('Cách dùng: node scripts/generate-icons.js <đường-dẫn-ảnh-nguồn.png>');
+  process.exit(1);
+}
 
 const destPngs = [
   path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),

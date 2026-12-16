@@ -55,7 +55,11 @@ window.MarkdownTwoColumnExport = (() => {
    */
   function escapeCell(text) {
     return (text || '')
-      .replace(/\|/g, '\\|')
+      // Dấu `|` chỉ được coi là đã thoát khi đứng sau một số LẺ dấu `\`. Nội
+      // dung đã có sẵn `\|` mà thoát thêm lần nữa thành `\\|` thì gạch chéo tự
+      // thoát nhau và `|` lại thành dấu phân cột. Không thoát mọi `\` vì sẽ làm
+      // hỏng công thức LaTeX.
+      .replace(/(\\*)\|/g, (m, bs) => (bs.length % 2 === 0 ? `${bs}\\|` : m))
       .replace(/\r\n?/g, '\n')
       .replace(/\n{2,}/g, '<br><br>')
       .replace(/\n/g, '<br>')

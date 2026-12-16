@@ -2,8 +2,12 @@ export const MICRO = 1_000_000;
 
 /** 1234567 micro → "1,2346" credit. Hiện đủ 4 số lẻ vì một trang thường chỉ vài phần nghìn. */
 export function credit(micro, digits = 4) {
-  const v = (micro || 0) / MICRO;
-  return v.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: digits });
+  let v = (Number(micro) || 0) / MICRO;
+  // Số khác 0 mà làm tròn thành 0 (VD 0,0031 với 2 số lẻ) thì hiện thêm số lẻ, tối đa 6 (đơn vị micro).
+  let max = digits;
+  while (max < 6 && v !== 0 && Math.abs(v) < 0.5 * 10 ** -max) max++;
+  if (v === 0) v = 0; // bỏ "-0"
+  return v.toLocaleString('vi-VN', { minimumFractionDigits: Math.min(2, max), maximumFractionDigits: max });
 }
 
 export function usd(n) {
@@ -14,9 +18,17 @@ export function num(n) {
   return Number(n || 0).toLocaleString('vi-VN');
 }
 
+/** Giờ SQLite "2025-01-02 03:04:05" là UTC; chuỗi ISO đã có múi giờ thì giữ nguyên. */
+export function parseUtc(s) {
+  if (!s) return NaN;
+  s = String(s);
+  return Date.parse(/([zZ]|[+-]\d{2}:?\d{2})$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+}
+
 export function dt(s) {
   if (!s) return '';
-  const d = new Date(s.replace(' ', 'T') + 'Z');
+  const d = new Date(parseUtc(s));
+  if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
@@ -32,8 +44,8 @@ export const STATUS = {
 export const KIND = { pdf: 'PDF', image: 'Ảnh', docx: 'Word', text: 'Văn bản' };
 
 export const MODE_LABEL = {
-  bilingual: 'Song ngữ xen kẽ',
   'two-column': 'Song ngữ 2 cột',
+  bilingual: 'Song ngữ xen kẽ',
   clean: 'Chỉ bản dịch',
 };
 

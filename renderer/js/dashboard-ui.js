@@ -186,6 +186,7 @@ window.DashboardUI = (() => {
     
     const chartView = document.getElementById('chart-view-select')?.value || 'day';
     const dataPointsMap = {};
+    const keys = [];   // khoá gom nhóm, song song với labels (nhãn hiển thị)
     const labels = [];
     const now = new Date();
 
@@ -193,28 +194,32 @@ window.DashboardUI = (() => {
     if (chartView === 'day') {
       document.getElementById('chart-title').textContent = 'Chi phí 14 ngày qua (USD)';
       // Group by past 14 days
+      // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
+      // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
       for (let i = 13; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-        dataPointsMap[dateStr] = 0;
-        labels.push(dateStr);
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = dayKey(d);
+        dataPointsMap[key] = 0;
+        keys.push(key);
+        labels.push(d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
       }
       stats.forEach(item => {
         if (!item.timestamp) return;
-        const dateStr = new Date(item.timestamp).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.costUSD || 0);
+        const key = dayKey(new Date(item.timestamp));
+        if (dataPointsMap[key] !== undefined) {
+          dataPointsMap[key] += (item.costUSD || 0);
         }
       });
     } else if (chartView === 'month') {
       document.getElementById('chart-title').textContent = 'Chi phí 12 tháng qua (USD)';
       // Group by past 12 months
+      // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
+      // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
       for (let i = 11; i >= 0; i--) {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
         const dateStr = d.toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
         dataPointsMap[dateStr] = 0;
+        keys.push(dateStr);
         labels.push(dateStr);
       }
       stats.forEach(item => {
@@ -232,6 +237,7 @@ window.DashboardUI = (() => {
         const year = currentYear - i;
         const dateStr = `${year}`;
         dataPointsMap[dateStr] = 0;
+        keys.push(dateStr);
         labels.push(dateStr);
       }
       stats.forEach(item => {
@@ -243,7 +249,7 @@ window.DashboardUI = (() => {
       });
     }
 
-    const dataPoints = labels.map(label => dataPointsMap[label]);
+    const dataPoints = keys.map(key => dataPointsMap[key]);
     const maxVal = Math.max(...dataPoints, 0.005) * 1.15; // 15% padding on top for values
     
     // Support High DPI displays
@@ -336,6 +342,7 @@ window.DashboardUI = (() => {
     
     const chartView = document.getElementById('chart-view-select')?.value || 'day';
     const dataPointsMap = {};
+    const keys = [];   // khoá gom nhóm, song song với labels (nhãn hiển thị)
     const labels = [];
     const now = new Date();
 
@@ -343,28 +350,32 @@ window.DashboardUI = (() => {
     if (chartView === 'day') {
       document.getElementById('tokens-chart-title').textContent = 'Tokens tiêu thụ 14 ngày qua';
       // Group by past 14 days
+      // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
+      // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
       for (let i = 13; i >= 0; i--) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-        dataPointsMap[dateStr] = 0;
-        labels.push(dateStr);
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = dayKey(d);
+        dataPointsMap[key] = 0;
+        keys.push(key);
+        labels.push(d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
       }
       stats.forEach(item => {
         if (!item.timestamp) return;
-        const dateStr = new Date(item.timestamp).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.totalTokens || 0);
+        const key = dayKey(new Date(item.timestamp));
+        if (dataPointsMap[key] !== undefined) {
+          dataPointsMap[key] += (item.totalTokens || 0);
         }
       });
     } else if (chartView === 'month') {
       document.getElementById('tokens-chart-title').textContent = 'Tokens tiêu thụ 12 tháng qua';
       // Group by past 12 months
+      // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
+      // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
       for (let i = 11; i >= 0; i--) {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
         const dateStr = d.toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
         dataPointsMap[dateStr] = 0;
+        keys.push(dateStr);
         labels.push(dateStr);
       }
       stats.forEach(item => {
@@ -382,6 +393,7 @@ window.DashboardUI = (() => {
         const year = currentYear - i;
         const dateStr = `${year}`;
         dataPointsMap[dateStr] = 0;
+        keys.push(dateStr);
         labels.push(dateStr);
       }
       stats.forEach(item => {
@@ -393,7 +405,7 @@ window.DashboardUI = (() => {
       });
     }
 
-    const dataPoints = labels.map(label => dataPointsMap[label]);
+    const dataPoints = keys.map(key => dataPointsMap[key]);
     const maxVal = Math.max(...dataPoints, 1000) * 1.15; // 15% padding on top for values
     
     // Support High DPI displays
@@ -503,13 +515,17 @@ window.DashboardUI = (() => {
     const modelData = {};
     const langData = {};
     
-    stats.forEach(item => {
+    // Cột "Tài liệu" và "lần dịch" phải đếm giống các thẻ tổng: theo
+    // documentKey / runId, không theo số bản ghi. Một lần "Thử lại" hay "Chạy
+    // tiếp" sinh thêm bản ghi nhưng không phải thêm một tài liệu hay lần dịch.
+    // Trang, token, chi phí thì vẫn cộng đủ mọi bản ghi.
+    stats.forEach((item, i) => {
       // Group by Model
       const model = item.model || 'Unknown';
       if (!modelData[model]) {
-        modelData[model] = { count: 0, pages: 0, tokens: 0, cost: 0 };
+        modelData[model] = { docs: new Set(), pages: 0, tokens: 0, cost: 0 };
       }
-      modelData[model].count++;
+      modelData[model].docs.add(item.documentKey || `cu:${i}`);
       modelData[model].pages += (item.pagesProcessed || 0);
       modelData[model].tokens += (item.totalTokens || 0);
       modelData[model].cost += (item.costUSD || 0);
@@ -517,10 +533,12 @@ window.DashboardUI = (() => {
       // Group by Target Language
       const lang = item.targetLang || 'Giữ nguyên';
       if (!langData[lang]) {
-        langData[lang] = 0;
+        langData[lang] = new Set();
       }
-      langData[lang]++;
+      langData[lang].add(item.runId || `cu:${i}`);
     });
+    for (const data of Object.values(modelData)) data.count = data.docs.size;
+    for (const lang of Object.keys(langData)) langData[lang] = langData[lang].size;
     
     // Render Model Breakdown Table
     const tbody = document.getElementById('dash-model-breakdown');
@@ -548,6 +566,11 @@ window.DashboardUI = (() => {
           </tr>
         `).join('') || '<tr><td colspan="2" style="text-align:center; padding: 20px; color: var(--text-secondary);">Chưa có dữ liệu</td></tr>';
     }
+  }
+
+  /** Khoá ngày theo giờ địa phương, có cả năm: "2026-12-16". */
+  function dayKey(d) {
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   }
 
   function setText(id, val) {

@@ -15,8 +15,10 @@ window.App = (() => {
     // Populate prompt templates dropdown
     const promptSelect = document.getElementById('preview-prompt-template');
     if (promptSelect && settings.promptTemplates) {
+      // Tên mẫu prompt do người dùng đặt: escape trước khi đưa vào innerHTML.
+      const esc = UIManager.escapeHtml;
       promptSelect.innerHTML = settings.promptTemplates.map(t => 
-        `<option value="${t.id}">${t.name}</option>`
+        `<option value="${esc(t.id)}">${esc(t.name)}</option>`
       ).join('');
       promptSelect.value = settings.activePromptTemplate || 'default';
     }
@@ -26,8 +28,9 @@ window.App = (() => {
     document.getElementById('btn-maximize')?.addEventListener('click', () => window.api.window.maximize());
     document.getElementById('btn-close')?.addEventListener('click', () => window.api.window.close());
 
-    // Nav items
-    document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+    // Nav items. Nút Lịch sử / Thống kê đã có listener riêng (HistoryUI,
+    // DashboardUI tự gắn khi tạo nút) — gắn thêm ở đây là showView hai lần.
+    document.querySelectorAll('.nav-item[data-view]:not(#nav-history):not(#nav-dashboard)').forEach(btn => {
       btn.addEventListener('click', async () => {
         const view = btn.dataset.view;
         // Don't navigate to preview/convert/complete via nav if no file loaded
@@ -79,7 +82,15 @@ window.App = (() => {
     });
 
     // Start convert from preview
+    // Khoá trong lúc kiểm tra kết nối / khởi động: bấm đúp (hoặc Ctrl+Enter
+    // liên tục) từng mở hai lần dịch chồng nhau và gọi API hai lần.
+    let startInProgress = false;
     document.getElementById('btn-start-convert')?.addEventListener('click', async () => {
+      if (startInProgress) return;
+      if (TranslateController.isRunning?.()) {
+        UIManager.toast('Đang có một lần dịch chạy. Hãy đợi xong hoặc bấm Huỷ trước.', 'warning');
+        return;
+      }
       let filePath = PDFRenderer.getCurrentFilePath();
       let pages = PDFRenderer.getSelectedPages();
       
@@ -87,7 +98,15 @@ window.App = (() => {
       if (!pages.length) {
         UIManager.toast('Chưa chọn trang nào', 'warning'); return;
       }
+      startInProgress = true;
+      try {
+        await startConvertFromPreview(filePath, pages);
+      } finally {
+        startInProgress = false;
+      }
+    });
 
+    async function startConvertFromPreview(filePath, pages) {
       // Update languages and prompt from the preview dropdowns to settings
       const targetLang = document.getElementById('preview-target-lang')?.value || '';
       const sourceLang = document.getElementById('preview-source-lang')?.value || 'auto';
@@ -122,8 +141,12 @@ window.App = (() => {
         return;
       }
 
-      await TranslateController.startConvert(filePath, pages);
-    });
+      // Không chờ cả lần dịch: startConvert tự đánh dấu "đang chạy" ngay
+      // trước await đầu tiên (isRunning() chặn lần bấm tiếp theo), còn khoá ở
+      // đây chỉ cần che giai đoạn kiểm tra kết nối.
+      TranslateController.startConvert(filePath, pages)
+        .catch(err => UIManager.toast(`Lỗi: ${err.message}`, 'error'));
+    }
 
     // Connect header start button to the main start button
     document.getElementById('btn-start-convert-header')?.addEventListener('click', () => {
@@ -167,11 +190,16 @@ window.App = (() => {
 
     document.getElementById('btn-open-docx')?.addEventListener('click', () => {
       const p = TranslateController.getLastOutputPath();
-      if (p) window.api.shell.openPath(p);
+      if (p) window.api.shell.openPath(p)
+        .catch(err => UIManager.toast(`Không mở được file: ${err.message}`, 'error'));
     });
     
     document.getElementById('btn-export-markdown')?.addEventListener('click', async () => {
-      const settings = await window.api.settings.load();
+      // Chế độ và ngôn ngữ của LẦN DỊCH, không phải cài đặt hiện tại (có thể
+      // đã đổi sau khi dịch xong).
+      const settings = TranslateController.getExportSettings
+        ? await TranslateController.getExportSettings()
+        : await window.api.settings.load();
       // Chế độ 2 cột: xuất ra bảng Markdown 2 cột cho khớp với file Word, dán
       // thẳng vào Excel hay Sheets vẫn ra hai cột.
       let mdContent;
@@ -194,7 +222,7 @@ window.App = (() => {
       try {
         await window.api.fs.writeFile(savePath, mdContent);
         UIManager.toast('Xuất Markdown thành công!', 'success');
-        window.api.shell.showInFolder(savePath);
+        window.api.shell.showInFolder(savePath).catch(() => { /* đã ghi xong, mở thư mục hỏng thì thôi */ });
       } catch (err) {
         UIManager.toast(`Lỗi khi xuất Markdown: ${err.message}`, 'error');
       }
@@ -202,7 +230,8 @@ window.App = (() => {
 
     document.getElementById('btn-open-folder')?.addEventListener('click', () => {
       const p = TranslateController.getLastOutputPath();
-      if (p) window.api.shell.showInFolder(p);
+      if (p) window.api.shell.showInFolder(p)
+        .catch(err => UIManager.toast(`Không mở được thư mục: ${err.message}`, 'error'));
     });
     document.getElementById('btn-convert-another')?.addEventListener('click', () => UIManager.showView('home'));
     document.getElementById('btn-clear-recent')?.addEventListener('click', async () => {
@@ -236,16 +265,26 @@ window.App = (() => {
     // Lần dịch bị đứt vì app tắt giữa chừng: ghi phần đã dịch vào Lịch sử.
     // Dọn checkpoint cũ phải chạy SAU khi khôi phục, không thì một lần dịch bỏ
     // dở 8 ngày trước bị xoá trước khi kịp vào Lịch sử.
+    // Chỉ dọn khi khôi phục KHÔNG có lần nào hỏng: dọn sau một lần khôi phục
+    // hỏng là xoá mất checkpoint chưa từng vào Lịch sử. Để lần khởi động sau
+    // thử lại.
     TranslateController.recoverUnfinishedRuns()
-      .catch(err => console.error('Lỗi khôi phục lần dịch dang dở:', err))
-      .then(() => window.api?.checkpoint?.prune?.(7))
-      .catch(() => { /* dọn dẹp hỏng thì thôi, không ảnh hưởng người dùng */ });
+      .then(res => {
+        if (res && res.failed > 0) {
+          console.warn(`Còn ${res.failed} lần dịch dang dở chưa khôi phục được — tạm không dọn checkpoint.`);
+          return;
+        }
+        return window.api?.checkpoint?.prune?.(7);
+      })
+      .catch(err => console.error('Lỗi khôi phục lần dịch dang dở:', err));
 
     // Update provider badge in sidebar
     await updateProviderBadge();
 
     // Listen for files from main process menu
     window.api.on('files:selected', (paths) => handleFilesSelected(paths));
+    // Menu Help → "Về ứng dụng" gửi nav:about; trước đây không ai nghe.
+    window.api.on('nav:about', () => UIManager.showView('about'));
 
     // ── Keyboard Shortcuts ──────────────────────────────────────
     document.addEventListener('keydown', (e) => {
@@ -319,29 +358,43 @@ window.App = (() => {
 
     const filePath = paths[0];
     const ext = filePath.split('.').pop().toLowerCase();
-    
 
-    // Save to recent files
-    const recentList = await window.api.settings.get('recentFiles') || [];
-    await window.api.settings.set('recentFiles',
-      [filePath, ...recentList.filter(f => f !== filePath)].slice(0, 50)
-    );
-
-    currentRecentPage = 1;
-    loadRecentFiles();
-
-    document.getElementById('preview-filename').textContent = filePath.split(/[\\/]/).pop();
+    // Đang dịch thì không mở tài liệu khác: lần dịch kết xuất từng trang từ
+    // tài liệu đang mở, đổi giữa chừng là dịch trang của file khác mà ghi vào
+    // lịch sử của file cũ.
+    if (window.TranslateController?.isRunning?.()) {
+      UIManager.toast('Đang dịch tài liệu — hãy đợi xong hoặc bấm Huỷ trước khi mở file khác.', 'warning');
+      return;
+    }
 
     if (ext === 'pdf') {
       UIManager.toast('Đang tải PDF...', 'info');
       try {
         const { pageCount, fileSize } = await PDFRenderer.loadFile(filePath);
+        document.getElementById('preview-filename').textContent = filePath.split(/[\\/]/).pop();
+
+        // Chỉ ghi vào "File gần đây" khi mở được thật. Ghi trước thì file hỏng,
+        // không phải PDF hay bị chặn quyền vẫn nằm đầu danh sách.
+        const recentList = await window.api.settings.get('recentFiles') || [];
+        await window.api.settings.set('recentFiles',
+          [filePath, ...recentList.filter(f => f !== filePath)].slice(0, 50)
+        );
+        currentRecentPage = 1;
+        loadRecentFiles();
+
         document.getElementById('preview-meta').textContent = `${pageCount} trang · ${UIManager.formatSize(fileSize)}`;
         
         const settings = await window.api.settings.load();
         const previewLangDropdown = document.getElementById('preview-target-lang');
         if (previewLangDropdown) {
           previewLangDropdown.value = settings.translateLanguage !== undefined ? settings.translateLanguage : 'Tiếng Việt';
+        }
+        // Khôi phục cả ngôn ngữ nguồn, không thì lần dịch sau lặng lẽ quay về
+        // "auto" dù lần trước người dùng đã chọn cụ thể.
+        const previewSourceDropdown = document.getElementById('preview-source-lang');
+        if (previewSourceDropdown && settings.sourceLanguage) {
+          previewSourceDropdown.value = settings.sourceLanguage;
+          if (previewSourceDropdown.value !== settings.sourceLanguage) previewSourceDropdown.value = 'auto';
         }
 
         // Restore canvas and thumbnails

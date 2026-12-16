@@ -25,6 +25,29 @@ window.TranslateController = (() => {
   let currentRunId = null;
   const activeRequestIds = new Set();
 
+  // Mỗi lần startConvert có một số thứ tự riêng. "Chạy tiếp" dùng lại runId cũ,
+  // nên runId không đủ để phân biệt hai lần chạy: lần cũ đang gỡ dần (sau Huỷ)
+  // không được đụng vào listener, bộ đếm hay màn hình của lần mới.
+  let runSeq = 0;
+  // Đang trong một lần dịch (từ lúc bấm bắt đầu tới khi tổng kết xong). Dùng để
+  // chặn mở tài liệu khác / bấm bắt đầu lần nữa giữa chừng.
+  let runActive = false;
+  // Lần chạy chính chưa ghi Lịch sử: token của "Thử lại" lúc này sẽ nằm trong
+  // tổng của lần chạy, không ghi thống kê riêng (tránh cộng hai lần).
+  let runAccountingPending = false;
+  // Kết quả "Thử lại" hoàn tất TRONG lúc vòng chạy chính chưa xong. Không giữ
+  // riêng thì Promise.all của vòng chính trả về kết quả lỗi ban đầu và đè mất.
+  const retryOverrides = new Map();
+  // Cấu hình, tài liệu và tổng số trang của lần chạy — để Huỷ, Lưu Word, Xuất
+  // Markdown, Thử lại dùng đúng dữ liệu của lần dịch chứ không phải cài đặt /
+  // tài liệu đang mở lúc bấm nút.
+  let runSettings = null;
+  let runFilePath = null;
+  let runTotalPages = 0;
+  let runSelectedPages = null;
+  // Promise hoàn tất khi vòng xử lý của lần chạy hiện tại kết thúc hẳn.
+  let runLoopDone = Promise.resolve();
+
   let activePreviewPageNum = null;
   const pageOutputs = {};
 
@@ -99,7 +122,11 @@ window.TranslateController = (() => {
    * If this document has an unfinished run, ask whether to continue it.
    * @returns {Promise<{runId: string, donePages: Set<number>, doneResults: Array}|null>}
    */
-  async function offerResume(filePath, selectedPages) {
+  /**
+   * @returns {Promise<{runId, donePages, doneResults}|null|'cancel'>}
+   *   'cancel' = người dùng đóng hộp thoại: không xoá gì, không gọi API.
+   */
+  async function offerResume(filePath, selectedPages, settings = {}) {
     if (!filePath || !window.api?.checkpoint?.findForFile) return null;
 
     let found;
@@ -110,14 +137,30 @@ window.TranslateController = (() => {
     }
     if (!found?.runId) return null;
 
+    // Chỉ ghép được với lần dịch cùng ngôn ngữ đích và cùng chế độ. Đổi từ
+    // tiếng Việt sang tiếng Anh, hay từ "chỉ bản dịch" sang "2 cột", rồi chạy
+    // tiếp sẽ ra một tài liệu nửa nọ nửa kia. Không khớp thì dịch mới, nhưng
+    // KHÔNG xoá checkpoint cũ (người dùng có thể quay lại cấu hình đó).
+    const meta = found.meta || {};
+    if (Object.prototype.hasOwnProperty.call(meta, 'targetLang')
+        && (meta.targetLang ?? '') !== (settings.translateLanguage ?? '')) {
+      return null;
+    }
+    if (meta.translateMode
+        && meta.translateMode !== (settings.translateMode || 'bilingual')) {
+      return null;
+    }
+
     const saved = await loadCheckpoint(found.runId);
     // Only successful pages count — a page that failed still needs doing.
     const done = saved.filter(r => !r.error && !r.skipped && r.markdown);
     const wanted = new Set(selectedPages);
     const usable = done.filter(r => wanted.has(r.page));
 
+    // Không có trang nào dùng lại được cho LẦN CHỌN TRANG NÀY (hoặc đọc lỗi):
+    // dịch mới, nhưng không tự xoá checkpoint — nó vẫn có thể có những trang
+    // đã trả tiền mà người dùng chỉ đang không chọn lần này.
     if (usable.length === 0) {
-      await clearCheckpoint(found.runId);
       return null;
     }
 
@@ -132,15 +175,18 @@ window.TranslateController = (() => {
         `Còn lại: ${remaining} trang\n\n` +
         `Chọn "Chạy tiếp" để chỉ dịch ${remaining} trang còn lại.\n` +
         `Chọn "Dịch lại từ đầu" sẽ bỏ kết quả cũ và gọi lại API cho cả ${selectedPages.length} trang.`,
-      buttons: ['Chạy tiếp', 'Dịch lại từ đầu'],
+      buttons: ['Chạy tiếp', 'Dịch lại từ đầu', 'Huỷ'],
     });
 
-    // dialog.confirm resolves truthy for the first button
-    // dialog:confirm luôn trả boolean.
-    const wantsResume = ok === true;
-    if (!wantsResume) {
+    // Ba nút: dialog:confirm trả chỉ số nút (0, 1, 2). Đóng hộp thoại = 2 =
+    // Huỷ — trước đây bị hiểu là "Dịch lại từ đầu": xoá checkpoint rồi gọi API
+    // cho cả tài liệu.
+    if (ok === 1) {
       await clearCheckpoint(found.runId);
       return null;
+    }
+    if (ok !== 0 && ok !== true) {
+      return 'cancel';
     }
 
     return {
@@ -168,15 +214,20 @@ window.TranslateController = (() => {
    * Checkpoint vẫn giữ nguyên để "Chạy tiếp" dùng tiếp, và được đánh dấu để
    * lần mở sau không ghi trùng.
    */
+  /**
+   * @returns {Promise<{failed: number}>} số lần dịch không ghi được vào Lịch
+   *   sử — nơi gọi không được dọn checkpoint nếu còn lần nào hỏng.
+   */
   async function recoverUnfinishedRuns() {
-    if (!window.api?.checkpoint?.list) return;
+    if (!window.api?.checkpoint?.list) return { failed: 0 };
 
     let runs = [];
     try {
       runs = await window.api.checkpoint.list();
     } catch {
-      return;
+      return { failed: 1 };
     }
+    let failed = 0;
 
     for (const run of runs) {
       const meta = run.meta;
@@ -191,19 +242,25 @@ window.TranslateController = (() => {
         if (!markdown) continue;
 
         const done = pages.filter(p => !p.error && !p.skipped).length;
+        // Token/chi phí của phiên bị đứt được ghi dần vào meta sau mỗi trang
+        // (saveRunUsage); trước đây ghi cứng 0 như thể không tốn gì.
+        const usage = meta.usage || {};
 
         await window.api.history.add({
           inputFile: meta.filePath || '',
           inputType: (meta.filePath || '').split('.').pop().toLowerCase() || 'pdf',
           pageCount: meta.totalPages || pages.length,
           pagesProcessed: done,
+          // Thống kê chỉ nhận phần dịch trong phiên bị đứt, không cộng lại các
+          // trang của phiên trước (Chạy tiếp).
+          pagesDelta: Math.max(0, done - (meta.resumedPageCount || 0)),
           sourceLang: meta.sourceLang || 'auto',
           targetLang: meta.targetLang || '',
           translateMode: meta.translateMode || 'bilingual',
           model: meta.model || '',
-          totalTokens: 0,
-          costUSD: 0,
-          elapsedMs: 0,
+          totalTokens: usage.totalTokens || 0,
+          costUSD: usage.costUSD || 0,
+          elapsedMs: usage.elapsedMs || 0,
           outputPath: '',
           success: false,
           status: 'interrupted',
@@ -214,9 +271,26 @@ window.TranslateController = (() => {
 
         await window.api.checkpoint.saveMeta(run.runId, { historySavedAt: Date.now() });
       } catch (err) {
+        failed++;
         console.error('Không khôi phục được lần dịch dang dở:', err);
       }
     }
+    return { failed };
+  }
+
+  /**
+   * Ghi token/chi phí/thời gian của phiên đang chạy vào meta checkpoint, để
+   * nếu app bị tắt giữa chừng thì lần mở sau vẫn ghi đúng chi phí vào Lịch sử.
+   */
+  function saveRunUsage(runId) {
+    if (!runId || !window.api?.checkpoint?.saveMeta) return;
+    window.api.checkpoint.saveMeta(runId, {
+      usage: {
+        totalTokens: totalInputTokens + totalOutputTokens,
+        costUSD: totalCostUSD,
+        elapsedMs: startTime ? Date.now() - startTime : 0,
+      },
+    }).catch(() => { /* chỉ là phao cứu sinh, không làm hỏng lần chạy */ });
   }
 
   // ── Progress cards ──────────────────────────────────────────────
@@ -404,7 +478,21 @@ window.TranslateController = (() => {
   }
 
   // ── Shared core: extract + translate a single page ──────────────
-  async function processPageCore(pageNum, buffer, settings, idSuffix = '', textContent = null) {
+  /** Trang có cặp gốc–dịch thật sự dùng được không (mảng rỗng vẫn là truthy). */
+  function hasBilingualSections(r) {
+    return Array.isArray(r?.bilingualSections)
+      && r.bilingualSections.some(sec => sec && (sec.original?.trim() || sec.translation?.trim()));
+  }
+
+  // requestId đã nhận ít nhất một chunk stream. Đã stream thì khung xem trực
+  // tiếp có đủ nội dung rồi, không nối thêm toàn văn lần nữa (in lặp đôi).
+  const streamedRequestIds = new Set();
+
+  function throwIfAborted(signal) {
+    if (signal?.aborted) throw new Error('Đã hủy');
+  }
+
+  async function processPageCore(pageNum, buffer, settings, idSuffix = '', textContent = null, signal = null) {
     ensurePageCard(pageNum);
     const card = document.getElementById(`page-card-${pageNum}`);
     const statusText = document.getElementById(`page-status-${pageNum}`);
@@ -430,15 +518,17 @@ window.TranslateController = (() => {
 
       appendPageOutput(pageNum, `--- Đang trích xuất văn bản gốc trang ${pageNum}${retryLabel} ---\n`);
 
-      result = await extractPageTextViaMain(
-        pageNum, buffer, settings,
-        createRequestId(`extract${idSuffix}`, pageNum)
-      );
+      // Huỷ trong lúc đang kết xuất ảnh thì không được gửi yêu cầu OCR nữa.
+      throwIfAborted(signal);
+      const extractRequestId = createRequestId(`extract${idSuffix}`, pageNum);
+      result = await extractPageTextViaMain(pageNum, buffer, settings, extractRequestId);
 
       if (result.error) throw new Error(result.error);
+      if (!streamedRequestIds.delete(extractRequestId)) {
+        appendPageOutput(pageNum, result.markdown + '\n');
+      }
     }
-    
-    appendPageOutput(pageNum, result.markdown + '\n');
+    if (textContent) appendPageOutput(pageNum, result.markdown + '\n');
 
     // Optional Translation Step
     if (settings.translateLanguage && settings.translateLanguage !== '') {
@@ -454,23 +544,29 @@ window.TranslateController = (() => {
         appendPageOutput(pageNum, `\n\n--- Bản dịch trang ${pageNum} (${settings.translateLanguage}) ---\n\n`);
       }
 
+      // Huỷ giữa bước OCR và bước dịch: không gửi thêm yêu cầu dịch.
+      throwIfAborted(signal);
+      const translateRequestId = createRequestId(`translate${idSuffix}`, pageNum);
       const translateResult = await translatePageViaMain({
         pageNum,
         text: result.markdown,
         targetLang: settings.translateLanguage,
         settings,
-        requestId: createRequestId(`translate${idSuffix}`, pageNum),
+        requestId: translateRequestId,
       });
 
       if (!translateResult) throw new Error('Bản dịch rỗng');
 
-      if (wantsBilingual(settings) && translateResult.bilingualSections) {
-        result.markdown = translateResult.text;
+      const translatedText = typeof translateResult === 'string' ? translateResult : translateResult.text;
+      if (wantsBilingual(settings) && hasBilingualSections(translateResult)) {
+        result.markdown = translatedText || '';
         result.bilingualSections = translateResult.bilingualSections;
       } else {
-        result.markdown = typeof translateResult === 'string' ? translateResult : translateResult.text;
+        result.markdown = translatedText;
       }
-      appendPageOutput(pageNum, result.markdown + '\n');
+      if (!streamedRequestIds.delete(translateRequestId)) {
+        appendPageOutput(pageNum, result.markdown + '\n');
+      }
     }
 
     successPageCount++;
@@ -519,7 +615,9 @@ window.TranslateController = (() => {
     const parts = [];
     for (const r of results) {
       if (r.skipped || r.error) continue;
-      if (r.bilingualSections) {
+      // Mảng rỗng vẫn là truthy: trước đây đi vào nhánh này, không ghi gì và
+      // bỏ luôn r.markdown dự phòng, nên trang biến mất khỏi Lịch sử.
+      if (hasBilingualSections(r)) {
         for (const sec of r.bilingualSections) {
           if (sec.original) parts.push(`${sec.original}\n\n`);
           if (sec.translation) parts.push(`*${sec.translation}*\n\n`);
@@ -535,28 +633,75 @@ window.TranslateController = (() => {
   }
 
   async function startConvert(filePath, selectedPages) {
-    const settings = await window.api.settings.load();
-    UIManager.showView('convert');
+    // Một lần dịch đang chạy thật sự (chưa huỷ, chưa tổng kết) thì không cho
+    // bắt đầu lần thứ hai chồng lên: hai lần chạy dùng chung bộ đếm, listener
+    // và checkpoint sẽ phá dữ liệu của nhau.
+    if (isRunning()) {
+      UIManager.toast('Đang có một lần dịch chạy. Hãy đợi xong hoặc bấm Huỷ trước.', 'warning');
+      return;
+    }
+    const mySeq = ++runSeq;
+    runActive = true;
+    runAccountingPending = true;
+    // Chiếm chỗ ngay từ đầu: Huỷ bấm trong lúc đang hỏi "Chạy tiếp" vẫn phải
+    // chờ được lần chạy này.
+    let finishLoop;
+    runLoopDone = new Promise(r => { finishLoop = r; });
 
     // ── CRITICAL: Kill any previous run before starting ──────────
     // If a prior conversion is still in-flight (e.g. user cancelled doc A
     // and immediately started doc B), we must ensure ALL stale requests
     // are fully aborted and listeners are removed before proceeding.
+    // Đặt về null ngay (trước mọi await) để isRunning() chặn lần bấm thứ hai
+    // trong lúc lần này còn đang đọc cài đặt / hỏi "Chạy tiếp".
     if (abortController && !abortController.signal.aborted) {
       abortController.abort();
     }
+    abortController = null;
+
+    let settings;
+    try {
+      settings = await window.api.settings.load();
+    } catch (err) {
+      runActive = false;
+      runAccountingPending = false;
+      finishLoop();
+      UIManager.toast(`Lỗi: ${err.message}`, 'error');
+      return;
+    }
+    UIManager.showView('convert');
+
     window.api.ai.abortAll();
     window.api.removeAllListeners('extract:chunk');
     window.api.removeAllListeners('translate:chunk');
     window.api.removeAllListeners('usage:stats');
     activeRequestIds.clear();
+    streamedRequestIds.clear();
+    retryOverrides.clear();
 
     // Offer to continue an earlier run on this same document instead of paying
     // for every page again. Declining starts fresh and drops the old checkpoint.
-    const resumed = await offerResume(filePath, selectedPages);
+    let resumed;
+    try {
+      resumed = await offerResume(filePath, selectedPages, settings);
+    } catch {
+      resumed = null;
+    }
+    if (resumed === 'cancel' || mySeq !== runSeq) {
+      // Đóng hộp thoại = không làm gì cả: không xoá checkpoint, không gọi API.
+      if (mySeq !== runSeq) return;
+      runActive = false;
+      runAccountingPending = false;
+      finishLoop();
+      UIManager.showView('preview');
+      return;
+    }
 
     abortController = new AbortController();
+    const myController = abortController;
     isPaused = false;
+    const pauseBtn = document.getElementById('btn-pause-resume');
+    if (pauseBtn) pauseBtn.textContent = '⏸ Tạm dừng';
     startTime = Date.now();
     lastOutputPath = null;
     currentRunId = resumed ? resumed.runId : createRunId();
@@ -572,6 +717,12 @@ window.TranslateController = (() => {
     totalInputTokens = 0;
     totalOutputTokens = 0;
     totalCostUSD = 0;
+    updateUsageDisplay();
+    runSettings = settings;
+    runFilePath = filePath;
+    runTotalPages = selectedPages.length;
+    runSelectedPages = [...selectedPages];
+    lastInputPath = filePath;
 
     // Capture the runId for this specific conversion so that listeners
     // can reject stale data if a new run starts before this one finishes.
@@ -579,28 +730,36 @@ window.TranslateController = (() => {
 
     // Register event listeners dynamically for this conversion run
     window.api.on('extract:chunk', ({ requestId, chunk }) => {
-      if (currentRunId !== thisRunId) return; // Stale run — drop
+      if (runSeq !== mySeq) return; // Stale run — drop
       if (!activeRequestIds.has(requestId)) return;
       const parts = requestId.split(':');
       const pageNum = parseInt(parts[2]);
       if (!isNaN(pageNum)) {
+        streamedRequestIds.add(requestId);
         appendPageOutput(pageNum, chunk);
       }
     });
 
     window.api.on('translate:chunk', ({ requestId, chunk }) => {
-      if (currentRunId !== thisRunId) return; // Stale run — drop
+      if (runSeq !== mySeq) return; // Stale run — drop
       if (!activeRequestIds.has(requestId)) return;
       const parts = requestId.split(':');
       const pageNum = parseInt(parts[2]);
       if (!isNaN(pageNum)) {
+        streamedRequestIds.add(requestId);
         appendPageOutput(pageNum, chunk);
       }
     });
 
-    window.api.on('usage:stats', ({ usageStats }) => {
-      if (currentRunId !== thisRunId) return; // Stale run — drop
+    window.api.on('usage:stats', ({ usageStats, requestId }) => {
+      if (runSeq !== mySeq) return; // Stale run — drop
       if (!usageStats) return;
+      // Chỉ nhận yêu cầu của chính lần chạy này. Yêu cầu "Thử lại" có listener
+      // riêng (retryPage) — nhận cả ở đây là cộng token/chi phí hai lần.
+      if (typeof requestId === 'string') {
+        const [rid, type] = requestId.split(':');
+        if (rid !== thisRunId || (type || '').endsWith('-retry')) return;
+      }
       totalInputTokens += usageStats.inputTokens || 0;
       totalOutputTokens += usageStats.outputTokens || 0;
       totalCostUSD += usageStats.costUSD || 0;
@@ -668,6 +827,10 @@ window.TranslateController = (() => {
         // Chạy tiếp sinh thêm trang mới, nên lần dịch này lại cần được ghi
         // vào Lịch sử nếu bị đứt.
         historySavedAt: null,
+        // Số trang lấy lại từ phiên trước và chi phí của phiên này, để khôi
+        // phục sau sự cố không cộng trùng trang hay ghi chi phí bằng 0.
+        resumedPageCount: resumed ? resumed.doneResults.length : 0,
+        usage: { totalTokens: 0, costUSD: 0, elapsedMs: 0 },
       }).catch(() => { /* metadata is a convenience, never fail the run over it */ });
     }
 
@@ -688,13 +851,15 @@ window.TranslateController = (() => {
       let pageItems = [];
 
       if (ext === 'pdf') {
-        // Step 1: Just get the list of pages. Rendering will happen on-demand per page
-        pageItems = PDFRenderer.getSelectedPages()
+        // Step 1: Just get the list of pages. Rendering will happen on-demand per page.
+        // Dùng đúng danh sách trang được truyền vào, không đọc lại lựa chọn
+        // hiện tại của PDFRenderer (có thể đã đổi).
+        pageItems = selectedPages
           .filter(p => !resumed || !resumed.donePages.has(p))
           .map(p => ({ pageNum: p, buffer: null, textContent: null }));
       }
 
-      if (abortController.signal.aborted) return;
+      if (myController.signal.aborted) return;
 
       // Step 2: Extract and translate pages using worker pool queue
       document.getElementById('convert-status').textContent = 'Đang đọc và dịch tài liệu bằng AI...';
@@ -704,20 +869,27 @@ window.TranslateController = (() => {
         try {
           let currentBuffer = buffer;
           if (ext === 'pdf' && !currentBuffer) {
+             throwIfAborted(myController.signal);
              updateProgress(peakProgress, `📸 Đang kết xuất hình ảnh trang ${pageNum}/${total}...`);
              currentBuffer = await window.PDFRenderer.renderPageForOCR(pageNum, dpi);
           }
           updateProgress(peakProgress, `⚡ Đang xử lý trang ${pageNum}/${total}...`);
-          const result = await processPageCore(pageNum, currentBuffer, settings, '', textContent);
+          const result = await processPageCore(pageNum, currentBuffer, settings, '', textContent, myController.signal);
           currentBuffer = null; // Free memory
 
           // Persist before anything else can go wrong with the rest of the run.
           await saveCheckpoint(result);
+          saveRunUsage(thisRunId);
 
           advancePageProgress(pageStart);
 
           return result;
         } catch (err) {
+          // Trang dừng vì người dùng bấm Huỷ không phải trang lỗi: không ghi
+          // bản ghi lỗi vào checkpoint, không hiện nút Thử lại.
+          if (myController.signal.aborted) {
+            return { page: pageNum, markdown: '', skipped: false, error: 'Đã hủy', aborted: true };
+          }
           ensurePageCard(pageNum);
           const card = document.getElementById(`page-card-${pageNum}`);
           const statusText = document.getElementById(`page-status-${pageNum}`);
@@ -750,10 +922,10 @@ window.TranslateController = (() => {
       const requestDelayMs = (settings.requestDelaySec ?? 2) * 1000;
 
       for (const item of pageItems) {
-        if (abortController.signal.aborted) break;
+        if (myController.signal.aborted) break;
 
         // Wait if paused
-        while (isPaused && !abortController.signal.aborted) {
+        while (isPaused && !myController.signal.aborted) {
           await sleep(500);
         }
 
@@ -764,10 +936,10 @@ window.TranslateController = (() => {
 
         // Bam Tam dung trong luc dang cho delay thi truoc day trang van bi
         // phong di — nguoi dung thay da dung ma API van bi goi them.
-        while (isPaused && !abortController.signal.aborted) {
+        while (isPaused && !myController.signal.aborted) {
           await sleep(500);
         }
-        if (abortController.signal.aborted) break;
+        if (myController.signal.aborted) break;
 
         const taskPromise = Promise.resolve().then(() => processPage(item));
         results.push(taskPromise);
@@ -784,18 +956,21 @@ window.TranslateController = (() => {
       const pageResults = await Promise.all(results);
       // Guard: if cancelled while awaiting final promises, bail out immediately.
       // What was finished is already on disk — recoverable rather than discarded.
-      if (abortController.signal.aborted) {
-        const saved = await loadCheckpoint(thisRunId);
-        if (saved.length > 0) {
-          currentPageResults = saved;
-          console.log(`[checkpoint] giữ lại ${saved.length} trang đã dịch xong trước khi huỷ`);
-        }
-        return;
-      }
+      // Phần tổng kết khi huỷ do handleCancellationImmediate làm, sau khi chờ
+      // vòng này kết thúc (runLoopDone).
+      if (myController.signal.aborted) return;
 
       // Pages recovered from a checkpoint were never re-run, so they are absent
       // from pageResults — merge them back in or a resumed run loses them.
       if (resumed) pageResults.push(...resumed.doneResults);
+
+      // "Thử lại" xong trong lúc vòng chính còn chạy: kết quả thử lại thắng
+      // kết quả lỗi ban đầu, không thì trang vừa sửa biến mất khỏi Word/Lịch sử.
+      for (let i = 0; i < pageResults.length; i++) {
+        const override = retryOverrides.get(pageResults[i].page);
+        if (override && !override.error && !override.skipped) pageResults[i] = override;
+      }
+      retryOverrides.clear();
 
       // Ensure results are sorted numerically by page number
       pageResults.sort((a, b) => a.page - b.page);
@@ -817,7 +992,11 @@ window.TranslateController = (() => {
 
       // Save history immediately (outputPath starts empty)
       // Guard: double-check we haven't been aborted between the promise resolution and here
-      if (abortController.signal.aborted) return;
+      if (myController.signal.aborted) return;
+      // Từ đây lần chạy đã xong, chỉ còn tổng kết: Huỷ / Esc trong 5 giây chờ
+      // chuyển màn hình không được ghi thêm một bản "đã huỷ" nữa.
+      abortController = null;
+      let historyError = null;
       try {
         currentHistoryId = await window.api.history.add({
           inputFile: filePath,
@@ -842,14 +1021,22 @@ window.TranslateController = (() => {
           pageNumbers: lastPageNumbers
         });
       } catch (err) {
+        historyError = err;
         console.error('Không thể lưu lịch sử:', err);
       }
+      runAccountingPending = false;
 
       // Chỉ xoá checkpoint SAU khi lịch sử đã lưu xong. Trước đây xoá ngay khi
       // dịch xong, nên app sập giữa lúc lưu là mất trắng 2500 trang vừa trả
       // tiền API. Nếu lưu lịch sử hỏng thì giữ checkpoint lại để còn chạy tiếp.
-      if (currentHistoryId) {
+      // Còn trang lỗi (partial) cũng giữ, để mở lại tài liệu vẫn "Chạy tiếp"
+      // được đúng những trang lỗi; đánh dấu đã ghi Lịch sử để lần khởi động
+      // sau không ghi trùng một mục "gián đoạn".
+      if (currentHistoryId && runStatus === 'completed') {
         await clearCheckpoint(thisRunId);
+      } else if (currentHistoryId) {
+        window.api.checkpoint?.saveMeta?.(thisRunId, { historySavedAt: Date.now() })
+          .catch(() => { /* bỏ qua */ });
       } else {
         console.warn('[checkpoint] giữ lại vì chưa lưu được lịch sử');
       }
@@ -860,11 +1047,12 @@ window.TranslateController = (() => {
       document.getElementById('stat-pages').textContent = pageResults.length;
       document.getElementById('stat-time').textContent = UIManager.formatTime(elapsed);
       
+      const isPartial = runStatus !== 'completed';
       const successValEl = document.getElementById('stat-success');
       if (successValEl) {
         successValEl.textContent = `${pct}%`;
-        successValEl.classList.remove('text-danger');
-        successValEl.classList.add('text-success');
+        successValEl.classList.remove('text-danger', 'text-success', 'text-warning');
+        successValEl.classList.add(successCount === 0 ? 'text-danger' : (isPartial ? 'text-warning' : 'text-success'));
       }
 
       // Display cost
@@ -887,12 +1075,20 @@ window.TranslateController = (() => {
 
       const completeTitle = document.getElementById('complete-title');
       if (completeTitle) {
-        completeTitle.innerHTML = `<span style="font-style: italic; color: var(--accent);">Bản dịch</span> đã sẵn sàng.`;
+        completeTitle.innerHTML = isPartial
+          ? `<span style="font-style: italic; color: var(--warning);">Bản dịch</span> chưa trọn vẹn.`
+          : `<span style="font-style: italic; color: var(--accent);">Bản dịch</span> đã sẵn sàng.`;
       }
 
+      // Có trang lỗi thì nói rõ, đừng báo "thành công" như dịch trọn vẹn.
+      const failedCount = pageResults.length - successCount;
+      let subtitle = isPartial
+        ? `Hoàn tất một phần: ${successCount}/${pageResults.length} trang dịch xong, ${failedCount} trang lỗi. Phần đã dịch được giữ lại — mở lại tài liệu này và chọn "Chạy tiếp" để chỉ dịch lại các trang lỗi.`
+        : 'Đã dịch thuật tài liệu thành công.';
+      if (historyError) subtitle += ' Không lưu được vào Lịch sử — hãy lưu file Word ngay.';
       const completeSubtitle = document.getElementById('complete-subtitle');
       if (completeSubtitle) {
-        completeSubtitle.textContent = 'Đã dịch thuật tài liệu thành công.';
+        completeSubtitle.textContent = subtitle;
       }
 
       document.getElementById('translate-pulse').style.display = 'none';
@@ -914,9 +1110,17 @@ window.TranslateController = (() => {
 
       // Wait 5 seconds to let the user review the final translation details
       await sleep(5000);
+      // Một lần dịch mới đã bắt đầu trong 5 giây đó: không giành màn hình.
+      if (runSeq !== mySeq) return;
 
       UIManager.showView('complete');
-      UIManager.toast('Dịch thuật thành công và đã lưu lịch sử!', 'success');
+      if (historyError) {
+        UIManager.toast(`Dịch xong nhưng không lưu được Lịch sử: ${historyError.message}`, 'error', 8000);
+      } else if (isPartial) {
+        UIManager.toast(`Xong ${successCount}/${pageResults.length} trang — ${failedCount} trang lỗi.`, 'warning', 6000);
+      } else {
+        UIManager.toast('Dịch thuật thành công và đã lưu lịch sử!', 'success');
+      }
 
       // Desktop notification
       try {
@@ -933,20 +1137,27 @@ window.TranslateController = (() => {
       );
 
     } catch (err) {
-      if (abortController?.signal?.aborted) {
+      if (myController.signal.aborted || runSeq !== mySeq) {
         return;
       }
       UIManager.toast(`Lỗi: ${err.message}`, 'error');
       UIManager.showView('preview');
     } finally {
-      activeRequestIds.clear();
-      const pulse = document.getElementById('translate-pulse');
-      if (pulse) pulse.style.display = 'none';
+      finishLoop();
+      // Lần chạy cũ đang gỡ (sau Huỷ) không được dọn listener / request của
+      // lần chạy mới đã bắt đầu.
+      if (runSeq === mySeq) {
+        runActive = false;
+        if (!myController.signal.aborted) runAccountingPending = false;
+        activeRequestIds.clear();
+        const pulse = document.getElementById('translate-pulse');
+        if (pulse) pulse.style.display = 'none';
 
-      // Clean up event listeners to prevent leaks
-      window.api.removeAllListeners('extract:chunk');
-      window.api.removeAllListeners('translate:chunk');
-      window.api.removeAllListeners('usage:stats');
+        // Clean up event listeners to prevent leaks
+        window.api.removeAllListeners('extract:chunk');
+        window.api.removeAllListeners('translate:chunk');
+        window.api.removeAllListeners('usage:stats');
+      }
     }
   }
 
@@ -959,8 +1170,10 @@ window.TranslateController = (() => {
       return false;
     }
 
-    const settings = await window.api.settings.load();
-    const activeFilePath = PDFRenderer.getCurrentFilePath() || '';
+    const settings = await getExportSettings();
+    // Tên gợi ý theo tài liệu ĐÃ DỊCH, không theo tài liệu đang mở (có thể đã
+    // đổi sau khi dịch xong).
+    const activeFilePath = lastInputPath || PDFRenderer.getCurrentFilePath() || '';
     const baseName = activeFilePath
       ? activeFilePath.split(/[\\/]/).pop().replace(/\.[^/.]+$/, '.docx')
       : 'output.docx';
@@ -999,8 +1212,31 @@ window.TranslateController = (() => {
     }
   }
 
+  /**
+   * Cài đặt dùng khi xuất file: lấy cài đặt hiện tại cho phần trình bày (font,
+   * cỡ chữ, khổ giấy) nhưng giữ ngôn ngữ và chế độ của LẦN DỊCH — đổi chế độ
+   * sau khi dịch xong rồi mới lưu sẽ ra file không khớp với dữ liệu đã dịch.
+   */
+  async function getExportSettings() {
+    const current = await window.api.settings.load();
+    if (!runSettings) return current;
+    return {
+      ...current,
+      translateMode: runSettings.translateMode,
+      bilingual: runSettings.bilingual,
+      translateLanguage: runSettings.translateLanguage,
+      sourceLanguage: runSettings.sourceLanguage,
+    };
+  }
+
   // ── Retry a single page (updates currentPageResults for DOCX re-generation) ──
   async function retryPage(pageNum, settings) {
+    // Thử lại phải kết xuất trang từ ĐÚNG tài liệu của lần dịch. Đã mở tài
+    // liệu khác thì trang N bây giờ là trang của file khác.
+    if (runFilePath && PDFRenderer.getCurrentFilePath() !== runFilePath) {
+      UIManager.toast('Tài liệu đang mở không phải tài liệu của lần dịch này — mở lại đúng file để thử lại.', 'error');
+      return;
+    }
     const retryBtn = document.getElementById(`page-btn-retry-${pageNum}`);
     if (retryBtn) retryBtn.style.display = 'none';
     pageOutputs[pageNum] = ''; // Reset log
@@ -1013,8 +1249,12 @@ window.TranslateController = (() => {
     // không cắt mất listener của lần chạy đang diễn ra.
     let retryTokens = 0;
     let retryCostUSD = 0;
-    const onRetryUsage = ({ usageStats }) => {
+    // Chỉ nhận usage của CHÍNH yêu cầu thử lại trang này. Không lọc thì token
+    // của các trang khác đang chạy bị cộng vào (và listener chính cũng cộng).
+    const retryIdPattern = new RegExp(`:(extract|translate)-retry:${pageNum}$`);
+    const onRetryUsage = ({ usageStats, requestId }) => {
       if (!usageStats) return;
+      if (typeof requestId !== 'string' || !retryIdPattern.test(requestId)) return;
       const inTok = usageStats.inputTokens || 0;
       const outTok = usageStats.outputTokens || 0;
       retryTokens += inTok + outTok;
@@ -1030,11 +1270,12 @@ window.TranslateController = (() => {
     // một trang dịch được, không thì bấm Thử lại nhiều lần sẽ thổi phồng số.
     const prevResult = currentPageResults.find(r => r.page === pageNum);
     const prevFailed = !prevResult || !!prevResult.error || !!prevResult.skipped;
+    const filePath = runFilePath || PDFRenderer.getCurrentFilePath();
+    let result = null;
 
     try {
       let buffer = null;
       let textContent = null;
-      const filePath = PDFRenderer.getCurrentFilePath();
       const ext = filePath ? filePath.split('.').pop().toLowerCase() : 'pdf';
       
       if (ext === 'pdf') {
@@ -1043,10 +1284,12 @@ window.TranslateController = (() => {
         throw new Error('Định dạng không được hỗ trợ');
       }
 
-      const result = await processPageCore(pageNum, buffer, settings, '-retry', null);
+      result = await processPageCore(pageNum, buffer, settings, '-retry', null);
 
       // A later line for the same page supersedes the earlier failure on read.
       await saveCheckpoint(result);
+      // Vòng chính chưa xong: ghi lại để nó không đè kết quả này khi tổng kết.
+      if (runActive) retryOverrides.set(pageNum, result);
 
       // Update stored results so DOCX output will be correct
       const idx = currentPageResults.findIndex(r => r.page === pageNum);
@@ -1081,27 +1324,10 @@ window.TranslateController = (() => {
         }
       }
 
-      // Mỗi bản ghi thống kê là một phiên xử lý. Cập nhật Lịch sử không chạm
-      // tới Thống kê, nên phải ghi riêng phần vừa phát sinh ở đây.
-      const gainedPage = prevFailed && !result.error && !result.skipped ? 1 : 0;
-      if (retryTokens > 0 || gainedPage) {
-        try {
-          await window.api.stats.add({
-            inputFile: filePath,
-            runId: currentRunId,
-            status: 'retry',
-            pageCount: 0,
-            pagesProcessed: gainedPage,
-            sourceLang: settings.sourceLanguage || 'auto',
-            targetLang: settings.translateLanguage,
-            model: ProviderUtils.resolveProviderModel(settings),
-            totalTokens: retryTokens,
-            costUSD: retryCostUSD,
-            success: !result.error && !result.skipped,
-          });
-        } catch (err) {
-          console.warn('Không ghi được thống kê khi thử lại:', err.message);
-        }
+      // Mọi trang đã xong sau khi thử lại, và lần chạy đã ghi Lịch sử: không
+      // còn gì để "Chạy tiếp", dọn checkpoint.
+      if (!runActive && currentHistoryId && successCount === currentPageResults.length) {
+        await clearCheckpoint(currentRunId);
       }
 
       UIManager.toast(`Đã thử lại thành công trang ${pageNum}`, 'success');
@@ -1118,6 +1344,33 @@ window.TranslateController = (() => {
       appendPageOutput(pageNum, `\n\n[Lỗi xử lý trang: ${err.message}]\n`);
     } finally {
       window.api.off('usage:stats', onRetryUsage);
+
+      // Mỗi bản ghi thống kê là một phiên xử lý. Cập nhật Lịch sử không chạm
+      // tới Thống kê, nên phải ghi riêng phần vừa phát sinh ở đây — kể cả khi
+      // thử lại hỏng sau bước OCR (token OCR vẫn đã bị tính tiền).
+      // Lần chạy chính chưa ghi Lịch sử thì token thử lại đã nằm trong tổng
+      // của nó, ghi thêm ở đây là cộng hai lần.
+      const ok = !!result && !result.error && !result.skipped;
+      const gainedPage = prevFailed && ok ? 1 : 0;
+      if (!runAccountingPending && (retryTokens > 0 || gainedPage)) {
+        try {
+          await window.api.stats.add({
+            inputFile: filePath,
+            runId: currentRunId,
+            status: 'retry',
+            pageCount: 0,
+            pagesProcessed: gainedPage,
+            sourceLang: settings.sourceLanguage || 'auto',
+            targetLang: settings.translateLanguage,
+            model: ProviderUtils.resolveProviderModel(settings),
+            totalTokens: retryTokens,
+            costUSD: retryCostUSD,
+            success: ok,
+          });
+        } catch (err) {
+          console.warn('Không ghi được thống kê khi thử lại:', err.message);
+        }
+      }
     }
   }
 
@@ -1221,29 +1474,40 @@ window.TranslateController = (() => {
     return `${currentRunId}:${type}:${pageNum}`;
   }
 
-  async function handleCancellationImmediate() {
+  async function handleCancellationImmediate(mySeq) {
     try {
-      // Wait a brief moment to allow any pending IPC token/cost updates to register
-      await sleep(300);
+      // Chờ vòng xử lý dừng hẳn (các trang đang chạy bị huỷ, checkpoint đã ghi
+      // xong) rồi mới tổng kết — trước đây tổng kết ngay, nên số trang, token và
+      // checkpoint có thể chưa đồng bộ. Có trần thời gian để không treo màn hình
+      // nếu một bước kết xuất không chịu dừng.
+      await Promise.race([runLoopDone, new Promise(r => setTimeout(r, 15000))]);
+      // Thêm một nhịp ngắn cho các sự kiện usage:stats còn trên đường về. Dùng
+      // setTimeout thật: sleep() trả về ngay khi đã huỷ.
+      await new Promise(r => setTimeout(r, 300));
+      // Một lần dịch mới đã bắt đầu trong lúc chờ: không ghi đè màn hình của nó.
+      if (mySeq !== runSeq) return;
 
-      const selected = PDFRenderer.getSelectedPages();
-      const total = (selected && selected.length) ? selected.length : 1;
+      const total = runTotalPages || 1;
       
       const successCount = successPageCount;
-      const settings = await window.api.settings.load();
+      const settings = runSettings || await window.api.settings.load();
 
       // Ghi lần dịch dang dở vào Lịch sử. Trước đây huỷ giữa chừng là không có
       // dấu vết nào trong Lịch sử: phần đã dịch nằm trong checkpoint nên không
       // mất, nhưng người dùng không nhìn thấy và không xuất file được.
-      const savedPages = await loadCheckpoint(currentRunId);
+      // Chỉ tính các trang trong lần chọn này, và chỉ trang dịch xong mới là
+      // "có kết quả" (bản ghi lỗi không đáng một mục Lịch sử).
+      const selectedSet = runSelectedPages ? new Set(runSelectedPages) : null;
+      const savedPages = (await loadCheckpoint(currentRunId))
+        .filter(r => !selectedSet || selectedSet.has(r.page));
       savedPages.sort((a, b) => a.page - b.page);
-      const hasPartialResult = savedPages.length > 0;
+      const hasPartialResult = savedPages.some(r => !r.error && !r.skipped);
 
       if (hasPartialResult) {
         currentPageResults = savedPages;
         lastFullMarkdown = buildFullMarkdown(savedPages);
         lastPageNumbers = collectPageNumbers(savedPages);
-        lastInputPath = PDFRenderer.getCurrentFilePath();
+        lastInputPath = runFilePath || PDFRenderer.getCurrentFilePath();
         lastOutputPath = null;
 
         try {
@@ -1274,13 +1538,14 @@ window.TranslateController = (() => {
           console.error('Không thể lưu lịch sử lần dịch đã huỷ:', err);
         }
       }
+      runAccountingPending = false;
 
       // Thống kê: history:add đã cộng token và chi phí vào thống kê rồi, nên
       // chỉ tự cộng khi không lưu được mục lịch sử nào.
       if (!currentHistoryId && totalInputTokens + totalOutputTokens > 0) {
         try {
           await window.api.stats.add({
-            inputFile: lastInputPath || PDFRenderer.getCurrentFilePath(),
+            inputFile: runFilePath || lastInputPath || PDFRenderer.getCurrentFilePath(),
             runId: currentRunId,
             status: 'cancelled',
             pageCount: total,
@@ -1367,17 +1632,22 @@ window.TranslateController = (() => {
     }
   }
 
+  /** Có lần dịch đang chạy hoặc đang khởi động (chưa huỷ, chưa xong hẳn). */
+  function isRunning() {
+    return runActive && !(abortController && abortController.signal.aborted);
+  }
+
   function cancel() {
     if (abortController && !abortController.signal.aborted) {
       abortController.abort();
       // Abort all in-flight AI requests in main process
       window.api.ai.abortAll();
-      // Immediately clean up listeners so no stale data leaks into a future run
-      activeRequestIds.clear();
+      // Gỡ listener chunk ngay. Listener usage:stats thì giữ lại tới khi vòng
+      // chạy kết thúc (startConvert tự gỡ trong finally) để token của các yêu
+      // cầu vừa xong kịp được cộng vào trước khi tổng kết.
       window.api.removeAllListeners('extract:chunk');
       window.api.removeAllListeners('translate:chunk');
-      window.api.removeAllListeners('usage:stats');
-      handleCancellationImmediate();
+      handleCancellationImmediate(runSeq);
     }
   }
   function togglePause() {
@@ -1398,6 +1668,10 @@ window.TranslateController = (() => {
     getLastOutputPath: () => lastOutputPath,
     getFullMarkdown: () => lastFullMarkdown,
     getLastInputPath: () => lastInputPath,
+    // Lần dịch đang chạy (chưa huỷ, chưa tổng kết): app.js dựa vào đây để
+    // chặn mở tài liệu khác giữa chừng.
+    isRunning,
+    getExportSettings,
     // Xuất .md cần kết quả từng trang (có cặp gốc–dịch) để dựng bảng 2 cột,
     // chuỗi markdown đã ghép không tách ngược ra được nữa.
     getPageResults: () => currentPageResults

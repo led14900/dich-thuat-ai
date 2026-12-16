@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { credit, usd, MODE_LABEL } from '@/components/format';
@@ -8,8 +8,11 @@ import { IconUpload, IconFile, IconChevron, Spinner } from '@/components/Icons';
 const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
 const ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png,.webp,.txt,.md';
+const ACCEPT_RE = /\.(pdf|docx|jpe?g|png|webp|txt|md)$/i;
+const VISUAL_RE = /\.(pdf|jpe?g|png|webp)$/i;
 
-export default function TranslateForm({ models, languages, templates, balance }) {
+export default function TranslateForm({ models, languages, templates, balance, maxMb }) {
+  const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
   const [tab, setTab] = useState('file');
@@ -30,11 +33,25 @@ export default function TranslateForm({ models, languages, templates, balance })
 
   const set = (k) => (e) => setOpts(o => ({ ...o, [k]: e.target.value }));
   const model = models.find(m => m.id === opts.modelId);
-  const isVisual = file && /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
+  const isVisual = tab === 'file' && !!file && VISUAL_RE.test(file.name);
+  // PDF/ảnh cần model đọc được ảnh: model không đọc được thì khoá lại.
+  const usable = (m) => !isVisual || m.vision;
+  const noVisionModel = isVisual && !models.some(m => m.vision);
+
+  // Đổi sang PDF/ảnh mà model đang chọn không đọc được ảnh: tự chọn model đọc được đầu tiên.
+  useEffect(() => {
+    if (!isVisual || model?.vision) return;
+    const ok = models.find(m => m.vision);
+    if (ok) setOpts(o => ({ ...o, modelId: ok.id }));
+  }, [isVisual, model, models]);
 
   function pick(f) {
     if (!f) return;
     setError('');
+    // Kiểm tra trước khi tải lên (kéo thả không qua bộ lọc "accept" của hộp chọn file).
+    if (!ACCEPT_RE.test(f.name)) return setError('Định dạng chưa hỗ trợ. Hãy chọn PDF, Word .docx, ảnh JPG/PNG/WEBP hoặc TXT.');
+    if (!f.size) return setError('File rỗng, hãy chọn file khác.');
+    if (maxMb > 0 && f.size > maxMb * 1024 * 1024) return setError(`File quá lớn (tối đa ${maxMb} MB).`);
     setFile(f);
   }
 
@@ -43,6 +60,7 @@ export default function TranslateForm({ models, languages, templates, balance })
     setError('');
     if (tab === 'file' && !file) return setError('Hãy chọn tài liệu cần dịch.');
     if (tab === 'text' && text.trim().length < 2) return setError('Hãy dán văn bản cần dịch.');
+    if (model && !usable(model)) return setError('Model này không đọc được PDF/ảnh. Hãy chọn model khác.');
     setBusy(true);
     const fd = new FormData();
     Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
@@ -56,10 +74,12 @@ export default function TranslateForm({ models, languages, templates, balance })
         x.onload = () => {
           let d = {};
           try { d = JSON.parse(x.responseText); } catch {}
-          if (x.status >= 200 && x.status < 300) resolve(d);
+          if (x.status >= 200 && x.status < 300 && d.jobId) resolve(d);
+          else if (x.status >= 200 && x.status < 300) reject(new Error('Máy chủ trả kết quả lạ. Xem danh sách tài liệu gần đây trước khi gửi lại.'));
           else reject(new Error(d.error || 'Không tạo được yêu cầu dịch'));
         };
         x.onerror = () => reject(new Error('Mất kết nối, vui lòng thử lại.'));
+        x.onabort = () => reject(new Error('Đã dừng tải lên.'));
         x.send(fd);
       });
       router.push(`/app/jobs/${data.jobId}`);
@@ -116,47 +136,48 @@ export default function TranslateForm({ models, languages, templates, balance })
           )}
         </div>
       ) : (
-        <textarea className="input mt-4 min-h-44 font-mono" value={text} onChange={e => setText(e.target.value)}
+        <textarea className="input mt-4 min-h-44 font-mono" aria-label="Văn bản cần dịch" value={text} onChange={e => setText(e.target.value)}
           placeholder="Dán văn bản cần dịch (hỗ trợ Markdown)…" />
       )}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="label">Dịch sang</label>
-          <select className="input" value={opts.targetLang} onChange={set('targetLang')}>
+          <label className="label" htmlFor={`${uid}-to`}>Dịch sang</label>
+          <select id={`${uid}-to`} className="input" value={opts.targetLang} onChange={set('targetLang')}>
             {languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
         <div>
-          <label className="label">Từ ngôn ngữ</label>
-          <select className="input" value={opts.sourceLang} onChange={set('sourceLang')}>
+          <label className="label" htmlFor={`${uid}-from`}>Từ ngôn ngữ</label>
+          <select id={`${uid}-from`} className="input" value={opts.sourceLang} onChange={set('sourceLang')}>
             <option value="auto">Tự nhận diện</option>
             {languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
         <div>
-          <label className="label">Kiểu bản dịch</label>
-          <select className="input" value={opts.mode} onChange={set('mode')}>
+          <label className="label" htmlFor={`${uid}-mode`}>Kiểu bản dịch</label>
+          <select id={`${uid}-mode`} className="input" value={opts.mode} onChange={set('mode')}>
             {Object.entries(MODE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </div>
         <div>
-          <label className="label">Chuyên ngành {tab === 'file' && file && !isVisual && <span className="normal-case">(chỉ áp dụng PDF/ảnh)</span>}</label>
-          <select className="input" value={opts.templateId} onChange={set('templateId')}>
+          <label className="label" htmlFor={`${uid}-tpl`}>Chuyên ngành {(tab === 'text' || (file && !isVisual)) && <span className="normal-case">(chỉ áp dụng PDF/ảnh)</span>}</label>
+          <select id={`${uid}-tpl`} className="input" value={opts.templateId} onChange={set('templateId')}>
             {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </div>
       </div>
 
       <div className="mt-6">
-        <label className="label">Model AI</label>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <p className="label" id={`${uid}-model`}>Model AI</p>
+        {noVisionModel && <p className="mb-2 text-sm text-amber-800">Chưa có model nào đọc được PDF/ảnh. Hãy dán văn bản hoặc chọn file Word/TXT.</p>}
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby={`${uid}-model`}>
           {models.filter((m, i) => allModels || i < MODELS_SHOWN || m.id === opts.modelId).map(m => (
-            <label key={m.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
-              <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
+            <label key={m.id} className={`flex items-start gap-3 rounded-lg border p-3 text-sm transition ${!usable(m) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
+              <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} disabled={!usable(m)} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
               <span className="flex-1">
                 <span className="flex justify-between gap-2 font-semibold"><span>{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
-                <span className="block text-xs text-muted">{m.description}</span>
+                <span className="block text-xs text-muted">{m.description}{!usable(m) && ' (không đọc được PDF/ảnh)'}</span>
                 <span className="block text-xs text-muted">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
               </span>
             </label>
@@ -180,9 +201,9 @@ export default function TranslateForm({ models, languages, templates, balance })
 
       <div className="mt-6 flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-xs text-muted">
-          Trừ credit theo token sau mỗi trang{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
+          Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
         </p>
-        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0}>
+        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0 || noVisionModel}>
           {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu dịch'}
         </button>
       </div>

@@ -82,7 +82,7 @@ class HistoryUI {
 
     if (!listEl) return;
 
-    listEl.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-secondary);">Đang tải lịch sử...</div>';
+    listEl.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 40px; color: var(--text-secondary);">Đang tải lịch sử...</td></tr>';
 
     try {
       const response = await window.api.history.getAll({
@@ -93,6 +93,14 @@ class HistoryUI {
       const history = response?.items || [];
       const totalCount = response?.total || 0;
       
+      // Xoá mục cuối cùng của trang 2 trở đi thì trang hiện tại rỗng nhưng vẫn
+      // còn dữ liệu ở trang trước: lùi về trang cuối hợp lệ rồi tải lại, thay
+      // vì báo "Chưa có dữ liệu" và ẩn luôn thanh phân trang.
+      if (history.length === 0 && totalCount > 0 && this.currentHistoryPage > 1) {
+        this.currentHistoryPage = Math.max(1, Math.ceil(totalCount / this.pageSize));
+        return this.loadHistory();
+      }
+
       if (history.length === 0) {
         listEl.innerHTML = `
           <tr>
@@ -146,7 +154,9 @@ class HistoryUI {
         
         const escapedFilename = escapeHtml(filename);
         const escapedInputType = escapeHtml(item.inputType ? item.inputType.toUpperCase() : 'PDF');
-        const escapedTargetLang = escapeHtml(item.targetLang || 'Tiếng Việt');
+        // targetLang rỗng là chế độ "Không dịch (Giữ nguyên gốc)", không phải
+        // Tiếng Việt — hiển thị giống trang Thống kê.
+        const escapedTargetLang = escapeHtml(item.targetLang || 'Giữ nguyên');
 
         const badge = HistoryUI.statusBadge(item);
 
@@ -185,13 +195,18 @@ class HistoryUI {
         tr.querySelector('.btn-download-word')?.addEventListener('click', () => this.downloadWordFile(item));
         tr.querySelector('.btn-delete-history')?.addEventListener('click', () => this.deleteEntry(item.id));
         if (item.outputPath) {
-          tr.querySelector('.btn-open-word')?.addEventListener('click', () => window.api.shell.openPath(item.outputPath));
+          tr.querySelector('.btn-open-word')?.addEventListener('click', () => {
+            window.api.shell.openPath(item.outputPath)
+              .catch(err => UIManager.toast(`Không mở được file Word: ${err.message}`, 'error'));
+          });
         }
 
         listEl.appendChild(tr);
       });
     } catch (err) {
-      listEl.innerHTML = `<div style="text-align:center; padding: 40px; color: #ef4444;">Lỗi tải lịch sử: ${err.message}</div>`;
+      // Thông báo lỗi là chuỗi bên ngoài: escape trước khi đưa vào innerHTML,
+      // và bọc trong <tr><td> vì listEl là <tbody>.
+      listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 40px; color: #ef4444;">Lỗi tải lịch sử: ${UIManager.escapeHtml(err.message)}</td></tr>`;
     }
   }
 
@@ -253,7 +268,23 @@ class HistoryUI {
       // Mục lịch sử cũ (trước 1.2.11) không có pageNumbers nên quay về đánh số
       // tuần tự như trước: không tốt hơn được, nhưng cũng không tệ đi.
       const savedPageNumbers = Array.isArray(item.pageNumbers) ? item.pageNumbers : null;
-      const pages = markdown.split(/\n+---\n+/).map((pageMarkdown, index) => ({
+      //
+      // Tách trang: buildFullMarkdown nối các trang bằng "\n\n\n\n---\n\n" (ít
+      // nhất 4 dấu xuống dòng trước ---), còn đường kẻ --- NẰM TRONG nội dung
+      // một trang thường chỉ có một dòng trống phía trước. Tách lỏng bằng mọi
+      // dòng --- thì trang có đường kẻ bị cắt làm đôi và số trang lệch hết.
+      // Ưu tiên cách tách khớp với số trang đã lưu; mục cũ không có pageNumbers
+      // thì dùng cách tách chặt nếu nó tách được, không thì quay về cách cũ.
+      const strictBlocks = markdown.split(/\n{4,}---\n+/);
+      const looseBlocks = markdown.split(/\n+---\n+/);
+      let blocks;
+      if (savedPageNumbers) {
+        blocks = strictBlocks.length === savedPageNumbers.length ? strictBlocks
+          : (looseBlocks.length === savedPageNumbers.length ? looseBlocks : strictBlocks);
+      } else {
+        blocks = strictBlocks.length > 1 ? strictBlocks : looseBlocks;
+      }
+      const pages = blocks.map((pageMarkdown, index) => ({
         page: savedPageNumbers?.[index] ?? (index + 1),
         markdown: pageMarkdown.trim()
       }));
@@ -268,7 +299,7 @@ class HistoryUI {
       await window.api.history.updateOutputPath({ id: item.id, outputPath: savePath });
 
       UIManager.toast('Tải file Word thành công!', 'success');
-      window.api.shell.showInFolder(savePath);
+      window.api.shell.showInFolder(savePath).catch(() => { /* file vừa ghi xong, lỗi mở thư mục không đáng báo */ });
       
       // Reload list to show the "Open Word" button with the new path
       await this.loadHistory();

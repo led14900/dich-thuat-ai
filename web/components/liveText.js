@@ -4,14 +4,23 @@
  *            song ngữ     → <section><original>…</original><translation>…</translation></section>…
  * Thẻ có thể đang bị cắt dở ở cuối (VD "</transl") nên cắt bỏ phần thẻ chưa đóng.
  */
-const stripTail = (t) => t.replace(/<\/?[a-z]*$/i, '');
+// Chỉ cắt khi đuôi là phần đầu của một thẻ giao thức (VD "<sec", "</transl"); "x <y" thì giữ.
+const TAGS = ['section', 'original', 'translation'];
+const stripTail = (t) => {
+  const m = t.match(/<\/?([a-z]*)$/i);
+  if (!m) return t;
+  const part = m[1].toLowerCase();
+  return TAGS.some(tag => tag.startsWith(part)) ? t.slice(0, m.index) : t;
+};
 
 function between(block, tag) {
-  const open = block.indexOf(`<${tag}>`);
+  const lower = block.toLowerCase();
+  const open = lower.indexOf(`<${tag}>`);
   if (open < 0) return null;
   const from = open + tag.length + 2;
-  const close = block.indexOf(`</${tag}>`, from);
-  return { text: stripTail(close < 0 ? block.slice(from) : block.slice(from, close)).trim(), closed: close >= 0 };
+  const close = lower.indexOf(`</${tag}>`, from);
+  if (close >= 0) return { text: block.slice(from, close).trim(), closed: true };
+  return { text: stripTail(block.slice(from)).trim(), closed: false };
 }
 
 /** → { sections: [{ original, translation, done }] } hoặc { text } (chế độ sạch / trích xuất trang). */

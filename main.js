@@ -2,11 +2,14 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, protocol,
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { pathToFileURL } = require('url');
 const { documentKeyFor } = require('./lib/atomic-json-store');
 const { needsBilingualSections } = require('./lib/translate-output-mode');
 
-// Dark theme for system
-nativeTheme.themeSource = 'dark';
+// Giao diện là tông giấy sáng (renderer/styles/main.css), nên hộp thoại hệ
+// thống và nền cửa sổ lúc khởi động cũng phải sáng — để 'dark' thì hộp thoại
+// lệch tông và cửa sổ nháy nền tối trước khi trang kịp vẽ.
+nativeTheme.themeSource = 'light';
 
 app.setName('AI Translate');
 
@@ -35,7 +38,7 @@ function createWindow() {
     minHeight: 640,
     frame: false,          // Custom titlebar
     transparent: false,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#f3efe6', // = --bg-base trong main.css
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -49,6 +52,20 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // Cửa sổ chính chỉ được hiển thị index.html. Thả một file ra ngoài vùng
+  // dropzone, hay một liên kết lạ, sẽ khiến Chromium điều hướng cả cửa sổ sang
+  // file đó: mất giao diện, và trang mới vẫn còn preload với window.api.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url !== mainWindow?.webContents.getURL()) event.preventDefault();
+  });
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const { protocol } = new URL(url);
+      if (protocol === 'http:' || protocol === 'https:') shell.openExternal(url);
+    } catch { /* URL hỏng thì thôi */ }
+    return { action: 'deny' };
+  });
 
   // Show window when ready (prevents flash)
   mainWindow.once('ready-to-show', () => {
@@ -115,8 +132,9 @@ app.whenReady().then(() => {
         return new Response('Forbidden', { status: 403 });
       }
 
-      // Serve the file
-      return net.fetch(`file:///${fullPath.replace(/\\/g, '/')}`);
+      // Serve the file. pathToFileURL mã hoá đúng các ký tự như # % ? trong
+      // đường dẫn cài đặt; nối chuỗi thẳng thì '#' bị hiểu thành fragment.
+      return net.fetch(pathToFileURL(fullPath).href);
     } catch (err) {
       console.error('[localfile] Protocol error:', err.message);
       return new Response('Internal Error', { status: 500 });
@@ -126,9 +144,9 @@ app.whenReady().then(() => {
   createWindow();
   buildMenu();
 
-  // Register safe system directories for path traversal protection
-  registerAllowedPath(app.getPath('userData'));
-  registerAllowedPath(app.getPath('temp'));
+  // KHÔNG đăng ký cả thư mục userData/temp: renderer không cần đọc ghi gì ở
+  // đó qua IPC, mà đăng ký thì nó đọc/ghi được mọi file trong đó — kể cả file
+  // cài đặt chứa thông tin xác thực.
   registerRecentFiles();
 
   app.on('activate', () => {
@@ -190,17 +208,33 @@ function buildMenu() {
 // Path & URL Security Validation
 // ────────────────────────────────────────
 
-const allowedPaths = new Set();
+// Quyền đọc và quyền ghi tách riêng, theo TỪNG FILE chứ không theo thư mục:
+// - allowedReadPaths: PDF người dùng chọn để mở (hộp thoại Mở, kéo thả, File
+//   gần đây). Chỉ được đọc — không để renderer ghi đè lên tài liệu gốc.
+// - allowedWritePaths: đích người dùng chọn trong hộp thoại Lưu. Được ghi,
+//   và được đọc/mở lại (Mở file, Mở thư mục).
+const allowedReadPaths = new Set();
+const allowedWritePaths = new Set();
 
-function registerAllowedPath(filePath) {
-  if (!filePath) return;
+// Windows không phân biệt hoa thường trong đường dẫn: so sánh nguyên văn thì
+// "D:\Docs" và "d:\docs" bị coi là hai file khác nhau.
+function comparablePath(filePath) {
+  const resolved = path.resolve(filePath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function registerAllowedPath(filePath, { write = false } = {}) {
+  if (!filePath || typeof filePath !== 'string') return;
   try {
-    const resolved = path.resolve(filePath);
-    allowedPaths.add(resolved);
+    (write ? allowedWritePaths : allowedReadPaths).add(comparablePath(filePath));
   } catch (err) {
     console.error('Lỗi đăng ký đường dẫn được phép:', err);
   }
 }
+
+// Khớp với ghi chú "tối đa 200 MB" ở dropzone. Đọc cả file vào bộ nhớ rồi gửi
+// qua IPC, nên chặn trước khi đọc chứ không phải sau.
+const MAX_PDF_BYTES = 200 * 1024 * 1024;
 
 /**
  * Danh sách đường dẫn được phép chỉ nằm trong bộ nhớ, nên sau khi khởi động
@@ -227,18 +261,14 @@ function registerRecentFiles() {
 }
 
 function isPathAllowed(filePath, isWrite = false) {
-  if (!filePath) return false;
+  if (!filePath || typeof filePath !== 'string') return false;
   try {
-    const resolvedPath = path.resolve(filePath);
+    const resolvedPath = comparablePath(filePath);
     
-    // 1. Always allow paths that were explicitly selected by the user via dialog
-    //    (registered via registerAllowedPath after dialog selection)
-    for (const allowed of allowedPaths) {
-      const resolvedAllowed = path.resolve(allowed);
-      if (resolvedPath === resolvedAllowed || resolvedPath.startsWith(resolvedAllowed + path.sep)) {
-        return true;
-      }
-    }
+    // 1. Files the user explicitly picked: save targets may be read and written,
+    //    opened documents may only be read.
+    if (allowedWritePaths.has(resolvedPath)) return true;
+    if (!isWrite && allowedReadPaths.has(resolvedPath)) return true;
     
     // 2. Safe system directories — allow writes to user's common document folders.
     //    This covers save dialogs that return paths outside explicitly registered dirs.
@@ -258,15 +288,17 @@ function isPathAllowed(filePath, isWrite = false) {
 
     const ext = path.extname(resolvedPath).toLowerCase();
 
+    const inside = (d) => {
+      const base = comparablePath(d);
+      return resolvedPath === base || resolvedPath.startsWith(base + path.sep);
+    };
     if (!isWrite && ext === '.pdf') {
       // PDF read: only from safe user directories (not arbitrary system paths)
-      return safeReadDirs.some(d => resolvedPath.startsWith(path.normalize(d) + path.sep)
-        || resolvedPath === path.normalize(d));
+      return safeReadDirs.some(inside);
     }
     if (isWrite && (ext === '.md' || ext === '.txt' || ext === '.docx')) {
       // Write: only to safe user directories
-      return safeWriteDirs.some(d => resolvedPath.startsWith(path.normalize(d) + path.sep)
-        || resolvedPath === path.normalize(d));
+      return safeWriteDirs.some(inside);
     }
   } catch (err) {
     console.error('Lỗi kiểm tra đường dẫn:', err);
@@ -308,7 +340,8 @@ ipcMain.handle('dialog:openFiles', async () => {
     filters: [
       { name: 'Tài liệu PDF', extensions: ['pdf'] }
     ],
-    properties: ['openFile', 'multiSelections'] // Allow multiple files selection
+    // Mỗi lần chỉ mở một tài liệu (app.js cũng chỉ lấy file đầu tiên).
+    properties: ['openFile']
   });
   if (!canceled && filePaths) {
     filePaths.forEach(p => registerAllowedPath(p));
@@ -317,37 +350,82 @@ ipcMain.handle('dialog:openFiles', async () => {
 });
 
 ipcMain.handle('dialog:saveFile', async (event, defaultName) => {
+  // Tiêu đề và bộ lọc theo đuôi của tên gợi ý: "Xuất Markdown" dùng chung
+  // handler này, trước đây bị ép bộ lọc .docx nên dễ lưu Markdown thành .docx.
+  const name = typeof defaultName === 'string' && defaultName ? defaultName : 'output.docx';
+  const isMarkdown = path.extname(name).toLowerCase() === '.md';
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-    title: 'Lưu file Word',
-    defaultPath: defaultName || 'output.docx',
-    filters: [{ name: 'Word Document', extensions: ['docx'] }]
+    title: isMarkdown ? 'Lưu file Markdown' : 'Lưu file Word',
+    defaultPath: name,
+    filters: isMarkdown
+      ? [{ name: 'Markdown', extensions: ['md'] }]
+      : [{ name: 'Word Document', extensions: ['docx'] }]
   });
   if (!canceled && filePath) {
-    registerAllowedPath(filePath);
+    registerAllowedPath(filePath, { write: true });
   }
   return canceled ? null : filePath;
 });
 
-ipcMain.handle('dialog:confirm', async (event, { message, title, type = 'question', buttons }) => {
+ipcMain.handle('dialog:confirm', async (event, { message, title, type = 'question', buttons } = {}) => {
   if (!mainWindow) return false;
-  // Callers may name the two buttons ("Chạy tiếp" / "Dịch lại từ đầu"); the
-  // default keeps every existing call site behaving exactly as before.
-  const labels = Array.isArray(buttons) && buttons.length === 2
-    ? buttons
+  // Hai nút: trả boolean như mọi nơi gọi cũ (nút đầu = true, đóng hộp thoại =
+  // nút 2 = false). Ba nút: nút cuối là "Huỷ", đóng hộp thoại cũng là Huỷ, và
+  // trả về CHỈ SỐ nút được bấm — để "đóng hộp thoại" không bị hiểu nhầm thành
+  // lựa chọn thứ hai.
+  const threeWay = Array.isArray(buttons) && buttons.length === 3;
+  const labels = (Array.isArray(buttons) && (buttons.length === 2 || threeWay))
+    ? buttons.map(String)
     : ['Xác nhận', 'Hủy bỏ'];
   const { response } = await dialog.showMessageBox(mainWindow, {
     type,
     buttons: labels,
     defaultId: 0,
-    cancelId: 1,
+    cancelId: labels.length - 1,
     title: title || 'Xác nhận',
-    message: message
+    message: String(message ?? '')
   });
-  return response === 0;
+  return threeWay ? response : response === 0;
 });
 
+// Kéo thả: preload lấy đường dẫn thật từ File (webUtils) rồi gọi handler này.
+// Renderer không gọi thẳng được kênh này (contextIsolation), nên chỉ những file
+// người dùng thực sự thả vào mới được cấp quyền — và chỉ quyền ĐỌC một file PDF.
+ipcMain.handle('fs:allowDroppedFile', async (event, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return false;
+  if (path.extname(filePath).toLowerCase() !== '.pdf') return false;
+  try {
+    const st = await fs.promises.stat(filePath);
+    if (!st.isFile()) return false;
+  } catch {
+    return false;
+  }
+  registerAllowedPath(filePath);
+  return true;
+});
+
+/**
+ * File Word/Markdown đã lưu từ một lần trước (đường dẫn nằm trong Lịch sử).
+ * Danh sách quyền chỉ nằm trong bộ nhớ, nên sau khi khởi động lại thì nút
+ * "Mở file Word" trong Lịch sử bị chặn với file ngoài thư mục người dùng.
+ * Chỉ nhận đuôi tài liệu, không bao giờ nhận file thực thi.
+ */
+async function isKnownOutputPath(filePath) {
+  if (typeof filePath !== 'string' || !filePath || !historyManager) return false;
+  const ext = path.extname(filePath).toLowerCase();
+  if (!['.docx', '.md', '.txt'].includes(ext)) return false;
+  try {
+    const key = comparablePath(filePath);
+    const { items } = await historyManager.getAll();
+    return items.some(h => typeof h.outputPath === 'string' && h.outputPath
+      && comparablePath(h.outputPath) === key);
+  } catch {
+    return false;
+  }
+}
+
 ipcMain.handle('shell:openPath', async (event, filePath) => {
-  if (!isPathAllowed(filePath)) {
+  if (!isPathAllowed(filePath) && !(await isKnownOutputPath(filePath))) {
     throw new Error('Đường dẫn không hợp lệ hoặc không được phép.');
   }
   try {
@@ -360,7 +438,9 @@ ipcMain.handle('shell:openPath', async (event, filePath) => {
     if (dangerousExtensions.includes(ext)) {
       throw new Error('Không thể mở file thực thi vì lý do bảo mật.');
     }
-    await shell.openPath(resolvedPath);
+    // shell.openPath không ném lỗi: nó trả về chuỗi mô tả lỗi (rỗng = OK).
+    const openError = await shell.openPath(resolvedPath);
+    if (openError) throw new Error(openError);
   } catch (err) {
     console.error('Lỗi khi mở đường dẫn:', err);
     throw err;
@@ -368,7 +448,7 @@ ipcMain.handle('shell:openPath', async (event, filePath) => {
 });
 
 ipcMain.handle('shell:showItemInFolder', async (event, filePath) => {
-  if (!isPathAllowed(filePath)) {
+  if (!isPathAllowed(filePath) && !(await isKnownOutputPath(filePath))) {
     throw new Error('Đường dẫn không hợp lệ hoặc không được phép.');
   }
   try {
@@ -402,6 +482,13 @@ ipcMain.handle('shell:openExternal', async (event, url) => {
 ipcMain.handle('fs:readFile', async (event, filePath) => {
   if (!isPathAllowed(filePath)) {
     throw new Error('Đường dẫn không hợp lệ hoặc không được phép.');
+  }
+  // Kiểm tra trước khi đọc: phải là file thường và không quá giới hạn, nếu
+  // không một file vài GB sẽ bị đọc hết vào bộ nhớ của cả main lẫn renderer.
+  const st = await fs.promises.stat(filePath);
+  if (!st.isFile()) throw new Error('Đường dẫn không phải là file.');
+  if (path.extname(filePath).toLowerCase() === '.pdf' && st.size > MAX_PDF_BYTES) {
+    throw new Error(`File quá lớn (${Math.round(st.size / 1048576)} MB) — tối đa 200 MB.`);
   }
   return fs.promises.readFile(filePath);
 });
@@ -516,7 +603,13 @@ ipcMain.handle('stats:add', async (event, record) => {
 
 // PDF Processing (delegated to renderer via IPC — heavy lifting in renderer using pdfjs)
 // DOCX generation (in main process)
-ipcMain.handle('docx:generate', async (event, { pages, settings, outputPath }) => {
+ipcMain.handle('docx:generate', async (event, { pages, settings, outputPath } = {}) => {
+  // Cùng chính sách với fs:writeFile: chỉ ghi vào đích người dùng chọn trong
+  // hộp thoại Lưu (hoặc .docx/.md/.txt trong thư mục người dùng). Trước đây
+  // renderer truyền đường dẫn gì cũng ghi.
+  if (!isPathAllowed(outputPath, true)) {
+    throw new Error('Đường dẫn lưu file không hợp lệ hoặc không được phép.');
+  }
   const DocxGenerator = require('./lib/docx-generator');
   const generator = new DocxGenerator(settings);
   return generator.generate(pages, outputPath);
@@ -562,11 +655,11 @@ ipcMain.handle('ai:extractPageText', async (event, { pageNum, base64, rawBuffer,
 
   try {
     const { text, usageStats } = await provider.processImageStream(buf, prompt, (chunk) => {
-      event.sender.send('extract:chunk', { pageNum, chunk, requestId });
+      if (!event.sender.isDestroyed()) event.sender.send('extract:chunk', { pageNum, chunk, requestId });
     }, { signal: controller.signal });
 
     // Send token usage stats to renderer
-    if (usageStats) {
+    if (usageStats && !event.sender.isDestroyed()) {
       event.sender.send('usage:stats', { pageNum, phase: 'extract', usageStats, requestId });
     }
 
@@ -596,7 +689,7 @@ ipcMain.handle('ai:translateText', async (event, { pageNum, text, targetLang, se
       // Cả "xen kẽ" lẫn "2 cột" đều cần model trả về cặp gốc–dịch.
       needsBilingualSections(settings),
       (chunk) => {
-        event.sender.send('translate:chunk', { pageNum, chunk, requestId });
+        if (!event.sender.isDestroyed()) event.sender.send('translate:chunk', { pageNum, chunk, requestId });
       },
       { signal: controller.signal }
     );
@@ -604,7 +697,7 @@ ipcMain.handle('ai:translateText', async (event, { pageNum, text, targetLang, se
     const result = { text: resultText, bilingualSections, usageStats };
 
     // Send token usage stats to renderer
-    if (result?.usageStats) {
+    if (result?.usageStats && !event.sender.isDestroyed()) {
       event.sender.send('usage:stats', { pageNum, phase: 'translate', usageStats: result.usageStats, requestId });
     }
 

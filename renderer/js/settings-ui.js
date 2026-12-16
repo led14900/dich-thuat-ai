@@ -90,6 +90,9 @@ window.SettingsUI = (() => {
 
   async function loadAndRender() {
     currentSettings = await window.api.settings.load();
+    // Dropdown model được dựng lại rỗng mỗi lần render, nên trạng thái "đã
+    // xác thực" của lần trước không còn đúng: phải bấm Xác thực lại.
+    isAuthenticated = false;
 
     // Set active provider in the select element
     const providerSelect = document.getElementById('setting-ai-provider');
@@ -270,12 +273,29 @@ ${STEPS_HTML}
       const priceOut = document.getElementById('setting-oai-price-out');
       if (priceOut) priceOut.value = cfg.pricingOutput || 0;
 
+      // API key đã lưu thuộc về endpoint đã lưu. Đổi sang máy chủ khác (khác
+      // giao thức/host/port) mà vẫn giữ key cũ thì bước Xác thực sẽ gửi key đó
+      // cho nhà cung cấp mới. Nên xoá ô key nếu nó vẫn là key cũ.
+      const originOf = (u) => { try { return new URL(u).origin; } catch { return null; } };
+      const savedOrigin = originOf(cfg.baseUrl || 'https://api.airender.vn/v1');
+      const guardKeyForEndpoint = () => {
+        const keyEl = document.getElementById('setting-oai-key');
+        const urlEl = document.getElementById('setting-oai-baseurl');
+        if (!keyEl || !urlEl || !cfg.apiKey) return;
+        if (originOf(urlEl.value.trim()) !== savedOrigin && keyEl.value === cfg.apiKey) {
+          keyEl.value = '';
+          UIManager.toast('Đã đổi endpoint — hãy nhập API key của endpoint mới.', 'info');
+        }
+      };
+      urlInput?.addEventListener('change', guardKeyForEndpoint);
+
       // Preset dropdown fills the Base URL field
       document.getElementById('setting-oai-preset')?.addEventListener('change', (e) => {
         if (!e.target.value) return;
         const target = document.getElementById('setting-oai-baseurl');
         if (target) target.value = e.target.value;
         e.target.value = '';
+        guardKeyForEndpoint();
       });
     }
 
@@ -408,7 +428,7 @@ ${STEPS_HTML}
     const statusEl = document.getElementById('vertex-sa-status');
     if (!jsonText?.trim()) {
       if (ta) ta.style.borderColor = '';
-      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.color = ''; }
+      if (statusEl) { statusEl.textContent = ''; statusEl.style.color = ''; }
       return;
     }
     try {
@@ -417,7 +437,7 @@ ${STEPS_HTML}
       // Auto-fill project ID
       if (sa.project_id) {
         const el = document.getElementById('setting-vertex-project');
-        if (el) el.value = sa.project_id;
+        if (el && typeof sa.project_id === 'string') el.value = sa.project_id;
       }
 
       // Validate required fields
@@ -430,7 +450,7 @@ ${STEPS_HTML}
           ta.title = `⚠️ Thiếu: ${missing.join(', ')}`;
         }
         if (statusEl) {
-          statusEl.innerHTML = `⚠️ Thiếu trường: ${missing.join(', ')}`;
+          statusEl.textContent = `⚠️ Thiếu trường: ${missing.join(', ')}`;
           statusEl.style.color = 'var(--danger)';
         }
       } else if (sa.type !== 'service_account') {
@@ -439,7 +459,7 @@ ${STEPS_HTML}
           ta.title = '⚠️ type phải là "service_account"';
         }
         if (statusEl) {
-          statusEl.innerHTML = '⚠️ type phải là "service_account"';
+          statusEl.textContent = '⚠️ type phải là "service_account"';
           statusEl.style.color = 'var(--danger)';
         }
       } else {
@@ -449,7 +469,9 @@ ${STEPS_HTML}
           ta.title = `✅ Service Account: ${sa.client_email}`;
         }
         if (statusEl) {
-          statusEl.innerHTML = `✅ JSON hợp lệ (GCP Project: ${sa.project_id})`;
+          // SECURITY: project_id lấy từ file JSON người dùng tải lên — dùng
+          // textContent, không đưa vào innerHTML.
+          statusEl.textContent = `✅ JSON hợp lệ (GCP Project: ${String(sa.project_id)})`;
           statusEl.style.color = 'var(--success)';
         }
       }
@@ -460,7 +482,7 @@ ${STEPS_HTML}
         ta.title = '⚠️ JSON không hợp lệ';
       }
       if (statusEl && jsonText.trim().length > 5) {
-        statusEl.innerHTML = '⚠️ JSON không hợp lệ';
+        statusEl.textContent = '⚠️ JSON không hợp lệ';
         statusEl.style.color = 'var(--danger)';
       }
     }
@@ -520,9 +542,15 @@ ${STEPS_HTML}
 
   // --- Save settings ---
 
-  async function saveSettings() {
+  /**
+   * Dựng cấu hình từ form. Nền là cài đặt MỚI NHẤT trên đĩa chứ không phải bản
+   * đọc lúc mở trang Cài đặt: trong lúc đó app có thể đã ghi recentFiles, ngôn
+   * ngữ đích, mẫu prompt... và lưu bản cũ đè lên sẽ làm mất chúng.
+   */
+  async function buildSettingsFromForm() {
     const q = id => document.getElementById(id);
-    const s = { ...currentSettings };
+    const latest = await window.api.settings.load();
+    const s = { ...currentSettings, ...latest };
     const provider = q('setting-ai-provider')?.value || 'vertex-ai';
     s.aiProvider = provider;
 
@@ -542,8 +570,11 @@ ${STEPS_HTML}
     s.dpi = parseInt(q('setting-dpi')?.value) || 300;
     s.concurrentPages = parseInt(q('setting-concurrent')?.value) || 2;
     s.requestDelaySec = parseFloat(q('setting-request-delay')?.value) || 0;
-    s.sourceLanguage = 'auto';
-    s.translateLanguage = s.translateLanguage || 'Tiếng Việt';
+    // Ngôn ngữ nguồn/đích chọn ở màn hình Xem trước, trang Cài đặt không có ô
+    // nào cho chúng nên giữ nguyên. Chuỗi rỗng là "Không dịch" — dùng ?? để
+    // không biến nó thành Tiếng Việt.
+    s.sourceLanguage = latest.sourceLanguage || 'auto';
+    s.translateLanguage = latest.translateLanguage ?? 'Tiếng Việt';
     s.translateMode = q('setting-translate-mode')?.value || 'bilingual';
     // Cờ cũ cho bản trước 1.2.5: "2 cột" cũng là song ngữ, không phải bản dịch trơn.
     s.bilingual = s.translateMode !== 'clean';
@@ -552,8 +583,8 @@ ${STEPS_HTML}
     s.outputFontSize = parseInt(q('setting-fontsize')?.value) || 12;
 
     // Preserve prompt template state
-    s.customPrompt = currentSettings.customPrompt || '';
-    s.activePromptTemplate = currentSettings.activePromptTemplate || 'default';
+    s.customPrompt = latest.customPrompt || '';
+    s.activePromptTemplate = latest.activePromptTemplate || 'default';
 
     if (provider === 'vertex-ai') {
       s.vertexAI = {
@@ -578,6 +609,11 @@ ${STEPS_HTML}
       };
     }
 
+    return { s, modelValue };
+  }
+
+  async function saveSettings() {
+    const { s } = await buildSettingsFromForm();
     await window.api.settings.save(s);
     currentSettings = s;
 
@@ -598,6 +634,16 @@ ${STEPS_HTML}
     // Save credentials first
     const q = id => document.getElementById(id);
     const provider = q('setting-ai-provider')?.value || 'vertex-ai';
+    // Main process đọc thông tin xác thực từ cài đặt đã lưu, nên phải lưu
+    // trước khi gọi listModels. Giữ bản cũ để khôi phục nếu xác thực hỏng —
+    // không để một lần gõ thử làm hỏng cấu hình đang chạy được.
+    const previousSettings = await window.api.settings.load();
+    const restorePrevious = async () => {
+      try {
+        await window.api.settings.save(previousSettings);
+        currentSettings = { ...currentSettings, ...previousSettings };
+      } catch { /* khôi phục hỏng thì giữ nguyên bản vừa lưu */ }
+    };
 
     if (provider === 'vertex-ai') {
       const saved = {
@@ -667,6 +713,9 @@ ${STEPS_HTML}
         resultEl.style.color = 'var(--danger)';
 
         const stepModel = document.getElementById('step-model');
+        // Endpoint OpenAI Compatible thường không có GET /models: giữ cấu hình
+        // vừa nhập để bước 2 kiểm tra. Các provider khác thì khôi phục bản cũ.
+        if (provider !== 'openai-compatible') await restorePrevious();
         if (provider === 'openai-compatible') {
           // Many self-hosted / gateway endpoints do not expose GET /models.
           // Keep step 2 usable so the user can type the Model ID by hand.
@@ -680,6 +729,7 @@ ${STEPS_HTML}
       }
     } catch (e) {
       isAuthenticated = false;
+      await restorePrevious();
       resultEl.textContent = `❌ ${e.message}`;
       resultEl.style.color = 'var(--danger)';
     }
@@ -706,24 +756,23 @@ ${STEPS_HTML}
 
     const provider = document.getElementById('setting-ai-provider')?.value || 'vertex-ai';
 
-    // Save model choice temporarily
-    if (provider === 'vertex-ai') {
-      currentSettings.vertexAI = { ...currentSettings.vertexAI, model: modelValue };
-    } else if (provider === 'openai-compatible') {
-      currentSettings.openaiCompatible = { ...currentSettings.openaiCompatible, model: modelValue };
-    } else {
-      currentSettings.geminiAPI = { ...currentSettings.geminiAPI, model: modelValue };
-    }
-    currentSettings.model = modelValue;
-    await window.api.settings.save(currentSettings);
+    // Kiểm tra ĐÚNG cấu hình đang có trên form (kể cả key/URL/JSON vừa sửa sau
+    // bước Xác thực), rồi mới giữ lại. Trước đây kiểm tra bản đã lưu cũ, xong
+    // lại lưu bản mới chưa hề được kiểm tra.
+    const previousSettings = await window.api.settings.load();
+    const { s: draft } = await buildSettingsFromForm();
+    await window.api.settings.save(draft);
 
+    let ok = false;
     try {
       const res = await window.api.ai.testConnection({ provider: provider, model: modelValue });
       if (res.success) {
-        resultEl.textContent = `✅ Model "${modelValue}" hoạt động tốt!`;
-        resultEl.style.color = 'var(--success)';
-        await saveSettings();
+        ok = true;
+        currentSettings = draft;
+        window.App?.updateProviderBadge?.();
         resultEl.textContent = `✅ Đã lưu! Model: ${modelValue}`;
+        resultEl.style.color = 'var(--success)';
+        UIManager.toast('Đã lưu cài đặt!', 'success');
       } else {
         resultEl.textContent = `❌ ${res.message}`;
         resultEl.style.color = 'var(--danger)';
@@ -731,6 +780,11 @@ ${STEPS_HTML}
     } catch (e) {
       resultEl.textContent = `❌ ${e.message}`;
       resultEl.style.color = 'var(--danger)';
+    } finally {
+      // Kiểm tra hỏng: trả lại cấu hình cũ, form vẫn giữ nguyên để sửa tiếp.
+      if (!ok) {
+        try { await window.api.settings.save(previousSettings); } catch { /* bỏ qua */ }
+      }
     }
   }
 

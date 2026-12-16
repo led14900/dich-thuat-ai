@@ -23,10 +23,13 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
             Nạp {example} credit chỉ <span className="text-orange-700">{short(example * vndPerCredit)}</span>
             {' '}<span className="text-sm font-normal text-amber-800/70 line-through">{vnd(example * marketVnd)}</span>
           </p>
-          <p className="mt-0.5">
-            Tha hồ dịch {roundPages >= 10000 ? 'hàng chục nghìn' : 'hàng nghìn'} trang
-            {roundPages > 0 && <>: khoảng <b>{roundPages.toLocaleString('vi-VN')} trang</b>{modelLabel ? ` với ${modelLabel}` : ''}</>}.
-          </p>
+          {/* Chỉ nói "hàng nghìn" khi ước tính thật sự tới mức đó; không có ước tính thì không hứa số trang. */}
+          {roundPages > 0 && (
+            <p className="mt-0.5">
+              {roundPages >= 1000 ? <>Tha hồ dịch {roundPages >= 10000 ? 'hàng chục nghìn' : 'hàng nghìn'} trang: khoảng </> : <>Dịch được khoảng </>}
+              <b>{roundPages.toLocaleString('vi-VN')} trang</b>{modelLabel ? ` với ${modelLabel}` : ''}.
+            </p>
+          )}
         </div>
       </div>
     </div>

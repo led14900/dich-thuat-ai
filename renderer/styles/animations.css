@@ -308,7 +308,7 @@
 }
 
 .page-progress-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--text-muted); /* viền trắng mờ không thấy trên nền giấy sáng */
   transform: translateY(-1px);
 }
 

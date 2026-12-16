@@ -67,12 +67,13 @@ export default async function LoginPage({ searchParams }) {
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
             {LOGIN_ERRORS[error] || 'Đăng nhập chưa thành công, vui lòng thử lại.'}
-            <span className="mt-1 block text-xs text-red-500">Mã lỗi: {String(error).slice(0, 40)}</span>
+            {/* Chỉ hiện mã dạng chữ-số: không để đường dẫn lạ chèn câu chữ tuỳ ý vào trang. */}
+            {/^[A-Za-z0-9_]{1,40}$/.test(String(error)) && <span className="mt-1 block text-xs text-red-500">Mã lỗi: {String(error)}</span>}
           </p>
         )}
         <LoginButtons google={!!process.env.GOOGLE_CLIENT_ID} dev={devLoginEnabled()} />
         <p className="mt-6 text-xs text-muted">
-          Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Máy chủ không giữ tài liệu: bản dịch lưu trên trình duyệt của bạn.
+          Đăng nhập là bạn đồng ý cho {BRAND} lưu email và tên Google để quản lý credit. Máy chủ xoá tài liệu sau khi dịch xong: bản dịch lưu trên trình duyệt của bạn.
         </p>
       </section>
     </main>

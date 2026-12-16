@@ -135,5 +135,13 @@ contextBridge.exposeInMainWorld('api', {
   removeAllListeners: removeAllListeners,
 
   // Utility: get native file path from a dropped File object (Electron webUtils)
-  getPathForFile: (file) => webUtils.getPathForFile(file),
+  // và xin main cấp quyền ĐỌC đúng file đó. Chỉ File thật do người dùng thả
+  // vào mới có đường dẫn, nên renderer không tự cấp quyền cho đường dẫn tuỳ ý
+  // được. Trả về '' nếu không phải PDF hợp lệ.
+  getPathForFile: async (file) => {
+    const p = webUtils.getPathForFile(file);
+    if (!p) return '';
+    const ok = await ipcRenderer.invoke('fs:allowDroppedFile', p);
+    return ok ? p : '';
+  },
 });

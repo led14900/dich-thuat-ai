@@ -1,4 +1,4 @@
-const SITE = process.env.NEXTAUTH_URL || 'https://dich.airender.vn';
+const SITE = (process.env.NEXTAUTH_URL || 'https://dich.airender.vn').replace(/\/+$/, '');
 
 export default function sitemap() {
   const now = new Date();

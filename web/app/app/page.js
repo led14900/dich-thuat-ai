@@ -3,6 +3,7 @@ import { currentUser } from '@/server/session';
 import { listModels, estimateMicro } from '@/server/billing';
 import { LANGUAGES } from '@/server/ingest';
 import { templateOptions } from '@/server/templates';
+import { getSetting } from '@/server/db';
 import TranslateForm from './TranslateForm';
 import JobList from './JobList';
 
@@ -19,7 +20,8 @@ export default async function AppPage() {
   }));
   return (
     <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:gap-8 sm:py-10 lg:grid-cols-[1fr_380px]">
-      <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro} />
+      <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro}
+        maxMb={Number(getSetting('max_upload_mb')) || 50} />
       <JobList userId={user.id} />
     </main>
   );

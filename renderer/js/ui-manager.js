@@ -40,8 +40,15 @@ window.UIManager = (() => {
   }
 
   function formatTime(ms) {
-    if (ms < 60000) return `${Math.round(ms / 1000)}s`;
-    return `${Math.round(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
+    // Làm tròn tổng số giây đúng một lần rồi mới tách phút/giây: trước đây
+    // Math.round(ms / 60000) biến 90s thành "2m 30s", và có lúc ra "1m 60s".
+    const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    if (totalSec < 60) return `${totalSec}s`;
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hours > 0) return `${hours}h ${mins}m ${secs}s`;
+    return `${mins}m ${secs}s`;
   }
 
   function formatSize(bytes) {

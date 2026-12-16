@@ -6,10 +6,12 @@ import Markdown from '@/components/Markdown';
 import { parseLive } from '@/components/liveText';
 import { Spinner, IconDownload, IconFile, IconBack } from '@/components/Icons';
 import { getDoc, putDoc, deleteDoc, askPersist, saveBlob } from '@/components/localDocs';
-import { credit, num, dt, usd, STATUS, KIND, MODE_LABEL } from '@/components/format';
+import { credit, num, dt, usd, parseUtc, STATUS, KIND, MODE_LABEL } from '@/components/format';
 
 const isActive = (s) => s === 'queued' || s === 'running';
 const LIVE_MS = 700;
+const REFRESH_MS = 10_000; // làm mới số dư trên thanh đầu trang tối đa 10 giây/lần khi đang dịch
+const FATAL = [401, 403, 404]; // lỗi không tự hết: dừng hỏi lại
 
 /** "1:05" / "12 giây" */
 function clock(sec) {
@@ -23,7 +25,7 @@ function about(sec) {
   const m = Math.round(sec / 60);
   return m < 60 ? `khoảng ${m} phút` : `khoảng ${Math.floor(m / 60)} giờ ${m % 60} phút`;
 }
-const utc = (s) => (s ? Date.parse(s.replace(' ', 'T') + 'Z') : null);
+const utc = (s) => { const t = parseUtc(s); return Number.isNaN(t) ? null : t; };
 
 export default function JobView({ id }) {
   const [data, setData] = useState(null);     // job + units đầy đủ
@@ -40,20 +42,26 @@ export default function JobView({ id }) {
   };
   const [acting, setActing] = useState(false);
   const [poll, setPoll] = useState(0);        // tăng để khởi động lại vòng cập nhật
-  const [, tick] = useState(0);
   const [justDone, setJustDone] = useState(false);
   const [local, setLocal] = useState(undefined); // bản dịch trong IndexedDB: undefined = chưa kiểm tra, null = không có
   const [saving, setSaving] = useState(false);
   const [storeErr, setStoreErr] = useState('');
+  const [notPersisted, setNotPersisted] = useState(false); // trình duyệt từ chối lưu bền
   const offset = useRef(0);                   // giờ máy chủ − giờ máy người dùng
   const sawActive = useRef(false);
+  const syncSeq = useRef(0);                  // tăng mỗi lần lưu/xoá: lần lưu cũ hơn không được ghi đè state
+  const lastRefresh = useRef(0);
   const router = useRouter();
 
   const loadFull = useCallback(async () => {
     const r = await fetch(`/api/jobs/${id}`, { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { setErr(d.error || 'Không tải được tài liệu'); return null; }
+    if (!r.ok) {
+      if (FATAL.includes(r.status)) { setErr(d.error || 'Không tải được tài liệu'); return null; }
+      throw new Error(d.error || 'Không tải được tài liệu'); // lỗi tạm thời: vòng cập nhật thử lại
+    }
     if (d.now) offset.current = Date.parse(d.now) - Date.now();
+    setErr('');
     setData(d);
     return d;
   }, [id]);
@@ -64,82 +72,129 @@ export default function JobView({ id }) {
    */
   const syncLocal = useCallback(async (d) => {
     if (!d?.is_owner || isActive(d.job.status)) return;
+    const seq = ++syncSeq.current;
+    const current = () => seq === syncSeq.current;
     const uid = d.viewer_id, j = d.job;
     const purged = !!j.content_purged_at;
     const markPurged = () => setData(prev => (prev ? { ...prev, job: { ...prev.job, content_purged_at: prev.job.content_purged_at || 'now' } } : prev));
+    // Lỗi khi báo xoá không ảnh hưởng bản đã lưu: lần mở sau sẽ thử lại.
     const purgeServer = async () => {
-      const r = await fetch(`/api/jobs/${j.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'saved' }) });
-      if (r.ok && (await r.json()).purged) markPurged();
+      try {
+        const r = await fetch(`/api/jobs/${j.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'saved' }) });
+        const res = await r.json().catch(() => ({}));
+        if (r.ok && res.purged && current()) markPurged();
+      } catch { /* mạng lỗi: bản trên máy chủ tự hết hạn hoặc được xoá ở lần mở sau */ }
     };
+    let doc = null;
     try {
       const have = await getDoc(uid, j.id);
       // Có bản lưu và không có gì mới hơn trên máy chủ (VD vừa "Dịch tiếp" thêm trang) thì dùng luôn.
-      if (have && (purged || have.units_done === j.units_done)) {
-        setLocal(have);
-        if (!purged && j.status === 'done') await purgeServer();
+      if (have && (purged || have.units_done >= j.units_done)) {
+        doc = have;
+      } else if (purged || !d.units.some(u => u.status === 'done')) {
+        if (current()) setLocal(have || null);
+        return;
+      } else {
+        if (current()) { setSaving(true); setStoreErr(''); }
+        const [docx, md] = await Promise.all(['docx', 'md'].map(async (f) => {
+          const r = await fetch(`/api/jobs/${j.id}/download?format=${f}`, { cache: 'no-store' });
+          // Trang HTML (VD bị chuyển hướng sang đăng nhập) hoặc file rỗng không phải bản dịch: không lưu, không xoá máy chủ.
+          if (!r.ok || r.redirected || /text\/html/i.test(r.headers.get('content-type') || '')) throw new Error('Không tải được bản dịch từ máy chủ.');
+          const b = await r.blob();
+          if (!b.size) throw new Error('Không tải được bản dịch từ máy chủ.');
+          return b;
+        }));
+        const fresh = {
+          id: j.id, file_name: j.file_name, kind: j.kind, mode: j.mode, target_lang: j.target_lang,
+          units_done: j.units_done, units_total: j.units_total, saved_at: new Date().toISOString(),
+          units: d.units.map(({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error }) =>
+            ({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error })),
+          docx, md,
+        };
+        // Tab khác có thể vừa lưu bản đủ hơn: không ghi đè bằng bản ít trang hơn.
+        const other = await getDoc(uid, j.id);
+        if (other && other.units_done > fresh.units_done) doc = other;
+        else { await putDoc(uid, fresh); doc = fresh; }
+        askPersist().then(ok => { if (ok === false && current()) setNotPersisted(true); });
+      }
+    } catch (e) {
+      // Tab khác có thể đã lưu xong rồi máy chủ xoá bản gốc: dùng bản trong trình duyệt nếu đủ.
+      const other = await getDoc(uid, j.id).catch(() => null);
+      if (other && other.units_done >= j.units_done) doc = other;
+      else {
+        if (current()) {
+          setStoreErr(`${e.message || e} Bản dịch vẫn còn trên máy chủ tới khi hết hạn, hãy tải file về máy.`);
+          setLocal(other || null);
+        }
         return;
       }
-      if (purged || !d.units.some(u => u.status === 'done')) { setLocal(have || null); return; }
-      setSaving(true); setStoreErr('');
-      const [docx, md] = await Promise.all(['docx', 'md'].map(async (f) => {
-        const r = await fetch(`/api/jobs/${j.id}/download?format=${f}`, { cache: 'no-store' });
-        if (!r.ok) throw new Error('Không tải được bản dịch từ máy chủ.');
-        return r.blob();
-      }));
-      const doc = {
-        id: j.id, file_name: j.file_name, kind: j.kind, mode: j.mode, target_lang: j.target_lang,
-        units_done: j.units_done, units_total: j.units_total, saved_at: new Date().toISOString(),
-        units: d.units.map(({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error }) =>
-          ({ idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error })),
-        docx, md,
-      };
-      await putDoc(uid, doc);
-      askPersist();
-      setLocal(doc);
-      if (j.status === 'done') await purgeServer();
-    } catch (e) {
-      setStoreErr(`${e.message || e} Bản dịch vẫn còn trên máy chủ tới khi hết hạn, hãy tải file về máy.`);
-      setLocal(null);
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
+    if (!current()) return;
+    setLocal(doc);
+    // Chỉ báo máy chủ xoá khi bản vừa lưu có đủ mọi trang máy chủ đang giữ.
+    if (!purged && j.status === 'done' && doc.units_done >= j.units_done) await purgeServer();
   }, []);
 
   async function removeLocal() {
     if (!confirm('Xoá bản dịch này khỏi trình duyệt? Máy chủ cũng không giữ bản nào, xoá rồi không lấy lại được.')) return;
+    setMsg('');
     try {
+      // Xoá trên máy chủ trước: lỗi thì giữ nguyên bản trong trình duyệt để người dùng thử lại.
+      const r = await fetch(`/api/jobs/${data.job.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }) });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || 'Không xoá được bản trên máy chủ, vui lòng thử lại.');
+      syncSeq.current++; // lần lưu đang chạy (nếu có) không được đặt lại bản vừa xoá
       await deleteDoc(data.viewer_id, data.job.id);
-      await fetch(`/api/jobs/${data.job.id}/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }) });
       setLocal(null);
-      setData(prev => ({ ...prev, job: { ...prev.job, content_purged_at: prev.job.content_purged_at || 'now' } }));
+      setData(prev => ({
+        ...prev,
+        units: prev.units.map(u => ({ ...u, markdown: null, sections_json: null })),
+        job: { ...prev.job, content_purged_at: prev.job.content_purged_at || 'now' },
+      }));
     } catch (e) { setMsg(e.message || 'Không xoá được'); }
   }
 
   // Vòng cập nhật: hỏi /live liên tục; số trang xong hoặc trạng thái đổi thì tải lại đầy đủ.
   useEffect(() => {
     let alive = true, timer;
-    let last = null;
+    let last = null, fails = 0;
+    // Số dư trên thanh đầu trang giảm theo từng trang đã dịch: làm mới thưa thôi, xong thì làm mới ngay.
+    const refreshBalance = (force) => {
+      if (!force && Date.now() - lastRefresh.current < REFRESH_MS) return;
+      lastRefresh.current = Date.now();
+      router.refresh();
+    };
     const step = async () => {
       if (!alive) return;
-      if (!last) {
-        const d = await loadFull();
-        if (!d) return;
-        last = d.job;
-        if (!isActive(d.job.status)) { setLive(null); syncLocal(d); return; }
-        sawActive.current = true;
-      }
       try {
+        if (!last) {
+          const d = await loadFull();
+          if (!alive || !d) return;
+          last = d.job;
+          if (!isActive(d.job.status)) { setLive(null); syncLocal(d); return; }
+          sawActive.current = true;
+        }
         const r = await fetch(`/api/jobs/${id}/live`, { cache: 'no-store' });
+        if (!alive) return;
+        if (FATAL.includes(r.status)) {
+          const e = await r.json().catch(() => ({}));
+          setErr(e.error || 'Không tải được tài liệu');
+          return;
+        }
         if (r.ok) {
           const l = await r.json();
-          offset.current = Date.parse(l.now) - Date.now();
           if (!alive) return;
+          if (l.now) offset.current = Date.parse(l.now) - Date.now();
           setLive(l);
           if (l.job.units_done !== last.units_done || l.job.status !== last.status) {
             const d = await loadFull();
-            if (d) last = d.job;
-            router.refresh(); // số dư trên thanh đầu trang giảm theo từng trang đã dịch
-            if (d && !isActive(d.job.status)) {
+            if (!alive || !d) return;
+            last = d.job;
+            const done = !isActive(d.job.status);
+            refreshBalance(done);
+            if (done) {
               setLive(null);
               if (sawActive.current && d.job.status === 'done') setJustDone(true);
               syncLocal(d);
@@ -147,29 +202,28 @@ export default function JobView({ id }) {
             }
           }
         }
-      } catch { /* mạng chập chờn: thử lại lượt sau */ }
-      timer = setTimeout(step, document.hidden ? 4000 : LIVE_MS);
+        fails = 0;
+      } catch { fails++; /* mạng chập chờn: thử lại, giãn dần */ }
+      if (!alive) return;
+      timer = setTimeout(step, document.hidden ? 4000 : fails ? Math.min(15_000, LIVE_MS * 2 ** fails) : LIVE_MS);
     };
     step();
     return () => { alive = false; clearTimeout(timer); };
   }, [id, loadFull, router, poll, syncLocal]);
 
-  // Đồng hồ "đã chạy" nhảy mỗi giây khi đang dịch.
-  const running = data && isActive((live?.job || data.job).status);
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => tick(x => x + 1), 1000);
-    return () => clearInterval(t);
-  }, [running]);
-
   async function act(action) {
     setActing(true); setMsg('');
-    const r = await fetch(`/api/jobs/${id}/${action}`, { method: 'POST' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) setMsg(d.error || 'Có lỗi xảy ra');
-    setActing(false);
-    setJustDone(false);
-    setPoll(p => p + 1);
+    try {
+      const r = await fetch(`/api/jobs/${id}/${action}`, { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) setMsg(d.error || 'Có lỗi xảy ra');
+    } catch {
+      setMsg('Mất kết nối, vui lòng thử lại.');
+    } finally {
+      setActing(false);
+      setJustDone(false);
+      setPoll(p => p + 1); // đọc lại trạng thái thật của job
+    }
   }
 
   if (err) return <main className="mx-auto max-w-4xl px-4 py-16 text-center text-muted">{err}</main>;
@@ -195,11 +249,6 @@ export default function JobView({ id }) {
     ?? units[0]?.idx;
   const shownIdx = picked ?? autoIdx;
   const shown = units.find(u => u.idx === shownIdx);
-
-  const now = Date.now() + offset.current;
-  const started = utc(job.started_at);
-  const elapsed = started ? (now - started) / 1000 : 0;
-  const eta = started && job.units_done > 0 ? (elapsed / job.units_done) * (job.units_total - job.units_done) : null;
 
   const first = runningUnits[0];
   const headline = job.status === 'queued' ? 'Đang xếp hàng, sắp bắt đầu…'
@@ -234,8 +283,7 @@ export default function JobView({ id }) {
             <div className="min-w-0 flex-1">
               <p className="font-semibold" aria-live="polite">{headline}</p>
               <p className="mt-0.5 text-sm text-muted">
-                {started ? <>Đã chạy {clock(elapsed)}</> : 'Sẽ bắt đầu trong giây lát'}
-                {eta !== null && <> · còn {about(eta)}</>}
+                <RunTime startedAt={job.started_at} offset={offset} done={job.units_done} total={job.units_total} />
               </p>
             </div>
           </div>
@@ -297,18 +345,19 @@ export default function JobView({ id }) {
               {!!(acting || job.cancel_requested) && <Spinner />} {job.cancel_requested ? 'Đang dừng…' : 'Huỷ'}
             </button>
           )}
-          {local && data.is_owner && (
+          {local && data.is_owner && !saving && (
             <button onClick={removeLocal} className="btn-ghost text-red-700 sm:ml-auto">Xoá bản dịch</button>
           )}
           {!purged && ['out_of_credit', 'cancelled', 'failed'].includes(job.status) && units.some(u => u.status !== 'done') && (
-            <button onClick={() => act('resume')} disabled={acting} className="btn-primary">{acting && <Spinner />} Dịch tiếp phần còn lại</button>
+            <button onClick={() => act('resume')} disabled={acting || saving} className="btn-primary">{acting && <Spinner />} Dịch tiếp phần còn lại</button>
           )}
           {!purged && job.status === 'failed' && units.length > 0 && units.every(u => u.status === 'done') && (
-            <button onClick={() => act('resume')} disabled={acting} className="btn-primary">{acting && <Spinner />} Tạo lại file</button>
+            <button onClick={() => act('resume')} disabled={acting || saving} className="btn-primary">{acting && <Spinner />} Tạo lại file</button>
           )}
-          {job.status === 'out_of_credit' && !purged && <Link href="/app/billing" className="btn-ghost">Nạp credit</Link>}
+          {job.status === 'out_of_credit' && !purged && data.is_owner && <Link href="/app/billing" className="btn-ghost">Nạp credit</Link>}
         </div>
-        <StorageNote active={active} saving={saving} local={local} purged={purged} isOwner={data.is_owner} err={storeErr} status={job.status} />
+        <StorageNote active={active} saving={saving} local={local} purged={purged} isOwner={data.is_owner} err={storeErr} status={job.status}
+          unitsDone={job.units_done} unitName={unitName} notPersisted={notPersisted} />
       </div>
 
       {/* overflow-clip (không phải hidden) để cột danh sách sticky được: hidden tạo khung cuộn riêng làm sticky mất tác dụng. */}
@@ -330,17 +379,19 @@ export default function JobView({ id }) {
           })}
         </ul>
         </div>
-        <div ref={contentTop} className="min-h-64 scroll-mt-20 p-5 sm:p-6">
+        <div ref={contentTop} className="min-h-64 min-w-0 scroll-mt-20 p-5 sm:p-6">
           {shown && (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span className="font-medium text-ink">{unitName} {shown.idx + 1}</span>
                 {shown.status === 'done' && <span>{num(shown.input_tokens)} vào · {num(shown.output_tokens)} ra · {credit(shown.cost_micro)} credit</span>}
                 {picked !== null && active && (
-                  <button onClick={() => setPicked(null)} className="text-accent-dark underline">Theo dõi trang đang dịch</button>
+                  <button onClick={() => setPicked(null)} className="text-accent-dark underline">Theo dõi {unitName.toLowerCase()} đang dịch</button>
                 )}
               </div>
-              {shown.status === 'done' && <div className="fade-up"><UnitPreview unit={shown} mode={job.mode} target={job.target_lang} /></div>}
+              {shown.status === 'done' && (purged && !local
+                ? <p className="text-sm text-muted">Nội dung không còn trên máy chủ.</p>
+                : <div className="fade-up"><UnitPreview unit={shown} mode={job.mode} target={job.target_lang} /></div>)}
               {shown.status === 'failed' && <p className="text-sm text-red-700">Lỗi: {shown.error} (không tính tiền)</p>}
               {shown.status === 'running' && <LivePreview unit={shown} mode={job.mode} target={job.target_lang} />}
               {shown.status === 'pending' && (
@@ -355,6 +406,20 @@ export default function JobView({ id }) {
       </div>
     </main>
   );
+}
+
+/** "Đã chạy 1:05 · còn khoảng 3 phút": tự nhảy mỗi giây, chỉ phần này vẽ lại. */
+function RunTime({ startedAt, offset, done, total }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick(x => x + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const started = utc(startedAt);
+  if (!started) return 'Sẽ bắt đầu trong giây lát';
+  const elapsed = Math.max(0, (Date.now() + offset.current - started) / 1000);
+  const eta = elapsed > 0 && done > 0 && done < total ? (elapsed / done) * (total - done) : null;
+  return <>Đã chạy {clock(elapsed)}{eta !== null && <> · còn {about(eta)}</>}</>;
 }
 
 function Stat({ label, value, accent, muted }) {
@@ -466,9 +531,9 @@ function TwoColumn({ sections, target, live }) {
       </div>
       {sections.map((s, i) => (
         <div key={i} className="grid border-t border-line first:border-t-0 sm:grid-cols-2 sm:first:border-t">
-          <div className="px-4 py-3"><Markdown text={s.original} /></div>
+          <div className="min-w-0 px-4 py-3"><Markdown text={s.original} /></div>
           {/* Điện thoại: bản dịch nằm dưới bản gốc. */}
-          <div className="border-t border-dashed border-line bg-accent/5 px-4 py-3 sm:border-t-0 sm:border-l sm:border-solid">
+          <div className="min-w-0 border-t border-dashed border-line bg-accent/5 px-4 py-3 sm:border-t-0 sm:border-l sm:border-solid">
             <Markdown text={s.translation} className={live && i === lastIdx && !s.done ? 'doc-live' : ''} />
           </div>
         </div>
@@ -496,7 +561,7 @@ function Interleaved({ sections, live }) {
 }
 
 /** Cho người dùng biết bản dịch đang nằm ở đâu. */
-function StorageNote({ active, saving, local, purged, isOwner, err, status }) {
+function StorageNote({ active, saving, local, purged, isOwner, err, status, unitsDone, unitName, notPersisted }) {
   if (active) return null;
   const box = 'mt-4 flex items-start gap-2 rounded-lg p-3 text-sm';
   if (saving) return <p className={`${box} bg-accent/5 text-accent-dark`}><Spinner className="mt-0.5 h-4 w-4" /> Đang lưu bản dịch vào trình duyệt…</p>;
@@ -506,9 +571,11 @@ function StorageNote({ active, saving, local, purged, isOwner, err, status }) {
       <p className={`${box} bg-paper text-muted`}>
         <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         <span>
-          Bản dịch đã lưu trên trình duyệt này, chỉ tài khoản của bạn mở được.
+          Bản dịch đã lưu trên trình duyệt này, tách riêng theo tài khoản (người dùng chung máy và trình duyệt vẫn có thể đọc được).
           {purged ? ' Máy chủ không giữ bản sao nào.' : status === 'done' ? '' : ' Máy chủ giữ tạm phần đã dịch để bạn dịch tiếp, quá hạn sẽ xoá.'}
           {' '}Mở bằng trình duyệt hoặc máy khác sẽ không thấy.
+          {purged && local.units_done < unitsDone && <b className="block pt-1 font-medium text-amber-800">Bản lưu ở đây chỉ có {local.units_done}/{unitsDone} {unitName.toLowerCase()}: phần còn lại được lưu ở trình duyệt khác.</b>}
+          {notPersisted && <span className="block pt-1">Trình duyệt chưa cho lưu bền nên có thể tự dọn khi máy thiếu dung lượng: nên tải file về máy.</span>}
         </span>
       </p>
     );

@@ -16,18 +16,22 @@ const FEATURES = [
   ['Máy chủ không giữ tài liệu', 'File gốc xoá ngay khi dịch xong. Bản dịch lưu trên trình duyệt của bạn.'],
 ];
 
-const FAQ = [
-  ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
-  ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
-  ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
-  ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: token vào × giá vào + token ra × giá ra. Không thuê bao.'],
-  ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
-  ['Nạp credit thế nào?', 'Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng. Đang khuyến mại: 100 credit chỉ 150.000đ.'],
-  ['Tài liệu có bị lưu trên máy chủ không?', 'Không lâu. File gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa 24 giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bạn cũng tự xoá được bất cứ lúc nào.'],
-];
+/** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
+function buildFaq({ vnd, market, ttl }) {
+  const promo = vnd > 0 && market > vnd ? ` Đang khuyến mại: 100 credit chỉ ${(100 * vnd).toLocaleString('vi-VN')}đ.` : '';
+  return [
+    ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
+    ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
+    ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
+    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
+    ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
+    ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
+    ['Tài liệu có bị lưu trên máy chủ không?', `Không lâu. File gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa ${ttl} giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bản đã lưu trong trình duyệt bạn tự xoá được bất cứ lúc nào.`],
+  ];
+}
 
-const STEPS = [
-  ['1', 'Đăng nhập Gmail', 'Có sẵn credit để dịch thử.'],
+const steps = (bonus) => [
+  ['1', 'Đăng nhập Gmail', bonus > 0 ? 'Có sẵn credit để dịch thử.' : 'Không cần mật khẩu riêng.'],
   ['2', 'Tải file lên', 'Chọn ngôn ngữ, kiểu bản dịch và model.'],
   ['3', 'Tải bản dịch', 'Nhận file Word và Markdown. Credit trừ theo token đã dùng.'],
 ];
@@ -41,6 +45,9 @@ export default async function Home() {
   // Banner khuyến mại: số trang 100 credit dịch được với model rẻ nhất đang bật.
   const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
   const cta = user ? '/app' : '/login';
+  const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
+  const FAQ = buildFaq({ vnd, market, ttl });
+  const STEPS = steps(bonus);
 
   return (
     <main>
@@ -117,7 +124,7 @@ export default async function Home() {
       <section id="bang-gia" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
         <h2 className="text-center text-3xl font-bold">Bảng giá theo model</h2>
         <p className="mx-auto mt-3 max-w-2xl text-center text-muted">
-          Credit trừ đúng chi phí token: <i>token vào × giá vào + token ra × giá ra</i>.
+          Credit trừ đúng chi phí token: <i>(token vào × giá vào + token ra × giá ra) / 1.000.000</i>, giá tính theo 1 triệu token.
           Giá mỗi trang ước tính cho trang A4 nhiều chữ, dịch song ngữ.
         </p>
         <PromoBanner {...promo} className="mx-auto mt-6 max-w-xl" />
@@ -128,7 +135,7 @@ export default async function Home() {
             </thead>
             <tbody>
               {models.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-muted">Đang cập nhật bảng giá.</td></tr>}
-              {models.map(m => (
+              {models.map(m => { const page = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }); return (
                 <tr key={m.id} className="border-t border-line">
                   <td className="px-4 py-4 sm:px-5">
                     <div className="font-semibold">{m.label}</div><div className="text-xs text-muted">{m.description}</div>
@@ -137,11 +144,11 @@ export default async function Home() {
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.input_price_per_m)}</td>
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.output_price_per_m)}</td>
                   <td className="whitespace-nowrap px-4 py-4 text-right sm:px-5 sm:text-left">
-                    <div className="font-semibold text-accent-dark">~{credit(estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }))} credit</div>
-                    {vnd > 0 && <div className="text-xs text-muted">≈ {Math.max(1, Math.round(estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }) / 1e6 * vnd)).toLocaleString('vi-VN')}đ</div>}
+                    <div className="font-semibold text-accent-dark">~{credit(page)} credit</div>
+                    {vnd > 0 && <div className="text-xs text-muted">≈ {Math.max(1, Math.round(page / 1e6 * vnd)).toLocaleString('vi-VN')}đ</div>}
                   </td>
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
         </div>
@@ -166,14 +173,14 @@ export default async function Home() {
         </div>
       </section>
 
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd() }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(FAQ, bonus) }} />
     </main>
   );
 }
 
 /** Dữ liệu có cấu trúc cho Google: ứng dụng web + câu hỏi thường gặp. */
-function jsonLd() {
-  const site = process.env.NEXTAUTH_URL || 'https://dich.airender.vn';
+function jsonLd(FAQ, bonus) {
+  const site = (process.env.NEXTAUTH_URL || 'https://dich.airender.vn').replace(/\/+$/, '');
   const data = [
     {
       '@context': 'https://schema.org',
@@ -184,7 +191,7 @@ function jsonLd() {
       operatingSystem: 'Web',
       inLanguage: 'vi',
       description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng và công thức toán. Trả theo token thật.',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Trả theo lượng dùng, tặng credit dùng thử khi đăng ký' },
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: bonus > 0 ? 'Trả theo lượng dùng, tặng credit dùng thử khi đăng ký' : 'Trả theo lượng dùng, không thuê bao' },
     },
     {
       '@context': 'https://schema.org',

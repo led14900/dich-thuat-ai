@@ -54,7 +54,7 @@ export default function RootLayout({ children }) {
         <Header />
         {children}
         <footer className="mt-24 border-t border-line py-8 text-center text-sm text-muted">
-          © {new Date().getFullYear()} {BRAND} · dich.airender.vn
+          © {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}
         </footer>
         <MobileNav />
       </body>

@@ -14,6 +14,14 @@ window.PDFRenderer = (() => {
   // Giữ cả loadingTask, không chỉ proxy: chỉ loadingTask.destroy() mới thật sự
   // giải phóng worker và bộ nhớ của tài liệu cũ.
   let currentLoadingTask = null;
+  // Đường dẫn cmaps của PDF.js. Không gắn vào pdfjsLib được: đó là module
+  // namespace (không mở rộng được), phép gán trước đây bị bỏ qua âm thầm.
+  let cMapUrl = null;
+  // Mỗi lần loadFile tăng số này; kết quả của lần tải cũ về muộn sẽ bị bỏ.
+  let loadGeneration = 0;
+  // Mức zoom đang xem, để bấm thumbnail không nhảy về 1.4 trong khi nhãn
+  // zoom vẫn ghi mức cũ.
+  let currentScale = 1.4;
 
   // Trần cache thumbnail. Trước đây Map này không có giới hạn, nên cuộn hết
   // 2500 trang là giữ 2500 data URL PNG — hàng trăm MB nằm lại vô thời hạn.
@@ -62,7 +70,7 @@ window.PDFRenderer = (() => {
       }
 
       // Store cMapUrl for later use in getDocument()
-      pdfjsLib._cMapUrl = cMapPath;
+      cMapUrl = cMapPath;
     } catch (err) {
       throw new Error(`Không thể tải PDF.js. Hãy chạy: npm install\n${err.message}`);
     }
@@ -77,19 +85,26 @@ window.PDFRenderer = (() => {
    * @returns {{ pageCount, fileSize }}
    */
   async function loadFile(filePath) {
-    if (currentFilePath !== filePath) {
-      thumbnailCache.clear();
-    }
+    const myGeneration = ++loadGeneration;
+    // Cache thumbnail theo số trang, không theo nội dung: mở lại cùng đường dẫn
+    // sau khi file bị thay sẽ hiện thumbnail cũ, nên luôn xoá khi tải file.
+    thumbnailCache.clear();
     // Mở file thứ hai mà không huỷ file thứ nhất thì worker, font và ảnh của
     // tài liệu cũ nằm lại cho tới khi đóng app.
     await destroyCurrentDocument();
-    currentFilePath = filePath;
+    // Chưa gán currentFilePath cho tới khi tải xong: đọc lỗi giữa chừng mà
+    // đường dẫn mới đã được ghi thì app tưởng đang mở file đó.
+    currentFilePath = null;
+    totalPages = 0;
     selectedPages.clear();
+    const panel = document.getElementById('thumbnail-panel');
+    if (panel) panel.innerHTML = '';
 
     const lib = await loadPdfJs();
 
     // Read file via IPC (main process has fs access)
     const fileBuffer = await window.api.fs.readFile(filePath);
+    if (myGeneration !== loadGeneration) throw new Error('Đã mở tài liệu khác');
 
     // Convert to Uint8Array — handle ArrayBuffer or Buffer
     let uint8;
@@ -106,19 +121,26 @@ window.PDFRenderer = (() => {
     // Load PDF document
     const loadingTask = lib.getDocument({
       data: uint8,
-      cMapUrl: lib._cMapUrl || '../node_modules/pdfjs-dist/cmaps/',
+      cMapUrl: cMapUrl || '../node_modules/pdfjs-dist/cmaps/',
       cMapPacked: true,
     });
 
     currentLoadingTask = loadingTask;
-    currentPDF = await loadingTask.promise;
+    const pdf = await loadingTask.promise;
+    if (myGeneration !== loadGeneration) {
+      // Một lần loadFile mới hơn đã bắt đầu: bỏ tài liệu này.
+      try { await loadingTask.destroy(); } catch { /* bỏ qua */ }
+      throw new Error('Đã mở tài liệu khác');
+    }
+    currentPDF = pdf;
+    currentFilePath = filePath;
     totalPages = currentPDF.numPages;
 
     // Select all pages by default
     for (let i = 1; i <= totalPages; i++) selectedPages.add(i);
 
     await renderThumbnails();
-    await renderMainPage(1);
+    await renderMainPage(1, currentScale);
 
     const stat = await window.api.fs.stat(filePath);
     return { pageCount: totalPages, fileSize: stat?.size || 0 };
@@ -199,7 +221,8 @@ window.PDFRenderer = (() => {
         togglePage(pageIdx);
         currentPageNum = pageIdx;
         renderMainPage(pageIdx);
-        document.querySelectorAll('.thumbnail-item').forEach(t => t.classList.remove('active'));
+        // Chỉ bỏ active ở mục đang active, không quét cả 2500 mục mỗi lần bấm.
+        panel.querySelector('.thumbnail-item.active')?.classList.remove('active');
         item.classList.add('active');
       });
 
@@ -209,9 +232,10 @@ window.PDFRenderer = (() => {
     updateSelectionUI();
   }
 
-  async function renderMainPage(pageNum, scale = 1.4) {
+  async function renderMainPage(pageNum, scale = currentScale) {
     if (!currentPDF) return;
     currentPageNum = pageNum;
+    currentScale = scale;
     const canvas = document.getElementById('pdf-main-canvas');
     if (!canvas) return;
     try {
@@ -226,19 +250,25 @@ window.PDFRenderer = (() => {
     try {
       const page = await currentPDF.getPage(pageNum);
       const viewport = page.getViewport({ scale });
+
+      // Huỷ và CHỜ lượt render cũ trên cùng canvas dừng hẳn rồi mới đổi kích
+      // thước: đổi width/height trước thì PDF.js báo dùng một canvas cho hai
+      // lượt render cùng lúc, hoặc để lại trang trắng khi zoom/chuyển trang nhanh.
+      while (canvas._renderTask) {
+        const prev = canvas._renderTask;
+        canvas._renderTask = null;
+        try { prev.cancel(); } catch {}
+        try { await prev.promise; } catch { /* RenderingCancelledException là bình thường */ }
+      }
+
       const ctx = canvas.getContext('2d');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
 
-      // Cancel previous render on same canvas if any
-      if (canvas._renderTask) {
-        try { canvas._renderTask.cancel(); } catch {}
-      }
-
       const renderTask = page.render({ canvasContext: ctx, viewport });
       canvas._renderTask = renderTask;
       await renderTask.promise;
-      canvas._renderTask = null;
+      if (canvas._renderTask === renderTask) canvas._renderTask = null;
       // Pixel đã nằm trên canvas — operator list, font và ảnh của trang không
       // còn cần giữ. Không gọi thì mỗi trang đi qua đều để lại phần của nó.
       page.cleanup();

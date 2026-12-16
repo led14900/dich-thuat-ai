@@ -116,6 +116,7 @@ p { line-height: 1.6; }
 .text-accent { color: var(--text-accent); }
 .text-success { color: var(--success); }
 .text-danger { color: var(--danger); }
+.text-warning { color: var(--warning); }
 
 .font-mono { font-family: var(--font-mono); }
 
@@ -569,7 +570,7 @@ textarea.input {
   transition: background var(--trans-fast);
 }
 #history-list tr:hover {
-  background: var(--bg-hover);
+  background: var(--bg-card-hover); /* --bg-hover không được định nghĩa */
 }
 #history-list td {
   padding: 12px 8px;
