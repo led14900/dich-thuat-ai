@@ -150,4 +150,5 @@ test('công thức LaTeX: nhận $…$/$$…$$, không nhầm tiền đô, Word 
   const { latexToOmml } = require('../../lib/docx-math');
   assert.match(latexToOmml('\\frac{a}{b}'), /<m:f>/);
   assert.equal(latexToOmml('\\khongcolenhnay{x}'), null);
+  assert.match(latexToOmml('a < b \\& c'), /a&lt;b&amp;c/); // từng làm hỏng file Word
 });

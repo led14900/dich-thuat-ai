@@ -296,6 +296,9 @@ export default function JobView({ id }) {
           {!purged && ['out_of_credit', 'cancelled', 'failed'].includes(job.status) && units.some(u => u.status !== 'done') && (
             <button onClick={() => act('resume')} disabled={acting} className="btn-primary">{acting && <Spinner />} Dịch tiếp phần còn lại</button>
           )}
+          {!purged && job.status === 'failed' && units.length > 0 && units.every(u => u.status === 'done') && (
+            <button onClick={() => act('resume')} disabled={acting} className="btn-primary">{acting && <Spinner />} Tạo lại file</button>
+          )}
           {job.status === 'out_of_credit' && !purged && <Link href="/app/billing" className="btn-ghost">Nạp credit</Link>}
         </div>
         <StorageNote active={active} saving={saving} local={local} purged={purged} isOwner={data.is_owner} err={storeErr} status={job.status} />
