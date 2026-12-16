@@ -14,7 +14,7 @@
 function escapeCell(text) {
   return (text || '')
     .trim()
-    .replace(/\|/g, '\\|')
+    .replace(/\\?\|/g, '\\|') // `\|` có sẵn không bị thoát hai lần
     .replace(/\r\n?/g, '\n')
     .replace(/\n{2,}/g, '<br><br>')
     .replace(/\n/g, '<br>');

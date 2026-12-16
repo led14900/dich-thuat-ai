@@ -78,7 +78,14 @@ async function docxToMarkdown(file) {
   const mammoth = require('mammoth');
   // Không đọc ảnh nhúng (mặc định mammoth mã hoá base64 cả ảnh vào RAM rồi mới bị bỏ đi).
   const convertImage = mammoth.images.imgElement(() => ({ src: 'HINHANH' }));
-  const { value } = await mammoth.convertToMarkdown({ path: file }, { convertImage });
+  let value;
+  try {
+    ({ value } = await mammoth.convertToMarkdown({ path: file }, { convertImage }));
+  } catch (e) {
+    // File hỏng, có mật khẩu hoặc là .doc đổi tên: lỗi của file, không phải lỗi máy chủ.
+    console.warn('[ingest] không đọc được DOCX:', e.message);
+    throw new UserError('Không đọc được file Word (file hỏng, có mật khẩu hoặc không phải .docx). Hãy lưu lại thành .docx rồi thử lại.');
+  }
   return value
     .replace(/!\[(?:[^\]\\]|\\.)*\]\(HINHANH\)/g, '[Hình ảnh]')
     // mammoth thoát mọi ký tự đặc biệt bằng "\", làm bản dịch đầy dấu chéo ngược.
@@ -125,8 +132,10 @@ async function createJob(user, input, opts) {
     } else {
       const maxMb = Number(getSetting('max_upload_mb')) || 50;
       if (input.buffer.length > maxMb * 1024 * 1024) throw new UserError(`File quá lớn (tối đa ${maxMb} MB).`);
-      fileName = path.basename(input.fileName || 'tai-lieu').slice(0, 200);
-      ext = path.extname(fileName).toLowerCase();
+      // Cắt tên dài nhưng giữ đuôi file: tên 250 ký tự ".pdf" không bị báo sai định dạng.
+      const base = path.basename(input.fileName || 'tai-lieu');
+      ext = path.extname(base).toLowerCase().slice(0, 10);
+      fileName = base.length > 200 ? base.slice(0, 200 - ext.length) + ext : base;
       srcPath = path.join(tmpDir, 'source' + ext);
       fs.writeFileSync(srcPath, input.buffer);
 

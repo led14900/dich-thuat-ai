@@ -252,13 +252,18 @@ async function buildOutputs(job) {
     pageSize: 'A4',
   };
   // Ghi ra tên tạm rồi đổi tên: người tải về không bao giờ nhận file đang ghi dở.
-  const docx = path.join(dir, 'ban-dich.docx');
-  await new DocxGenerator(settings).generate(pageResults, docx + '.tmp');
-  fs.renameSync(docx + '.tmp', docx);
-
+  // Markdown trước (gần như không lỗi): dựng Word lỗi thì khách vẫn còn bản .md.
   const md = buildMarkdown(units, job);
   fs.writeFileSync(path.join(dir, 'ban-dich.md.tmp'), md);
   fs.renameSync(path.join(dir, 'ban-dich.md.tmp'), path.join(dir, 'ban-dich.md'));
+
+  const docx = path.join(dir, 'ban-dich.docx');
+  try {
+    await new DocxGenerator(settings).generate(pageResults, docx + '.tmp');
+    fs.renameSync(docx + '.tmp', docx);
+  } finally {
+    fs.rmSync(docx + '.tmp', { force: true });
+  }
 }
 
 function finishJob(jobId, status, error = null) {
