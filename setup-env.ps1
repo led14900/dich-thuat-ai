@@ -24,6 +24,18 @@ function Set-Value([string]$key, [string]$value) {
   $lines.Add("$key=$value")
 }
 
+# Bo sung cac dong mac dinh con thieu (NEXTAUTH_URL, ADMIN_EMAILS, AI_BASE_URL...)
+# tu web\.env.example: file .env tao tu ban cu co the khong co.
+[IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'web\.env.example')) | ForEach-Object {
+  if ($_ -match '^([A-Z0-9_]+)=(.+)$') {
+    $k = $Matches[1]; $v = $Matches[2].Trim()
+    if (-not (Get-Value $k)) {
+      Set-Value $k $v
+      Write-Host "Them dong con thieu: $k=$v" -ForegroundColor Yellow
+    }
+  }
+}
+
 function Mask([string]$v) {
   if (-not $v) { return '(trong)' }
   if ($v.Length -le 6) { return '****' }
@@ -72,7 +84,7 @@ if ($sepay -match '^[yYcC]') {
 Write-Host ''
 Write-Host "Da luu $envFile" -ForegroundColor Green
 $secrets = 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY'
-foreach ($k in 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY', 'SEPAY_BANK', 'SEPAY_ACCOUNT_NUMBER', 'SEPAY_ACCOUNT_NAME') {
+foreach ($k in 'NEXTAUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY', 'SEPAY_BANK', 'SEPAY_ACCOUNT_NUMBER', 'SEPAY_ACCOUNT_NAME') {
   $v = Get-Value $k
   $color = if ($v) { 'Gray' } else { 'Yellow' }
   $shown = if (-not $v) { '(trong)' } elseif ($secrets -contains $k) { Mask $v } else { $v }
