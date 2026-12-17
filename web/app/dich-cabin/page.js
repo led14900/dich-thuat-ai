@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
+import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 import { DICH_CABIN_FEATURES } from '@/components/dich-cabin/dich-cabin-app-logo-features-and-store-link';
 
 // Trang giới thiệu app Android "Dịch Cabin" (công khai).
@@ -9,10 +10,13 @@ export const metadata = {
   alternates: { canonical: '/dich-cabin' },
 };
 
+export const dynamic = 'force-dynamic';
+
 export default function DichCabinPage() {
+  const apk = dichCabinApk();
   return (
     <main>
-      <DichCabinAppPromoBanner showLearnMore={false} />
+      <DichCabinAppPromoBanner showLearnMore={false} apk={apk} apkUrl={DICH_CABIN_APK_URL} />
 
       <section className="wrap py-14 sm:py-20">
         <h2 className="text-center text-3xl font-bold">Làm được gì</h2>

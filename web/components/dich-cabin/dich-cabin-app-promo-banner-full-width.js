@@ -7,7 +7,10 @@ const CHIPS = ['Dịch giọng nói', 'Hội thoại 2 chiều', 'Chép lời h�
  * Banner giới thiệu app Android "Dịch Cabin", tràn hết chiều ngang trang (nội dung canh theo khung .wrap như header).
  * Nền tối cùng màu biểu tượng app để nhìn là nhận ra.
  */
-export default function DichCabinAppPromoBanner({ showLearnMore = true }) {
+const mb = (n) => `${(n / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
+
+/** apk: { size } khi máy chủ đã có file APK (server/apps.js) thì hiện nút tải trực tiếp. */
+export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = null, apkUrl = '' }) {
   return (
     <section aria-labelledby="dich-cabin-banner" className="relative overflow-hidden bg-[#0B1220] text-white">
       <div className="pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-[#2563EB]/40 blur-3xl" aria-hidden />
@@ -26,6 +29,12 @@ export default function DichCabinAppPromoBanner({ showLearnMore = true }) {
             ))}
           </ul>
           <div className="mt-7 flex flex-wrap gap-3">
+            {apk && (
+              <a href={apkUrl} download="DichCabin.apk" className="btn bg-white px-5 py-3 text-base text-[#0B1220] hover:bg-slate-100">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 20h14" /></svg>
+                Tải APK<span className="font-normal text-slate-500">· {mb(apk.size)}</span>
+              </a>
+            )}
             <DichCabinPlayButton />
             {showLearnMore && <Link href="/dich-cabin" className="btn border border-white/25 px-5 py-3 text-base text-white hover:bg-white/10">Tìm hiểu thêm</Link>}
           </div>

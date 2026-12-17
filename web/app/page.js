@@ -10,6 +10,8 @@ import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import TargetCycle from '@/components/home/TargetCycle';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
+import Ecosystem from '@/components/home/Ecosystem';
+import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +81,7 @@ export default async function Home() {
   const perPage = models.filter(m => m.vision).map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
   const minPage = perPage.length ? Math.min(...perPage) : 0;
   const maxPage = Math.max(1, ...perPage);
+  const apk = dichCabinApk();
 
   return (
     <main>
@@ -166,7 +169,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <DichCabinAppPromoBanner />
+      <DichCabinAppPromoBanner apk={apk} apkUrl={DICH_CABIN_APK_URL} />
 
       <section id="bang-gia" className="relative scroll-mt-20 overflow-hidden">
         <div className="blob pointer-events-none absolute left-1/2 top-24 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" aria-hidden />
@@ -213,6 +216,8 @@ export default async function Home() {
         </div>
         </div>
       </section>
+
+      <Ecosystem apk={apk} apkUrl={DICH_CABIN_APK_URL} />
 
       <section id="hoi-dap" className="scroll-mt-20 border-t border-line bg-white">
         <div className="mx-auto max-w-3xl px-4 py-20">

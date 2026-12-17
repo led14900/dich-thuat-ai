@@ -58,6 +58,14 @@ Subdomain `dich`, Domain `airender.vn`, Type `HTTP`, URL `localhost:3100` → Sa
 cd C:\dich-thuat-ai; git pull; docker compose up -d --build
 ```
 
+**App Android Dịch Cabin (APK):** file APK nằm trong volume dữ liệu, không nằm trong repo. Chép (hoặc chép đè bản mới) rồi không cần build lại:
+
+```powershell
+cd C:\dich-thuat-ai; docker compose exec -u root web mkdir -p /data/apps; docker cp .\DichCabin-v1.8.8.apk dich-thuat-ai-web-1:/data/apps/dich-cabin.apk; docker compose exec -u root web chown -R node:node /data/apps
+```
+
+Có file thì nút "Tải APK" hiện ở banner, trang `/dich-cabin` và thẻ Dịch Cabin trong mục "Hệ sinh thái" (link `/tai/dich-cabin.apk`). Chưa có file thì các nút đó dẫn sang trang giới thiệu `/dich-cabin`.
+
 **Sao lưu** database (và khoá phiên `.nextauth-secret`, file của job chưa xoá) ra thư mục **ngoài** repo, ví dụ `C:\backup-dich`.
 Dừng hai container trước để file SQLite không đang ghi dở, chụp xong chạy lại:
 
