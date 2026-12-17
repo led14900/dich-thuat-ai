@@ -9,6 +9,7 @@ import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import TargetCycle from '@/components/home/TargetCycle';
+import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 
 export const dynamic = 'force-dynamic';
 
@@ -164,6 +165,8 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      <DichCabinAppPromoBanner />
 
       <section id="bang-gia" className="relative scroll-mt-20 overflow-hidden">
         <div className="blob pointer-events-none absolute left-1/2 top-24 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" aria-hidden />
