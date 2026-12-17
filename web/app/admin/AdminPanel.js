@@ -366,51 +366,209 @@ function Jobs() {
   );
 }
 
+// Cài đặt chia nhóm; mỗi ô: [khoá form, khoá cài đặt, nhãn, ghi chú, kiểu số].
+const SETTING_GROUPS = [
+  { title: 'Credit, giá bán & nạp tiền', desc: 'Giá khách trả cho 1 credit (= 1 USD chi phí AI), quà khi đăng ký và mã QR VietQR trên trang Credit.', cols: 2, fields: [
+    ['bonus', 'signup_bonus_micro', 'Credit tặng khi đăng ký', 'Đặt 0 để tắt quà đăng ký.', 'decimal'],
+    ['vnd', 'vnd_per_credit', 'Giá nạp (VNĐ / credit)', 'Số tiền khách chuyển để được 1 credit.', 'int'],
+    ['market', 'market_vnd_per_usd', 'Giá USD thị trường (VNĐ)', 'Giá gốc gạch ngang trên banner khuyến mại; giá nạp thấp hơn thì banner mới hiện.', 'int'],
+    ['minvnd', 'topup_min_vnd', 'Nạp tối thiểu khi tạo QR (VNĐ)', 'Mức nhỏ nhất khi tạo mã QR. Khách chuyển ít hơn vẫn được cộng đúng số tiền.', 'int'],
+  ] },
+  { title: 'Giới hạn tài liệu', desc: 'Áp dụng cho mỗi lần tải file lên.', fields: [
+    ['mb', 'max_upload_mb', 'Dung lượng file tối đa (MB)', '', 'int'],
+    ['pages', 'max_pdf_pages', 'Số trang PDF tối đa', '', 'int'],
+    ['ttl', 'result_ttl_hours', 'Giữ bản dịch chờ tải về (giờ)', 'Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.', 'int'],
+  ] },
+];
+const ALL_FIELDS = SETTING_GROUPS.flatMap(g => g.fields);
+// Nhận cả "0,5" lẫn "0.5".
+const parseDec = (t) => Number(String(t ?? '').trim().replace(',', '.'));
+// Chỉ nhận số nguyên, cho phép phân nhóm 3 chữ số ("150.000", "150 000"); "1,5" hay "24.5" là lỗi, không thành 15/245.
+const parseInt3 = (t) => {
+  const v = String(t ?? '').trim();
+  return /^\d+$|^\d{1,3}(?:[.,\s]\d{3})+$/.test(v) ? Number(v.replace(/[\s.,]/g, '')) : NaN;
+};
+const vnd = (n) => `${Math.round(n).toLocaleString('vi-VN')}đ`;
+
 function Settings() {
   const id = useId();
-  const [s, setS] = useState(null);
+  const [saved, setSaved] = useState(null);   // giá trị đang lưu trên máy chủ (chuỗi, để so "có thay đổi")
+  const [f, setF] = useState(null);           // giá trị đang gõ
   const [err, setErr] = useState('');
+  const [note, setNote] = useState(null);     // { ok, text } sau khi lưu
   const [saving, setSaving] = useState(false);
-  useEffect(() => { api('/api/admin/settings').then(d => setS(d.settings)).catch(e => setErr(e.message)); }, []);
+  const [ov, setOv] = useState(null);
+  const [ovErr, setOvErr] = useState('');
+
+  useEffect(() => {
+    api('/api/admin/settings').then(d => {
+      const st = d.settings;
+      const init = Object.fromEntries(ALL_FIELDS.map(([k, key]) =>
+        [k, key === 'signup_bonus_micro' ? String(Number(st[key]) / 1e6) : String(st[key] ?? '')]));
+      setSaved(init); setF(init);
+    }).catch(e => setErr(e.message));
+    api('/api/admin/overview').then(setOv).catch(e => setOvErr(e.message));
+  }, []);
+
   if (err) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>;
-  if (!s) return <p className="text-sm text-muted">Đang tải…</p>;
-  const bonusCredit = Number(s.signup_bonus_micro) / 1e6;
+  if (!f) return <p className="text-sm text-muted">Đang tải…</p>;
+
+  const values = Object.fromEntries(ALL_FIELDS.map(([k, , , , type]) => [k, type === 'decimal' ? parseDec(f[k]) : parseInt3(f[k])]));
+  const invalid = new Set(ALL_FIELDS.filter(([k]) => String(f[k]).trim() === '' || !Number.isFinite(values[k]) || values[k] < 0).map(([k]) => k));
+  const dirty = ALL_FIELDS.some(([k]) => f[k] !== saved[k]);
+
   async function save(e) {
     e.preventDefault();
     if (saving) return;
-    const f = new FormData(e.target);
-    // Nhận cả "0,5" lẫn "0.5"; số nguyên thì bỏ dấu chấm/cách phân nhóm ("150.000").
-    const dec = (k) => Number(String(f.get(k) ?? '').trim().replace(',', '.'));
-    // Chỉ nhận số nguyên, cho phép phân nhóm 3 chữ số ("150.000", "150 000"); "1,5" hay "24.5" là lỗi, không thành 15/245.
-    const int = (k) => {
-      const t = String(f.get(k) ?? '').trim();
-      return /^\d+$|^\d{1,3}(?:[.,\s]\d{3})+$/.test(t) ? Number(t.replace(/[\s.,]/g, '')) : NaN;
-    };
-    const bonus = dec('bonus');
-    const body = {
-      signup_bonus_micro: Math.round(bonus * 1e6),
-      vnd_per_credit: int('vnd'), max_upload_mb: int('mb'), max_pdf_pages: int('pages'), topup_min_vnd: int('minvnd'), market_vnd_per_usd: int('market'), result_ttl_hours: int('ttl'),
-    };
-    const blank = [...f.values()].some(v => String(v).trim() === '');
-    if (blank || Object.values(body).some(v => !Number.isFinite(v) || v < 0)) return alert('Có ô để trống hoặc không phải số hợp lệ.');
-    setSaving(true);
+    if (invalid.size) { setNote({ ok: false, text: 'Có ô để trống hoặc không phải số hợp lệ (đánh dấu đỏ).' }); return; }
+    const body = Object.fromEntries(ALL_FIELDS.map(([k, key]) => [key, key === 'signup_bonus_micro' ? Math.round(values[k] * 1e6) : values[k]]));
+    setSaving(true); setNote(null);
     try {
       await api('/api/admin/settings', { method: 'POST', body });
-      alert('Đã lưu');
-    } catch (err) { alert(err.message); } finally { setSaving(false); }
+      setSaved(f);
+      setNote({ ok: true, text: 'Đã lưu cài đặt. Trang chủ và trang Credit dùng giá trị mới ngay.' });
+    } catch (e2) { setNote({ ok: false, text: e2.message }); } finally { setSaving(false); }
   }
-  const lbl = (k, text, title) => <label className="label" htmlFor={`${id}-${k}`} title={title}>{text}</label>;
+
   return (
-    <form onSubmit={save} className="card grid max-w-2xl gap-4 p-6 sm:grid-cols-2">
-      <div>{lbl('bonus', 'Credit tặng khi đăng ký')}<input id={`${id}-bonus`} name="bonus" className="input" defaultValue={bonusCredit} inputMode="decimal" /></div>
-      <div>{lbl('vnd', 'Giá nạp (VNĐ / credit)')}<input id={`${id}-vnd`} name="vnd" className="input" defaultValue={s.vnd_per_credit} inputMode="numeric" /></div>
-      <div>{lbl('market', 'Giá USD thị trường (VNĐ)')}<input id={`${id}-market`} name="market" className="input" defaultValue={s.market_vnd_per_usd} inputMode="numeric" aria-describedby={`${id}-market-d`} /><p id={`${id}-market-d`} className="mt-1 text-xs text-muted">Banner khuyến mại hiện giá gốc này gạch ngang; giá nạp thấp hơn thì banner mới hiện.</p></div>
-      <div>{lbl('mb', 'Dung lượng file tối đa (MB)')}<input id={`${id}-mb`} name="mb" className="input" defaultValue={s.max_upload_mb} inputMode="numeric" /></div>
-      <div>{lbl('minvnd', 'Nạp tối thiểu khi tạo QR (VNĐ)', 'Mức nhỏ nhất khi tạo mã QR. Khách chuyển ít hơn vẫn được cộng đúng số tiền.')}<input id={`${id}-minvnd`} name="minvnd" className="input" defaultValue={s.topup_min_vnd} inputMode="numeric" /></div>
-      <div>{lbl('ttl', 'Giữ bản dịch chờ tải về (giờ)')}<input id={`${id}-ttl`} name="ttl" className="input" defaultValue={s.result_ttl_hours} inputMode="numeric" aria-describedby={`${id}-ttl-d`} /><p id={`${id}-ttl-d`} className="mt-1 text-xs text-muted">Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.</p></div>
-      <div>{lbl('pages', 'Số trang PDF tối đa')}<input id={`${id}-pages`} name="pages" className="input" defaultValue={s.max_pdf_pages} inputMode="numeric" /></div>
-      <div className="sm:col-span-2"><button className="btn-primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu cài đặt'}</button></div>
-    </form>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+      <form onSubmit={save} className="space-y-5" noValidate>
+        {SETTING_GROUPS.map(g => (
+          <section key={g.title} className="card p-5 sm:p-6">
+            <h2 className="font-semibold">{g.title}</h2>
+            <p className="mt-0.5 text-sm text-muted">{g.desc}</p>
+            <div className={`mt-4 grid gap-4 sm:grid-cols-2 ${g.cols === 2 ? '' : 'xl:grid-cols-3'}`}>
+              {g.fields.map(([k, , label, hint, type]) => (
+                <div key={k}>
+                  <label className="label" htmlFor={`${id}-${k}`}>{label}</label>
+                  <input id={`${id}-${k}`} name={k} value={f[k]} onChange={e => { setF(x => ({ ...x, [k]: e.target.value })); setNote(null); }}
+                    inputMode={type === 'decimal' ? 'decimal' : 'numeric'} aria-invalid={invalid.has(k) || undefined}
+                    aria-describedby={hint ? `${id}-${k}-d` : undefined}
+                    className={`input ${invalid.has(k) ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : ''} ${f[k] !== saved[k] ? 'bg-amber-50/60' : ''}`} />
+                  {hint && <p id={`${id}-${k}-d`} className="mt-1 text-xs text-muted">{hint}</p>}
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+        {/* Thanh lưu bám đáy màn hình trên máy tính khi có thay đổi; điện thoại để trong dòng (đáy đã có thanh điều hướng). */}
+        <div className={`card flex flex-wrap items-center gap-3 p-4 ${dirty ? 'md:sticky md:bottom-4 md:shadow-lg md:shadow-ink/10' : ''}`}>
+          <button className="btn-primary" disabled={saving || !dirty}>{saving ? 'Đang lưu…' : 'Lưu cài đặt'}</button>
+          {dirty && <button type="button" className="btn-ghost" disabled={saving} onClick={() => { setF(saved); setNote(null); }}>Hoàn tác</button>}
+          <span role="status" className={`text-sm ${note ? (note.ok ? 'text-emerald-700' : 'text-red-600') : 'text-muted'}`}>
+            {note ? note.text : dirty ? 'Có thay đổi chưa lưu (ô tô vàng).' : 'Chưa có thay đổi.'}
+          </span>
+        </div>
+      </form>
+
+      <aside className="space-y-5">
+        <CustomerPreview v={values} invalid={invalid} cheapest={ov?.models?.cheapest} />
+        <SystemOverview ov={ov} err={ovErr} />
+      </aside>
+    </div>
+  );
+}
+
+/** Khách sẽ thấy gì với các giá trị đang gõ (chưa cần lưu). */
+function CustomerPreview({ v, invalid, cheapest }) {
+  const ok = (k) => !invalid.has(k);
+  const perPage = cheapest?.pageMicro > 0 ? cheapest.pageMicro / 1e6 : 0;
+  const rows = [];
+  if (ok('vnd')) rows.push(['100 credit', vnd(100 * v.vnd)]);
+  if (ok('vnd') && ok('market') && v.market > 0) {
+    const off = Math.round((1 - v.vnd / v.market) * 100);
+    rows.push(['So với giá USD thị trường', v.vnd < v.market ? <span className="text-emerald-700">rẻ hơn {off}% · banner khuyến mại hiện</span> : <span className="text-muted">không rẻ hơn · banner ẩn</span>]);
+  }
+  if (ok('bonus')) rows.push(['Quà đăng ký', v.bonus > 0
+    ? <>{v.bonus.toLocaleString('vi-VN')} credit{ok('vnd') && <> ≈ {vnd(v.bonus * v.vnd)}</>}{perPage > 0 && <> · ~{Math.floor(v.bonus / perPage).toLocaleString('vi-VN')} trang</>}</>
+    : <span className="text-muted">tắt</span>]);
+  if (ok('minvnd') && ok('vnd') && v.vnd > 0) rows.push(['QR nhỏ nhất', `${vnd(v.minvnd)} → ${(v.minvnd / v.vnd).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} credit`]);
+  if (perPage > 0 && ok('vnd')) rows.push([`1 trang (${cheapest.modelLabel})`, `~${credit(cheapest.pageMicro)} credit ≈ ${vnd(Math.max(1, perPage * v.vnd))}`]);
+  if (ok('mb') && ok('pages')) rows.push(['Mỗi file', `tối đa ${v.mb} MB · ${v.pages.toLocaleString('vi-VN')} trang PDF`]);
+  if (ok('ttl')) rows.push(['Bản dịch chờ tải', `${v.ttl} giờ trên máy chủ`]);
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-line bg-gradient-to-r from-accent/10 to-transparent px-5 py-3">
+        <h2 className="font-semibold">Khách sẽ thấy</h2>
+        <p className="text-xs text-muted">Tính theo số đang nhập, cập nhật khi bạn gõ.</p>
+      </div>
+      <dl className="divide-y divide-line text-sm">
+        {rows.map(([k, val]) => (
+          <div key={k} className="flex items-baseline justify-between gap-4 px-5 py-2.5">
+            <dt className="shrink-0 text-muted">{k}</dt><dd className="text-right font-medium">{val}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Stat({ label, value, sub }) {
+  return (
+    <div className="rounded-lg bg-paper p-3">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="mt-0.5 text-lg font-bold tabular-nums">{value}</div>
+      {sub && <div className="text-xs text-muted">{sub}</div>}
+    </div>
+  );
+}
+
+function Dot({ ok, warn }) {
+  return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${ok ? 'bg-emerald-500' : warn ? 'bg-amber-500' : 'bg-red-500'}`} aria-hidden />;
+}
+
+/** Tình trạng hệ thống: số liệu 30 ngày, khoá API, SePay. */
+function SystemOverview({ ov, err }) {
+  if (err) return <p className="card p-4 text-sm text-red-600">Không tải được tổng quan: {err}</p>;
+  if (!ov) return <div className="card space-y-2 p-5" aria-busy="true"><div className="skeleton h-4 w-1/3" /><div className="skeleton h-16 w-full" /><div className="skeleton h-16 w-full" /></div>;
+  const u = ov.ai.usage;
+  const usd2 = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return (
+    <>
+      <section className="card p-5">
+        <h2 className="font-semibold">Tổng quan</h2>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <Stat label="Người dùng" value={num(ov.users.total)} sub={`+${num(ov.users.week)} trong 7 ngày${ov.users.blocked ? ` · ${ov.users.blocked} bị khoá` : ''}`} />
+          <Stat label="Job đang chạy" value={num(ov.jobs.active)} sub={`${num(ov.jobs.today)} job hôm nay`} />
+          <Stat label="Nạp 30 ngày" value={vnd(ov.payments.monthVnd)} sub={`${num(ov.payments.monthCount)} giao dịch${ov.payments.unmatched ? ` · ${ov.payments.unmatched} chờ gán` : ''}`} />
+          <Stat label="Chi phí AI 30 ngày" value={`${credit(ov.jobs.monthCostMicro, 2)} cr`} sub={`${num(ov.jobs.monthUnits)} trang/phần · ${num(ov.jobs.month)} job`} />
+          <Stat label="Credit khách đang giữ" value={credit(ov.users.balanceMicro, 2)} />
+          <Stat label="Model đang bật" value={`${num(ov.models.enabled)} / ${num(ov.models.total)}`} sub={`${num(ov.models.vision)} model đọc được ảnh`} />
+        </div>
+      </section>
+
+      <section className="card p-5 text-sm">
+        <h2 className="font-semibold">Kết nối</h2>
+        <ul className="mt-3 space-y-3">
+          <li className="flex gap-2.5">
+            <span className="mt-1.5"><Dot ok={ov.ai.keySet && !ov.ai.error} /></span>
+            <div className="min-w-0">
+              <div className="font-medium">Proxy AI <span className="font-normal text-muted">{ov.ai.host || 'chưa đặt AI_BASE_URL'}</span></div>
+              {!ov.ai.keySet ? <p className="text-red-600">Chưa đặt AI_API_KEY trong web/.env.</p>
+                : ov.ai.error ? <p className="text-red-600">{ov.ai.error}. Chạy lại setup-env.ps1 để đổi khoá.</p>
+                : u ? <p className="text-muted">
+                    {u.todayUsd != null && <>Hôm nay {usd2(u.todayUsd)}{u.todayRequests != null && <> ({num(u.todayRequests)} lượt)</>}</>}
+                    {u.monthUsd != null && <> · tháng này {usd2(u.monthUsd)}</>}
+                    {u.remainingUsd != null && <> · còn {usd2(u.remainingUsd)}</>}
+                    {u.balanceUsd != null && <> · số dư {usd2(u.balanceUsd)}</>}
+                  </p>
+                : <p className="text-muted">Khoá hoạt động.</p>}
+            </div>
+          </li>
+          <li className="flex gap-2.5">
+            <span className="mt-1.5"><Dot ok={ov.sepay.webhook && ov.sepay.account} warn={!ov.sepay.webhook || !ov.sepay.account} /></span>
+            <div className="min-w-0">
+              <div className="font-medium">SePay <span className="font-normal text-muted">{ov.sepay.bank}</span></div>
+              <p className="text-muted">
+                {ov.sepay.webhook && ov.sepay.account ? 'Tự cộng credit khi tiền về.'
+                  : !ov.sepay.webhook ? 'Chưa cấu hình: khách chưa tự nạp được, cộng credit tay ở tab Người dùng.'
+                  : 'Thiếu số tài khoản: tiền về phải gán tay ở tab Nạp tiền.'}
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </>
   );
 }
 
