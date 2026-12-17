@@ -205,102 +205,128 @@ window.DashboardUI = (() => {
     renderBreakdowns(filtered);
   }
 
+  /**
+   * Hai biểu đồ (chi phí, token) dùng chung cách gom nhóm theo thời gian và
+   * cách vẽ: gom MỘT lượt qua thống kê cho cả hai, rồi vẽ bằng drawBarChart.
+   * Trước đây mỗi biểu đồ chép riêng ~150 dòng giống hệt nhau, và chế độ
+   * tháng gọi toLocaleDateString cho từng bản ghi chỉ để làm khoá tra cứu.
+   */
   function renderChart(stats) {
-    renderCostChart(stats);
-    renderTokensChart(stats);
+    const view = document.getElementById('chart-view-select')?.value || 'day';
+    const { labels, cost, tokens } = bucketStats(stats, view);
+
+    const titles = {
+      day: ['Chi phí 14 ngày qua (USD)', 'Tokens tiêu thụ 14 ngày qua'],
+      month: ['Chi phí 12 tháng qua (USD)', 'Tokens tiêu thụ 12 tháng qua'],
+      year: ['Chi phí theo các năm (USD)', 'Tokens tiêu thụ theo các năm'],
+    }[view] || [];
+    setText('chart-title', titles[0] || '');
+    setText('tokens-chart-title', titles[1] || '');
+
+    const styles = getComputedStyle(document.body);
+    drawBarChart('dashboard-canvas', labels, cost, {
+      minMax: 0.005,
+      format: (v) => `$${v.toFixed(4)}`,
+      highlight: styles.getPropertyValue('--accent').trim() || '#c8502d',
+    });
+    drawBarChart('dashboard-tokens-canvas', labels, tokens, {
+      minMax: 1000,
+      format: formatCompactNumber,
+      highlight: styles.getPropertyValue('--warning').trim() || '#f97316',
+    });
   }
 
-  function renderCostChart(stats) {
-    const canvas = document.getElementById('dashboard-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    
-    const chartView = document.getElementById('chart-view-select')?.value || 'day';
-    const dataPointsMap = {};
-    const keys = [];   // khoá gom nhóm, song song với labels (nhãn hiển thị)
-    const labels = [];
-    const now = new Date();
+  /** Khoá tháng theo giờ địa phương, có cả năm: "2026-12". Không phụ thuộc locale. */
+  function monthKey(d) {
+    return `${d.getFullYear()}-${d.getMonth() + 1}`;
+  }
 
-    // Group stats data based on the chosen view (Day, Month, or Year)
-    if (chartView === 'day') {
-      setText('chart-title', 'Chi phí 14 ngày qua (USD)');
-      // Group by past 14 days
-      // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
-      // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
-      for (let i = 13; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        const key = dayKey(d);
-        dataPointsMap[key] = 0;
-        keys.push(key);
-        labels.push(d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
-      }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const key = dayKey(new Date(item.timestamp));
-        if (dataPointsMap[key] !== undefined) {
-          dataPointsMap[key] += (item.costUSD || 0);
-        }
-      });
-    } else if (chartView === 'month') {
-      setText('chart-title', 'Chi phí 12 tháng qua (USD)');
-      // Group by past 12 months
+  /**
+   * Các cột của biểu đồ (14 ngày / 12 tháng / 5 năm gần nhất) và tổng chi
+   * phí, token của từng cột. Nhãn hiển thị tạo một lần cho mỗi cột, khoá tra
+   * cứu là chuỗi số đơn giản.
+   */
+  function bucketStats(stats, view) {
+    const now = new Date();
+    const keys = [];
+    const labels = [];
+    const pad2 = (n) => String(n).padStart(2, '0');
+    let keyOf;
+    if (view === 'month') {
       // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
       // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
       for (let i = 11; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const dateStr = d.toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
-        dataPointsMap[dateStr] = 0;
-        keys.push(dateStr);
-        labels.push(dateStr);
+        keys.push(monthKey(d));
+        labels.push(`${pad2(d.getMonth() + 1)}/${d.getFullYear()}`);
       }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const dateStr = new Date(item.timestamp).toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.costUSD || 0);
-        }
-      });
-    } else if (chartView === 'year') {
-      setText('chart-title', 'Chi phí theo các năm (USD)');
-      // Group by past 5 years
-      const currentYear = now.getFullYear();
+      keyOf = monthKey;
+    } else if (view === 'year') {
       for (let i = 4; i >= 0; i--) {
-        const year = currentYear - i;
-        const dateStr = `${year}`;
-        dataPointsMap[dateStr] = 0;
-        keys.push(dateStr);
-        labels.push(dateStr);
+        const year = now.getFullYear() - i;
+        keys.push(`${year}`);
+        labels.push(`${year}`);
       }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const dateStr = `${new Date(item.timestamp).getFullYear()}`;
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.costUSD || 0);
-        }
-      });
+      keyOf = (d) => `${d.getFullYear()}`;
+    } else {
+      // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
+      // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        keys.push(dayKey(d));
+        labels.push(`${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`);
+      }
+      keyOf = dayKey;
     }
 
-    const dataPoints = keys.map(key => dataPointsMap[key]);
-    const maxVal = Math.max(...dataPoints, 0.005) * 1.15; // 15% padding on top for values
-    
+    const index = new Map(keys.map((k, i) => [k, i]));
+    const cost = new Array(keys.length).fill(0);
+    const tokens = new Array(keys.length).fill(0);
+    for (const item of stats || []) {
+      if (!item.timestamp) continue;
+      const d = new Date(item.timestamp);
+      if (Number.isNaN(d.getTime())) continue;
+      const i = index.get(keyOf(d));
+      if (i === undefined) continue;
+      cost[i] += item.costUSD || 0;
+      tokens[i] += item.totalTokens || 0;
+    }
+    return { labels, cost, tokens };
+  }
+
+  function formatCompactNumber(num) {
+    if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    // Giá trị lưới là maxVal/4*i — số lẻ kiểu 709.5500000000001 tràn khỏi lề trái.
+    return Math.round(num).toString();
+  }
+
+  /**
+   * Vẽ biểu đồ cột lên canvas (nét trên màn hình HiDPI), cột cuối tô màu nhấn.
+   * @param {{minMax: number, format: (v:number)=>string, highlight: string}} opts
+   */
+  function drawBarChart(canvasId, labels, dataPoints, { minMax, format, highlight }) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || labels.length === 0) return;
+    const ctx = canvas.getContext('2d');
+
+    const maxVal = Math.max(...dataPoints, minMax) * 1.15; // 15% padding on top for values
+
     // Support High DPI displays
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     const cssWidth = rect.width || 600;
     const cssHeight = rect.height || 240;
-    
+
+    // Gán width/height là xoá canvas và đặt lại phép biến đổi.
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
     ctx.scale(dpr, dpr);
-    
-    // Clear canvas
-    ctx.clearRect(0, 0, cssWidth, cssHeight);
-    
+
     const styles = getComputedStyle(document.body);
     const colorBorder = styles.getPropertyValue('--border').trim() || '#e3ddcf';
     const colorTextSec = styles.getPropertyValue('--text-secondary').trim() || '#6f675a';
     const colorTextPri = styles.getPropertyValue('--text-primary').trim() || '#1b1813';
-    const colorAccent = styles.getPropertyValue('--accent').trim() || '#c8502d';
 
     const paddingLeft = 55;
     const paddingRight = 15;
@@ -308,221 +334,53 @@ window.DashboardUI = (() => {
     const paddingBottom = 35;
     const width = cssWidth - paddingLeft - paddingRight;
     const height = cssHeight - paddingTop - paddingBottom;
-    
-    // Draw Y-axis grid lines and cost labels
+
+    // Draw Y-axis grid lines and labels
     ctx.strokeStyle = colorBorder;
     ctx.lineWidth = 1;
     ctx.fillStyle = colorTextSec;
     ctx.font = '10px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'right';
-    
+
     const gridCount = 4;
     for (let i = 0; i <= gridCount; i++) {
       const yVal = (maxVal / gridCount) * i;
       const y = paddingTop + height - (height / gridCount) * i;
-      
+
       ctx.beginPath();
-      if (i > 0) {
-        ctx.setLineDash([4, 4]); // Dashed lines for interior grid
-      } else {
-        ctx.setLineDash([]); // Solid base line
-      }
+      // Nét đứt cho lưới bên trong, nét liền cho đường đáy.
+      ctx.setLineDash(i > 0 ? [4, 4] : []);
       ctx.moveTo(paddingLeft, y);
       ctx.lineTo(paddingLeft + width, y);
       ctx.stroke();
-      
-      ctx.fillText(`$${yVal.toFixed(4)}`, paddingLeft - 8, y + 3);
+
+      ctx.fillText(format(yVal), paddingLeft - 8, y + 3);
     }
-    
+
     // Draw columns (Bar chart)
     // Không rộng quá ô của nó, nếu không cửa sổ hẹp thì các cột đè lên nhau.
-    const barWidth = Math.min(Math.max((width / labels.length) * 0.45, 4), (width / labels.length) * 0.85);
     const colWidth = width / labels.length;
-    
+    const barWidth = Math.min(Math.max(colWidth * 0.45, 4), colWidth * 0.85);
+
     ctx.setLineDash([]); // Reset line dash
-    
+
     labels.forEach((label, i) => {
-      const cost = dataPoints[i];
-      const barHeight = (cost / maxVal) * height;
+      const value = dataPoints[i];
+      const barHeight = (value / maxVal) * height;
       const x = paddingLeft + i * colWidth + (colWidth - barWidth) / 2;
       const y = paddingTop + height - barHeight;
-      
+
       if (barHeight > 0) {
-        // Minimal flat bar color (Highlight the latest column in terracotta accent)
-        ctx.fillStyle = (i === labels.length - 1) ? colorAccent : colorTextPri;
+        ctx.fillStyle = (i === labels.length - 1) ? highlight : colorTextPri;
         drawRoundedRect(ctx, x, y, barWidth, barHeight, 2);
-        
+
         // Render precise value above bar
         ctx.fillStyle = colorTextPri;
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`$${cost.toFixed(4)}`, x + barWidth / 2, y - 5);
+        ctx.fillText(format(value), x + barWidth / 2, y - 5);
       }
-      
-      // Draw X-axis date labels
-      ctx.fillStyle = colorTextSec;
-      ctx.font = '9px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, x + barWidth / 2, paddingTop + height + 16);
-    });
-  }
 
-  function renderTokensChart(stats) {
-    const canvas = document.getElementById('dashboard-tokens-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    
-    const chartView = document.getElementById('chart-view-select')?.value || 'day';
-    const dataPointsMap = {};
-    const keys = [];   // khoá gom nhóm, song song với labels (nhãn hiển thị)
-    const labels = [];
-    const now = new Date();
-
-    // Group stats data based on the chosen view (Day, Month, or Year)
-    if (chartView === 'day') {
-      setText('tokens-chart-title', 'Tokens tiêu thụ 14 ngày qua');
-      // Group by past 14 days
-      // Khoá gom nhóm phải có cả năm: chỉ dùng "dd/mm" thì bản ghi cùng ngày
-      // của năm trước bị cộng vào cột năm nay. "dd/mm" chỉ để hiển thị.
-      for (let i = 13; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        const key = dayKey(d);
-        dataPointsMap[key] = 0;
-        keys.push(key);
-        labels.push(d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
-      }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const key = dayKey(new Date(item.timestamp));
-        if (dataPointsMap[key] !== undefined) {
-          dataPointsMap[key] += (item.totalTokens || 0);
-        }
-      });
-    } else if (chartView === 'month') {
-      setText('tokens-chart-title', 'Tokens tiêu thụ 12 tháng qua');
-      // Group by past 12 months
-      // Lấy mùng 1 của từng tháng: setMonth() trên ngày 29–31 bị tràn sang
-      // tháng sau, làm trùng một tháng và mất hẳn tháng khác.
-      for (let i = 11; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const dateStr = d.toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
-        dataPointsMap[dateStr] = 0;
-        keys.push(dateStr);
-        labels.push(dateStr);
-      }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const dateStr = new Date(item.timestamp).toLocaleDateString('vi-VN', { month: '2-digit', year: 'numeric' });
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.totalTokens || 0);
-        }
-      });
-    } else if (chartView === 'year') {
-      setText('tokens-chart-title', 'Tokens tiêu thụ theo các năm');
-      // Group by past 5 years
-      const currentYear = now.getFullYear();
-      for (let i = 4; i >= 0; i--) {
-        const year = currentYear - i;
-        const dateStr = `${year}`;
-        dataPointsMap[dateStr] = 0;
-        keys.push(dateStr);
-        labels.push(dateStr);
-      }
-      stats.forEach(item => {
-        if (!item.timestamp) return;
-        const dateStr = `${new Date(item.timestamp).getFullYear()}`;
-        if (dataPointsMap[dateStr] !== undefined) {
-          dataPointsMap[dateStr] += (item.totalTokens || 0);
-        }
-      });
-    }
-
-    const dataPoints = keys.map(key => dataPointsMap[key]);
-    const maxVal = Math.max(...dataPoints, 1000) * 1.15; // 15% padding on top for values
-    
-    // Support High DPI displays
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const cssWidth = rect.width || 600;
-    const cssHeight = rect.height || 240;
-    
-    canvas.width = cssWidth * dpr;
-    canvas.height = cssHeight * dpr;
-    ctx.scale(dpr, dpr);
-    
-    // Clear canvas
-    ctx.clearRect(0, 0, cssWidth, cssHeight);
-    
-    const styles = getComputedStyle(document.body);
-    const colorBorder = styles.getPropertyValue('--border').trim() || '#e3ddcf';
-    const colorTextSec = styles.getPropertyValue('--text-secondary').trim() || '#6f675a';
-    const colorTextPri = styles.getPropertyValue('--text-primary').trim() || '#1b1813';
-    const colorWarning = styles.getPropertyValue('--warning').trim() || '#f97316';
-
-    const paddingLeft = 55;
-    const paddingRight = 15;
-    const paddingTop = 25;
-    const paddingBottom = 35;
-    const width = cssWidth - paddingLeft - paddingRight;
-    const height = cssHeight - paddingTop - paddingBottom;
-    
-    // Draw Y-axis grid lines and labels
-    ctx.strokeStyle = colorBorder; // var(--border) warm line
-    ctx.lineWidth = 1;
-    ctx.fillStyle = colorTextSec; // var(--text-secondary)
-    ctx.font = '10px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'right';
-    
-    const formatCompactNumber = (num) => {
-      if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-      if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-      // Giá trị lưới là maxVal/4*i — số lẻ kiểu 709.5500000000001 tràn khỏi lề trái.
-      return Math.round(num).toString();
-    };
-    
-    const gridCount = 4;
-    for (let i = 0; i <= gridCount; i++) {
-      const yVal = (maxVal / gridCount) * i;
-      const y = paddingTop + height - (height / gridCount) * i;
-      
-      ctx.beginPath();
-      if (i > 0) {
-        ctx.setLineDash([4, 4]); // Dashed lines for interior grid
-      } else {
-        ctx.setLineDash([]); // Solid base line
-      }
-      ctx.moveTo(paddingLeft, y);
-      ctx.lineTo(paddingLeft + width, y);
-      ctx.stroke();
-      
-      ctx.fillText(formatCompactNumber(yVal), paddingLeft - 8, y + 3);
-    }
-    
-    // Draw columns (Bar chart)
-    // Không rộng quá ô của nó, nếu không cửa sổ hẹp thì các cột đè lên nhau.
-    const barWidth = Math.min(Math.max((width / labels.length) * 0.45, 4), (width / labels.length) * 0.85);
-    const colWidth = width / labels.length;
-    
-    ctx.setLineDash([]); // Reset line dash
-    
-    labels.forEach((label, i) => {
-      const tokens = dataPoints[i];
-      const barHeight = (tokens / maxVal) * height;
-      const x = paddingLeft + i * colWidth + (colWidth - barWidth) / 2;
-      const y = paddingTop + height - barHeight;
-      
-      if (barHeight > 0) {
-        // Vibrant orange highlight for the latest column, charcoal/primary for others
-        ctx.fillStyle = (i === labels.length - 1) ? colorWarning : colorTextPri;
-        drawRoundedRect(ctx, x, y, barWidth, barHeight, 2);
-        
-        // Render precise value above bar
-        ctx.fillStyle = colorTextPri;
-        ctx.font = 'bold 9px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(formatCompactNumber(tokens), x + barWidth / 2, y - 5);
-      }
-      
       // Draw X-axis labels
       ctx.fillStyle = colorTextSec;
       ctx.font = '9px monospace';

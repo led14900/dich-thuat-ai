@@ -124,8 +124,14 @@
 
 .thumbnail-item canvas {
   width: 100%;
+  /* Giữ chỗ đúng tỉ lệ trang (A4 mặc định, JS gán tỉ lệ thật sau khi vẽ) cả
+     khi bitmap đã được giải phóng lúc trang cuộn ra xa — danh sách không bị
+     co giật khi cuộn. */
+  aspect-ratio: 1 / 1.414;
+  height: auto;
   display: block;
   border-radius: var(--radius-sm);
+  background: var(--bg-base);
 }
 
 .thumbnail-item:hover { 
@@ -175,21 +181,40 @@
   font-weight: 700;
 }
 
-.pdf-main-viewer {
+/* Khung ngoài KHÔNG cuộn, chứa vùng cuộn và thanh zoom: thanh zoom neo theo
+   khung này nên luôn nằm ở đáy khung xem. Trước đây nó nằm trong chính vùng
+   cuộn (position: absolute) nên trôi theo trang và khuất khi phóng to. */
+.pdf-viewer-frame {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
   background: var(--bg-card);
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
-  overflow: auto;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: var(--space-lg);
 }
 
+.pdf-main-viewer {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: block;
+  padding: var(--space-lg);
+  /* chừa chỗ cho thanh zoom để không che mép dưới trang khi cuộn hết */
+  padding-bottom: 64px;
+}
+
+/* Kích thước hiển thị do JS gán (style.width/height theo mức zoom). Không ép
+   max-width: 100% — ép thì phóng to chỉ tăng số điểm ảnh mà trang vẫn vừa
+   khung. margin auto căn giữa khi nhỏ hơn khung, và khi lớn hơn thì cuộn
+   được cả hai chiều (căn giữa bằng flex sẽ cắt mất mép trái). */
 .pdf-main-viewer canvas {
+  display: block;
+  margin: 0 auto;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg);
-  max-width: 100%;
 }
 
 .pdf-zoom-controls {
@@ -208,10 +233,6 @@
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-md);
   z-index: 10;
-}
-
-.pdf-main-viewer {
-  position: relative;
 }
 
 /* ── Convert Progress ────────────────────────────────── */

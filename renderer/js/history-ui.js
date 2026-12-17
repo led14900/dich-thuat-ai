@@ -235,15 +235,17 @@ class HistoryUI {
 
   static async viewMarkdown(id) {
     try {
-      const markdown = await window.api.history.getMarkdown(id);
-      if (!markdown) {
+      // Mục mới lưu danh sách trang có cấu trúc (HistoryFormat): ghép lại thành
+      // Markdown để xem; mục cũ là Markdown thuần thì hiện nguyên.
+      const decoded = HistoryFormat.decode(await window.api.history.getMarkdown(id));
+      if (!decoded || !decoded.markdown) {
         UIManager.toast('Không tìm thấy nội dung markdown cho mục này', 'error');
         return;
       }
       const modal = document.getElementById('history-preview-modal');
       const content = document.getElementById('history-preview-content');
       if (modal && content) {
-        content.textContent = markdown;
+        content.textContent = decoded.markdown;
         modal.style.display = 'flex';
       }
     } catch (err) {
@@ -264,8 +266,8 @@ class HistoryUI {
     if (btn?.disabled) return;
     if (btn) btn.disabled = true;
     try {
-      const markdown = await window.api.history.getMarkdown(item.id);
-      if (!markdown) {
+      const decoded = HistoryFormat.decode(await window.api.history.getMarkdown(item.id), item);
+      if (!decoded || decoded.pages.length === 0) {
         UIManager.toast('Không tìm thấy nội dung bản dịch', 'error');
         return;
       }
@@ -291,41 +293,10 @@ class HistoryUI {
         bilingual: Boolean(item.targetLang) && item.translateMode !== 'clean'
       };
 
-      // Đánh số theo số trang GỐC đã lưu, không theo thứ tự khối. Bản dịch bỏ
-      // qua trang 2 thì khối thứ hai vẫn là trang gốc 3, và chân trang trong
-      // file Word phải ghi đúng 3 mới đối chiếu được với bản PDF.
-      // Mục lịch sử cũ (trước 1.2.11) không có pageNumbers nên quay về đánh số
-      // tuần tự như trước: không tốt hơn được, nhưng cũng không tệ đi.
-      const savedPageNumbers = Array.isArray(item.pageNumbers) ? item.pageNumbers : null;
-      //
-      // Tách trang: buildFullMarkdown nối các trang bằng "\n\n\n\n---\n\n" (ít
-      // nhất 4 dấu xuống dòng trước ---), còn đường kẻ --- NẰM TRONG nội dung
-      // một trang thường chỉ có một dòng trống phía trước. Tách lỏng bằng mọi
-      // dòng --- thì trang có đường kẻ bị cắt làm đôi và số trang lệch hết.
-      // Ưu tiên cách tách khớp với số trang đã lưu; mục cũ không có pageNumbers
-      // thì dùng cách tách chặt nếu nó tách được, không thì quay về cách cũ.
-      // Xuống dòng kiểu Windows (\r\n) làm các regex dưới không khớp và cả
-      // tài liệu dồn thành một trang.
-      const normalized = markdown.replace(/\r\n?/g, '\n');
-      const strictBlocks = normalized.split(/\n{4,}---\n+/);
-      const looseBlocks = normalized.split(/\n+---\n+/);
-      let blocks;
-      if (savedPageNumbers) {
-        blocks = strictBlocks.length === savedPageNumbers.length ? strictBlocks
-          : (looseBlocks.length === savedPageNumbers.length ? looseBlocks : strictBlocks);
-      } else if (Number(item.pagesProcessed) === 1) {
-        // Tài liệu một trang: đường kẻ --- là nội dung, không phải chỗ ngắt trang.
-        blocks = [normalized];
-      } else {
-        blocks = strictBlocks.length > 1 ? strictBlocks : looseBlocks;
-      }
-      // Số khối không khớp số trang đã lưu thì không ghép được chính xác: đánh
-      // số tuần tự còn hơn gán nhầm số trang gốc cho khối khác.
-      const numbersMatch = savedPageNumbers && savedPageNumbers.length === blocks.length;
-      const pages = blocks.map((pageMarkdown, index) => ({
-        page: numbersMatch ? savedPageNumbers[index] : (index + 1),
-        markdown: pageMarkdown.trim()
-      }));
+      // Mục lưu theo định dạng mới (phong bì v2): đúng danh sách trang (số trang gốc, cặp gốc–dịch) như
+      // lúc xuất ngay sau khi dịch, nên file Word giống hệt. Mục cũ (Markdown
+      // thuần) được HistoryFormat tách lại theo pageNumbers như trước.
+      const pages = decoded.pages;
 
       await window.api.docx.generate({
         pages: pages,

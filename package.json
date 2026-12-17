@@ -7,7 +7,8 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "build": "electron-builder --win --x64",
-    "build:portable": "electron-builder --win portable"
+    "build:portable": "electron-builder --win portable",
+    "icons": "electron scripts/generate-icons.js"
   },
   "keywords": [
     "pdf",
@@ -26,8 +27,8 @@
     "temml": "^0.14.1"
   },
   "devDependencies": {
-    "electron": "^32.3.3",
-    "electron-builder": "^25.0.0",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
     "png-to-ico": "^3.0.1"
   },
   "build": {

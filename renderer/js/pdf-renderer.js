@@ -21,9 +21,22 @@ window.PDFRenderer = (() => {
   let standardFontDataUrl = null;
   // Mỗi lần loadFile tăng số này; kết quả của lần tải cũ về muộn sẽ bị bỏ.
   let loadGeneration = 0;
-  // Mức zoom đang xem, để bấm thumbnail không nhảy về 1.4 trong khi nhãn
-  // zoom vẫn ghi mức cũ.
-  let currentScale = 1.4;
+  // Zoom của khung xem: 'fit' = vừa bề ngang khung (tính từ kích thước trang
+  // và khung, không phải hằng số 1.4 như trước), hoặc một hệ số cố định do
+  // người dùng phóng to/thu nhỏ. Giữ ở đây để bấm thumbnail không đổi mức zoom.
+  let zoomMode = 'fit';
+  let manualScale = 1;
+  let lastFitScale = 1;
+  const ZOOM_STEP = 1.25;
+  const MIN_SCALE = 0.25;
+  const MAX_SCALE = 6;
+  // Trần số điểm ảnh của canvas khung xem (~64 MB RGBA). Phóng to quá mức này
+  // thì vẫn hiển thị đúng kích thước, chỉ giảm độ nét thay vì cấp phát hàng
+  // trăm MB cho một trang.
+  const MAX_MAIN_PIXELS = 16 * 1024 * 1024;
+  // Thumbnail ra khỏi vùng này (tính cả phía trên/dưới) thì trả bitmap; trong
+  // vùng thì vẽ. Chỉ giữ canvas quanh vùng nhìn thấy, không giữ cả 2500 trang.
+  const THUMB_KEEP_MARGIN = '800px 0px';
 
   // Cạnh dài tối đa của ảnh gửi cho AI, khớp với BaseProvider.MAX_IMAGE_EDGE.
   // Render thẳng ở mức này thay vì render 300–600 DPI rồi mới thu nhỏ: A4 ở
@@ -121,6 +134,9 @@ window.PDFRenderer = (() => {
       cMapUrl: cMapUrl || '../node_modules/pdfjs-dist/cmaps/',
       cMapPacked: true,
       standardFontDataUrl: standardFontDataUrl || '../node_modules/pdfjs-dist/standard_fonts/',
+      // CSP của renderer không cho eval (new Function): báo trước cho PDF.js
+      // dùng đường vẽ font không cần eval, khỏi thử rồi bị chặn.
+      isEvalSupported: false,
     });
 
     currentLoadingTask = loadingTask;
@@ -150,7 +166,7 @@ window.PDFRenderer = (() => {
     const pageCount = totalPages;
     await renderThumbnails();
     ensureLatest();
-    await renderMainPage(1, currentScale);
+    await renderMainPage(1);
     ensureLatest();
 
     const stat = await window.api.fs.stat(filePath);
@@ -169,21 +185,23 @@ window.PDFRenderer = (() => {
     
     thumbnailObserver = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
+        const item = entry.target;
+        const pageNum = parseInt(item.dataset.page);
+        const canvas = item.querySelector('canvas');
+        if (!canvas) return;
+
         if (entry.isIntersecting) {
-          const item = entry.target;
-          const pageNum = parseInt(item.dataset.page);
-          const canvas = item.querySelector('canvas');
-          
-          if (!canvas.dataset.rendered) {
-            canvas.dataset.rendered = 'true';
-            // Vẽ xong rồi thì không cần theo dõi nữa; 2500 mục vẫn nằm trong
-            // observer là chi phí thừa mỗi lần cuộn.
-            thumbnailObserver.unobserve(item);
-            
-            // Mỗi thumbnail chỉ vẽ một lần (đã unobserve), nên cache data URL
-            // trước đây không bao giờ được đọc lại mà vẫn tốn một lượt
-            // toDataURL đồng bộ cho từng trang.
-            renderPageToCanvas(pageNum, canvas, 0.25).catch(() => {
+          if (canvas.dataset.rendered) return;
+          canvas.dataset.rendered = 'true';
+          // Không cache data URL: mỗi lần trang quay lại vùng nhìn thấy thì vẽ
+          // lại từ PDF (vài chục ms ở tỉ lệ 0,25), rẻ hơn giữ ảnh của mọi trang.
+          renderPageToCanvas(pageNum, canvas, 0.25)
+            .then(() => {
+              if (canvas.width && canvas.height) {
+                canvas.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+              }
+            })
+            .catch(() => {
               const ctx = canvas.getContext('2d');
               canvas.width = 120; canvas.height = 160;
               ctx.fillStyle = '#1b1813';
@@ -193,10 +211,14 @@ window.PDFRenderer = (() => {
               ctx.textAlign = 'center';
               ctx.fillText(`Tr. ${pageNum}`, 60, 85);
             });
-          }
+        } else if (canvas.dataset.rendered) {
+          // Trang đã cuộn ra xa: trả bitmap (đặt kích thước về 0) và cho phép
+          // vẽ lại khi quay lại. Trước đây mọi canvas đã vẽ giữ bitmap tới khi
+          // đổi tài liệu — cuộn qua 2500 trang là ~300 MB RGBA.
+          releaseCanvas(canvas);
         }
       });
-    }, { root: panel, rootMargin: '200px 0px' });
+    }, { root: panel, rootMargin: THUMB_KEEP_MARGIN });
 
     // Create DOM elements — gom vào một fragment rồi chèn một lần, không
     // chèn từng mục vào DOM đang hiển thị (hàng nghìn trang).
@@ -246,20 +268,103 @@ window.PDFRenderer = (() => {
     updateSelectionUI();
   }
 
-  async function renderMainPage(pageNum, scale = currentScale) {
+  /** Trả bộ nhớ bitmap của canvas; huỷ lượt vẽ dở để nó không vẽ lại lên. */
+  function releaseCanvas(canvas) {
+    canvas._renderSeq = (canvas._renderSeq || 0) + 1;
+    if (canvas._renderTask) {
+      try { canvas._renderTask.cancel(); } catch { /* bỏ qua */ }
+      canvas._renderTask = null;
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    delete canvas.dataset.rendered;
+  }
+
+  /** Hệ số để trang vừa bề ngang khung xem (trừ padding). */
+  async function computeFitScale(pageNum) {
+    const viewer = document.getElementById('pdf-main-viewer');
+    if (!currentPDF || !viewer) return lastFitScale;
+    const page = await currentPDF.getPage(pageNum);
+    const base = page.getViewport({ scale: 1 });
+    const cs = getComputedStyle(viewer);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const avail = viewer.clientWidth - padX;
+    // Khung đang ẩn (chưa chuyển sang màn Xem trước) thì clientWidth = 0: giữ
+    // mức vừa khung lần trước, khi khung hiện ra sẽ tính lại.
+    if (!(avail > 50) || !(base.width > 0)) return lastFitScale;
+    lastFitScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, avail / base.width));
+    return lastFitScale;
+  }
+
+  async function effectiveScale(pageNum) {
+    return zoomMode === 'fit' ? computeFitScale(pageNum) : manualScale;
+  }
+
+  async function renderMainPage(pageNum, scale = null) {
     if (!currentPDF) return;
     currentPageNum = pageNum;
-    currentScale = scale;
     const canvas = document.getElementById('pdf-main-canvas');
     if (!canvas) return;
     try {
-      await renderPageToCanvas(pageNum, canvas, scale);
+      // Tham số scale cũ vẫn nhận được: truyền số là đặt mức zoom cố định.
+      if (typeof scale === 'number' && scale > 0) {
+        zoomMode = 'manual';
+        manualScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+      }
+      const s = await effectiveScale(pageNum);
+      await renderPageToCanvas(pageNum, canvas, s, { hiDpi: true });
+      notifyZoom();
     } catch (err) {
       console.warn('renderMainPage error:', err);
     }
   }
 
-  async function renderPageToCanvas(pageNum, canvas, scale = 1.0) {
+  // ── Zoom ─────────────────────────────────────────────────────────
+  function notifyZoom() {
+    const el = document.getElementById('zoom-level');
+    if (!el) return;
+    // 100% = vừa khung, như nhãn trước đây.
+    const scale = zoomMode === 'fit' ? lastFitScale : manualScale;
+    el.textContent = `${Math.round((scale / lastFitScale) * 100)}%`;
+  }
+
+  async function zoomBy(factor) {
+    if (!currentPDF) return;
+    const from = await effectiveScale(currentPageNum);
+    zoomMode = 'manual';
+    manualScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, from * factor));
+    await renderMainPage(currentPageNum);
+  }
+
+  function zoomIn() { return zoomBy(ZOOM_STEP); }
+  function zoomOut() { return zoomBy(1 / ZOOM_STEP); }
+  function zoomFit() {
+    zoomMode = 'fit';
+    return renderMainPage(currentPageNum);
+  }
+
+  // Đổi kích thước cửa sổ khi đang ở chế độ Vừa khung: tính lại cho vừa.
+  let resizeTimer = null;
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (zoomMode !== 'fit' || !currentPDF) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderMainPage(currentPageNum), 150);
+    });
+    const attach = () => {
+      const viewer = document.getElementById('pdf-main-viewer');
+      if (viewer) ro.observe(viewer);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
+    else attach();
+  }
+
+  /**
+   * @param {object} [opts]
+   * @param {boolean} [opts.hiDpi] vẽ theo devicePixelRatio cho nét trên màn
+   *   hình độ phân giải cao, kích thước hiển thị (CSS) vẫn đúng bằng `scale`.
+   */
+  async function renderPageToCanvas(pageNum, canvas, scale = 1.0, { hiDpi = false } = {}) {
     if (!currentPDF || !canvas) return;
     // Số thứ tự lượt vẽ trên canvas này, cấp TRƯỚC await đầu tiên: chuyển
     // trang/zoom nhanh thì lượt cũ (getPage về muộn) không được vẽ đè hay huỷ
@@ -271,7 +376,13 @@ window.PDFRenderer = (() => {
     try {
       page = await pdf.getPage(pageNum);
       if (stale()) return;
-      const viewport = page.getViewport({ scale });
+      const cssViewport = page.getViewport({ scale });
+      // Zoom hiển thị tách khỏi mật độ điểm ảnh: kích thước CSS theo `scale`,
+      // bitmap theo scale × devicePixelRatio (có trần MAX_MAIN_PIXELS).
+      let pixelRatio = hiDpi ? Math.max(1, window.devicePixelRatio || 1) : 1;
+      const px = cssViewport.width * cssViewport.height * pixelRatio * pixelRatio;
+      if (hiDpi && px > MAX_MAIN_PIXELS) pixelRatio *= Math.sqrt(MAX_MAIN_PIXELS / px);
+      const viewport = pixelRatio === 1 ? cssViewport : page.getViewport({ scale: scale * pixelRatio });
 
       // Huỷ và CHỜ lượt render cũ trên cùng canvas dừng hẳn rồi mới đổi kích
       // thước: đổi width/height trước thì PDF.js báo dùng một canvas cho hai
@@ -285,8 +396,12 @@ window.PDFRenderer = (() => {
       if (stale()) return;
 
       const ctx = canvas.getContext('2d');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      if (hiDpi) {
+        canvas.style.width = `${Math.round(cssViewport.width)}px`;
+        canvas.style.height = `${Math.round(cssViewport.height)}px`;
+      }
 
       const renderTask = page.render({ canvasContext: ctx, viewport });
       canvas._renderTask = renderTask;
@@ -310,6 +425,10 @@ window.PDFRenderer = (() => {
       thumbnailObserver.disconnect();
       thumbnailObserver = null;
     }
+    // Trả bitmap của mọi thumbnail và của khung xem ngay, không đợi GC.
+    document.querySelectorAll('#thumbnail-panel canvas').forEach(releaseCanvas);
+    const main = document.getElementById('pdf-main-canvas');
+    if (main) releaseCanvas(main);
     const task = currentLoadingTask;
     currentLoadingTask = null;
     currentPDF = null;
@@ -386,12 +505,31 @@ window.PDFRenderer = (() => {
     if (btn) btn.disabled = count === 0;
   }
 
+  /**
+   * Đóng hẳn tài liệu đang mở (xoá file khỏi màn Xem trước, chuyển sang việc
+   * khác): giải phóng worker PDF.js, bộ nhớ tài liệu và mọi canvas. Trước đây
+   * chỉ loadFile tự huỷ tài liệu cũ, nên không có cách nào trả bộ nhớ khi
+   * không mở file mới.
+   */
+  async function unload() {
+    loadGeneration++; // lần tải dở (nếu có) sẽ tự bỏ kết quả
+    await destroyCurrentDocument();
+    currentFilePath = null;
+    totalPages = 0;
+    currentPageNum = 1;
+    selectedPages.clear();
+    const panel = document.getElementById('thumbnail-panel');
+    if (panel) panel.innerHTML = '';
+    updateSelectionUI();
+  }
+
   function getSelectedPages() { return [...selectedPages].sort((a, b) => a - b); }
   function getCurrentFilePath() { return currentFilePath; }
   function getCurrentPageNum() { return currentPageNum; }
 
   return {
-    loadFile, renderMainPage, renderPageForOCR,
+    loadFile, unload, destroyCurrentDocument, renderMainPage, renderPageForOCR,
+    zoomIn, zoomOut, zoomFit,
     selectAll, deselectAll,
     getSelectedPages, getCurrentFilePath, getCurrentPageNum,
   };

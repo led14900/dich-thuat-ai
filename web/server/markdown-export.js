@@ -10,15 +10,11 @@
  *   two-column : bảng 2 cột | Bản gốc | Bản dịch | — dán vào Excel/Sheets/Notion vẫn ra 2 cột
  */
 
-/** Ô bảng phải nằm trên một dòng: \n → <br>, | → \| để không tạo cột ma. */
-function escapeCell(text) {
-  return (text || '')
-    .trim()
-    .replace(/\\?\|/g, '\\|') // `\|` có sẵn không bị thoát hai lần
-    .replace(/\r\n?/g, '\n')
-    .replace(/\n{2,}/g, '<br><br>')
-    .replace(/\n/g, '<br>');
-}
+const path = require('path');
+// Bảng 2 cột dùng chung với app desktop (lib/markdown-two-column.js): cùng cách thoát ô và cùng cách tách
+// khối mã / bảng con / công thức $$ ra khỏi bảng, hai nơi không lệch nhau nữa.
+const twoCol = require(path.join(__dirname, '..', '..', 'lib', 'markdown-two-column.js'));
+const { escapeCell } = twoCol;
 
 function sectionsOf(unit) {
   if (!unit.sections_json) return null;
@@ -34,13 +30,7 @@ function unitMarkdown(unit, mode, targetLabel) {
   const sections = mode === 'clean' ? null : sectionsOf(unit);
   if (!sections) return (unit.markdown || '').trim();
 
-  if (mode === 'two-column') {
-    return [
-      `| Bản gốc | ${escapeCell(targetLabel)} |`,
-      '| --- | --- |',
-      ...sections.map(s => `| ${escapeCell(s.original)} | ${escapeCell(s.translation)} |`),
-    ].join('\n');
-  }
+  if (mode === 'two-column') return twoCol.buildTable(sections, targetLabel);
   return sections
     .map(s => [s.original?.trim(), s.translation?.trim()].filter(Boolean).join('\n\n'))
     .join('\n\n');

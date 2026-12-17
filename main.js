@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
 const { documentKeyFor } = require('./lib/atomic-json-store');
 const { needsBilingualSections } = require('./lib/translate-output-mode');
 
@@ -31,13 +32,17 @@ if (!gotSingleInstanceLock) {
 // Required so that dynamic import() calls from renderer can load local ESM modules
 // (pdfjs-dist) without needing webSecurity:false.
 // 'supportFetchAPI: true' is needed for net.fetch() in the protocol handler.
+// corsEnabled: từ Electron 33+ (Chromium mới), import() module từ trang file://
+// sang scheme tuỳ chỉnh là yêu cầu CORS; tắt CORS thì Chromium chặn hẳn và
+// PDF.js không nạp được. Handler bên dưới trả kèm Access-Control-Allow-Origin
+// (chỉ phục vụ file trong node_modules, không có gì bí mật).
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'localfile',
     privileges: {
       secure: true,
       supportFetchAPI: true,
-      corsEnabled: false,
+      corsEnabled: true,
     },
   },
 ]);
@@ -57,9 +62,15 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,       // Required for pdfjs worker (pdf.worker.min.mjs as SharedArrayBuffer)
+      // Bật sandbox của Chromium: preload chỉ dùng contextBridge, ipcRenderer,
+      // webUtils (đều có trong preload sandbox), còn PDF.js chạy được với
+      // sandbox vì nạp qua giao thức localfile:. Ghi chú cũ "cần cho worker
+      // pdfjs" là sai — tắt sandbox chỉ làm mất lớp bảo vệ khi renderer xử lý
+      // PDF lạ.
+      sandbox: true,
       webSecurity: true,   // Restored — pdfjs served via custom 'localfile:' protocol
     },
+    // Icon cửa sổ/thanh tác vụ (bản 256px). File .ico để đóng gói nằm ở build/.
     icon: path.join(__dirname, 'renderer', 'assets', 'icon.png'),
     show: false,
     titleBarStyle: 'hidden',
@@ -176,7 +187,11 @@ app.whenReady().then(() => {
 
       // Serve the file. pathToFileURL mã hoá đúng các ký tự như # % ? trong
       // đường dẫn cài đặt; nối chuỗi thẳng thì '#' bị hiểu thành fragment.
-      return net.fetch(pathToFileURL(fullPath).href);
+      return net.fetch(pathToFileURL(fullPath).href).then((res) => {
+        const headers = new Headers(res.headers);
+        headers.set('Access-Control-Allow-Origin', '*');
+        return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+      });
     } catch (err) {
       console.error('[localfile] Protocol error:', err.message);
       return new Response('Internal Error', { status: 500 });
@@ -615,26 +630,145 @@ function sanitizeRecentFiles(list) {
     && (allowedReadPaths.has(comparablePath(p)) || known.has(comparablePath(p))));
 }
 
-ipcMain.handle('settings:load', () => settingsManager.getAll());
+// ── Thông tin xác thực chỉ nằm ở main ──────────────────────────────
+// Renderer (nơi xử lý PDF lạ và nội dung model trả về) không bao giờ nhận
+// API key hay Service Account JSON: settings:load/get trả bản đã che, chỉ kèm
+// cờ "đã có khoá". Khi lưu, ô khoá để trống nghĩa là GIỮ khoá đang lưu; muốn
+// xoá thì gửi cờ clearApiKey / clearServiceAccount.
+const SECRET_FIELDS = [
+  { block: 'geminiAPI', field: 'apiKey', flag: 'hasApiKey', clear: 'clearApiKey' },
+  { block: 'openaiCompatible', field: 'apiKey', flag: 'hasApiKey', clear: 'clearApiKey' },
+  { block: 'vertexAI', field: 'serviceAccountJson', flag: 'hasServiceAccount', clear: 'clearServiceAccount' },
+];
+
+function hasSecretValue(v) {
+  if (typeof v === 'string') return v.trim() !== '';
+  return !!(v && typeof v === 'object');
+}
+
+/** Email của Service Account đã lưu, để trang Cài đặt cho biết đang dùng khoá nào (không lộ private key). */
+function serviceAccountEmail(sa) {
+  try {
+    const obj = typeof sa === 'string' ? JSON.parse(sa) : sa;
+    return obj && typeof obj.client_email === 'string' ? obj.client_email : '';
+  } catch {
+    return '';
+  }
+}
+
+function redactBlock(block, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const spec = SECRET_FIELDS.find(s => s.block === block);
+  if (!spec) return value;
+  const secret = value[spec.field];
+  const out = { ...value, [spec.field]: '', [spec.flag]: hasSecretValue(secret) };
+  // Dấu vân tay ngắn (không suy ngược ra khoá): renderer biết khoá đã ĐỔI để
+  // kiểm tra kết nối lại, mà không cần cầm khoá.
+  out.secretFingerprint = hasSecretValue(secret)
+    ? crypto.createHash('sha256').update(typeof secret === 'string' ? secret : JSON.stringify(secret)).digest('hex').slice(0, 12)
+    : '';
+  if (block === 'vertexAI') out.serviceAccountEmail = serviceAccountEmail(value.serviceAccountJson);
+  return out;
+}
+
+function redactSettings(all) {
+  if (!all || typeof all !== 'object') return all;
+  const out = { ...all };
+  for (const { block } of SECRET_FIELDS) {
+    if (block in out) out[block] = redactBlock(block, out[block]);
+  }
+  return out;
+}
+
+function originOf(u) {
+  try { return new URL(String(u || '').trim()).origin; } catch { return null; }
+}
+
+/**
+ * Ghép khoá đã lưu vào một khối cấu hình renderer gửi lên (đã bị che).
+ * - Ô khoá trống / không gửi: giữ khoá đang lưu.
+ * - Có cờ clear*: xoá khoá.
+ * - OpenAI Compatible đổi sang máy chủ khác (khác origin) mà không nhập khoá
+ *   mới: KHÔNG mang khoá cũ sang, nếu không khoá của nhà cung cấp A bị gửi cho
+ *   máy chủ B.
+ * Cờ hiển thị (has*, serviceAccountEmail) bị bỏ trước khi ghi.
+ */
+function resolveSecretBlock(block, incoming, stored) {
+  const spec = SECRET_FIELDS.find(s => s.block === block);
+  if (!spec || !incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return incoming;
+  const out = { ...incoming };
+  const wantsClear = out[spec.clear] === true;
+  delete out[spec.flag];
+  delete out[spec.clear];
+  delete out.secretFingerprint;
+  if (block === 'vertexAI') delete out.serviceAccountEmail;
+  if (wantsClear) {
+    out[spec.field] = '';
+    return out;
+  }
+  if (!hasSecretValue(out[spec.field])) {
+    const keep = stored && typeof stored === 'object' ? stored[spec.field] : '';
+    const sameEndpoint = block !== 'openaiCompatible' || !('baseUrl' in out)
+      || originOf(out.baseUrl) === originOf(stored?.baseUrl);
+    out[spec.field] = sameEndpoint && hasSecretValue(keep) ? keep : '';
+  }
+  return out;
+}
+
+function resolveIncomingSettings(settings) {
+  if (!settings || typeof settings !== 'object') return settings;
+  const stored = settingsManager.getAll();
+  const out = { ...settings };
+  for (const { block } of SECRET_FIELDS) {
+    if (block in out) out[block] = resolveSecretBlock(block, out[block], stored[block]);
+  }
+  return out;
+}
+
+/**
+ * Cấu hình tạm để Xác thực / Kiểm tra bản nháp trên form mà KHÔNG ghi xuống
+ * đĩa: cài đặt đã lưu + phần nháp (khoá trống = khoá đã lưu). Trước đây
+ * renderer phải lưu bản nháp rồi khôi phục bản cũ, nên phải cầm được khoá.
+ */
+function draftSettingsSource(draft) {
+  if (!draft || typeof draft !== 'object') return settingsManager;
+  const stored = settingsManager.getAll();
+  const resolved = resolveIncomingSettings(draft);
+  const merged = { ...stored, ...resolved };
+  for (const { block } of SECRET_FIELDS) {
+    if (resolved[block] && typeof resolved[block] === 'object') {
+      merged[block] = { ...(stored[block] || {}), ...resolved[block] };
+    }
+  }
+  return { getAll: () => merged, get: (k) => merged[k] };
+}
+
+ipcMain.handle('settings:load', () => redactSettings(settingsManager.getAll()));
 ipcMain.handle('settings:save', (event, settings) => {
   if (settings && typeof settings === 'object' && 'recentFiles' in settings) {
     settings = { ...settings, recentFiles: sanitizeRecentFiles(settings.recentFiles) };
   }
-  return settingsManager.saveAll(settings);
+  return settingsManager.saveAll(resolveIncomingSettings(settings));
 });
-ipcMain.handle('settings:get', (event, key) => settingsManager.get(key));
-ipcMain.handle('settings:set', (event, key, value) =>
-  settingsManager.set(key, key === 'recentFiles' ? sanitizeRecentFiles(value) : value));
+ipcMain.handle('settings:get', (event, key) => redactBlock(key, settingsManager.get(key)));
+ipcMain.handle('settings:set', (event, key, value) => {
+  if (key === 'recentFiles') value = sanitizeRecentFiles(value);
+  else if (SECRET_FIELDS.some(s => s.block === key)) {
+    value = resolveSecretBlock(key, value, settingsManager.get(key));
+  }
+  return settingsManager.set(key, value);
+});
 
-// AI Connection Test & Model Listing
-ipcMain.handle('ai:testConnection', async (event, { provider, model }) => {
+// AI Connection Test & Model Listing — `draft` là cấu hình đang nhập trên form
+// (chưa lưu); thiếu thì dùng cài đặt đã lưu.
+ipcMain.handle('ai:testConnection', async (event, { provider, model, draft } = {}) => {
   const { testConnection } = require('./lib/ai-translate-engine');
-  return testConnection(provider, model, settingsManager);
+  return testConnection(provider, model, draftSettingsSource(draft));
 });
 
-ipcMain.handle('ai:listModels', async (event, { provider }) => {
+ipcMain.handle('ai:listModels', async (event, { provider, draft } = {}) => {
   const { listModels } = require('./lib/ai-translate-engine');
-  return listModels(provider, settingsManager);
+  return listModels(provider, draftSettingsSource(draft));
 });
 
 // History

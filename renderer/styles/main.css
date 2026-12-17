@@ -3,7 +3,8 @@
    Giao diện sáng nền giấy ấm, viền mực đen, màu nhấn đất nung (#c8502d)
    ════════════════════════════════════════════════════════ */
 
-@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=JetBrains+Mono:wght@400;500&display=swap');
+/* Font nạp từ styles/fonts.css (file .woff2 đóng gói trong assets/fonts), không
+   @import từ Google Fonts: ngoại tuyến vẫn đúng font và không chặn vẽ giao diện. */
 
 /* ── CSS Variables ──────────────────────────────────── */
 :root {
@@ -60,7 +61,7 @@
 
   /* Typography */
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Newsreader', 'Lora', Georgia, serif;
+  --font-serif: 'Newsreader', Georgia, serif;
   --font-mono: 'JetBrains Mono', 'Courier New', monospace;
 
   /* Transitions */

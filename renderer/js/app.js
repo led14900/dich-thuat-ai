@@ -96,26 +96,17 @@ window.App = (() => {
       PDFRenderer.deselectAll();
     });
 
-    // Zoom controls
-    let currentZoomScale = 1.4;
-    const updateZoomLabel = () => {
-      const el = document.getElementById('zoom-level');
-      if (el) el.textContent = `${Math.round(currentZoomScale / 1.4 * 100)}%`;
-    };
+    // Zoom controls — PDFRenderer tự giữ mức zoom và tính "Vừa khung" theo
+    // kích thước trang và khung xem (trước đây coi hằng số 1.4 là Fit).
+    const zoomError = (err) => console.warn('zoom error:', err);
     document.getElementById('btn-zoom-in')?.addEventListener('click', () => {
-      currentZoomScale = Math.min(currentZoomScale + 0.3, 4.0);
-      PDFRenderer.renderMainPage(PDFRenderer.getCurrentPageNum?.() || 1, currentZoomScale);
-      updateZoomLabel();
+      PDFRenderer.zoomIn().catch(zoomError);
     });
     document.getElementById('btn-zoom-out')?.addEventListener('click', () => {
-      currentZoomScale = Math.max(currentZoomScale - 0.3, 0.5);
-      PDFRenderer.renderMainPage(PDFRenderer.getCurrentPageNum?.() || 1, currentZoomScale);
-      updateZoomLabel();
+      PDFRenderer.zoomOut().catch(zoomError);
     });
     document.getElementById('btn-zoom-fit')?.addEventListener('click', () => {
-      currentZoomScale = 1.4;
-      PDFRenderer.renderMainPage(PDFRenderer.getCurrentPageNum?.() || 1, currentZoomScale);
-      updateZoomLabel();
+      PDFRenderer.zoomFit().catch(zoomError);
     });
 
     // Start convert from preview
@@ -158,11 +149,17 @@ window.App = (() => {
       const targetLang = document.getElementById('preview-target-lang')?.value || '';
       const sourceLang = document.getElementById('preview-source-lang')?.value || 'auto';
       const promptTemplateId = document.getElementById('preview-prompt-template')?.value || 'default';
+      const translateMode = document.getElementById('preview-translate-mode')?.value;
 
       const settings = await window.api.settings.load();
       settings.translateLanguage = targetLang;
       settings.sourceLanguage = sourceLang;
       settings.activePromptTemplate = promptTemplateId;
+      if (['bilingual', 'two-column', 'clean'].includes(translateMode)) {
+        settings.translateMode = translateMode;
+        // Cờ cũ cho bản trước 1.2.5: "2 cột" cũng là song ngữ.
+        settings.bilingual = translateMode !== 'clean';
+      }
       
       const template = (settings.promptTemplates || []).find(t => t.id === promptTemplateId);
       if (template) {
@@ -206,6 +203,17 @@ window.App = (() => {
       TranslateController.startConvert(filePath, pages)
         .catch(err => UIManager.toast(`Lỗi: ${err.message}`, 'error'));
     }
+
+    // Đổi định dạng ở màn Xem trước là đổi luôn cài đặt (Cài đặt hiện cùng
+    // giá trị), không chỉ cho một lần dịch.
+    document.getElementById('preview-translate-mode')?.addEventListener('change', async (e) => {
+      const mode = e.target.value;
+      try {
+        await window.api.settings.save({ translateMode: mode, bilingual: mode !== 'clean' });
+      } catch (err) {
+        UIManager.toast(`Không lưu được định dạng bản dịch: ${err.message}`, 'error');
+      }
+    });
 
     // Connect header start button to the main start button
     document.getElementById('btn-start-convert-header')?.addEventListener('click', () => {
@@ -294,7 +302,15 @@ window.App = (() => {
       window.api.shell.showInFolder(p)
         .catch(err => UIManager.toast(`Không mở được thư mục: ${err.message}`, 'error'));
     });
-    document.getElementById('btn-convert-another')?.addEventListener('click', () => UIManager.showView('home'));
+    document.getElementById('btn-convert-another')?.addEventListener('click', () => {
+      UIManager.showView('home');
+      // "Dịch tài liệu khác": đóng hẳn PDF vừa dịch (worker PDF.js, bộ nhớ tài
+      // liệu, canvas) thay vì giữ nó tới lúc mở file mới. Kết quả dịch vẫn còn
+      // trong TranslateController và Lịch sử.
+      if (!TranslateController.isRunning?.()) {
+        PDFRenderer.unload().catch(err => console.warn('Không đóng được PDF:', err));
+      }
+    });
     document.getElementById('btn-clear-recent')?.addEventListener('click', async () => {
       await window.api.settings.set('recentFiles', []);
       currentRecentPage = 1;
@@ -387,20 +403,19 @@ window.App = (() => {
 
 
 
+  /** Ô "Định dạng bản dịch" ở màn Xem trước hiện đúng chế độ đã lưu. */
+  function syncPreviewTranslateMode(settings) {
+    const el = document.getElementById('preview-translate-mode');
+    if (!el || !settings) return;
+    el.value = settings.translateMode || (settings.bilingual !== false ? 'bilingual' : 'clean');
+    if (!el.value) el.value = 'bilingual';
+  }
+
   async function updateProviderBadge() {
     const s = await window.api.settings.load();
     const meta = ProviderUtils.getProviderMeta(s);
     const modelName = ProviderUtils.resolveProviderModel(s);
     const displayText = modelName ? `${meta.label} · ${modelName}` : meta.label;
-
-    // Update sidebar badge
-    const dot = document.getElementById('sidebar-provider-dot');
-    const name = document.getElementById('sidebar-provider-name');
-    if (dot) dot.style.background = meta.color;
-    if (name) {
-      name.textContent = displayText;
-      name.style.color = meta.color;
-    }
 
     // Update titlebar badge
     const titleDot = document.getElementById('titlebar-provider-dot');
@@ -463,6 +478,7 @@ window.App = (() => {
           // Giá trị lạ không có trong danh sách thì ô chọn bị trắng: về mặc định.
           if (previewLangDropdown.value !== desiredLang) previewLangDropdown.value = 'Tiếng Việt';
         }
+        syncPreviewTranslateMode(settings);
         // Khôi phục cả ngôn ngữ nguồn, không thì lần dịch sau lặng lẽ quay về
         // "auto" dù lần trước người dùng đã chọn cụ thể.
         const previewSourceDropdown = document.getElementById('preview-source-lang');
@@ -595,5 +611,5 @@ window.App = (() => {
     init();
   }
 
-  return { handleFilesSelected, openRecent, updateProviderBadge };
+  return { handleFilesSelected, openRecent, updateProviderBadge, syncPreviewTranslateMode };
 })();

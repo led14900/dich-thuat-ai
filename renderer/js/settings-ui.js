@@ -93,6 +93,45 @@ window.SettingsUI = (() => {
   // Project ID gần nhất được tự điền từ JSON: chỉ ghi đè ô Project ID khi nó
   // còn trống hoặc vẫn là giá trị tự điền đó (người dùng chưa sửa tay).
   let lastAutoProjectId = null;
+  // Khoá đã lưu mà người dùng bấm "Xoá khoá đã lưu" (chưa lưu cài đặt). Main
+  // không gửi khoá cho renderer, nên ô trống nghĩa là "giữ khoá cũ"; muốn xoá
+  // thật phải gửi cờ riêng.
+  const pendingClear = { vertexAI: false, geminiAPI: false, openaiCompatible: false };
+
+  /**
+   * Ô nhập khoá luôn để trống: main chỉ cho biết "đã có khoá" (hasApiKey /
+   * hasServiceAccount), không trả lại khoá. Placeholder và nút Xoá cho người
+   * dùng biết đang có khoá đã lưu, để trống là giữ nguyên.
+   */
+  function setupSecretField(block, inputId, { hasSecret, savedLabel, emptyPlaceholder }) {
+    const input = document.getElementById(inputId);
+    const clearBtn = document.getElementById(`${inputId}-clear`);
+    pendingClear[block] = false;
+    if (!input) return;
+    input.value = '';
+    const refresh = () => {
+      const saved = hasSecret && !pendingClear[block];
+      input.placeholder = saved ? savedLabel : emptyPlaceholder;
+      if (clearBtn) clearBtn.style.display = saved ? '' : 'none';
+    };
+    clearBtn?.addEventListener('click', () => {
+      pendingClear[block] = true;
+      input.value = '';
+      refresh();
+      if (block === 'vertexAI') parseVertexJson('');
+      UIManager.toast('Khoá đã lưu sẽ bị xoá khi bạn lưu cài đặt.', 'info');
+    });
+    refresh();
+  }
+
+  /** Gắn khoá trên form (nếu có) và cờ xoá vào khối cấu hình gửi cho main. */
+  function withSecret(block, field, value, cfg) {
+    const out = { ...cfg, [field]: value };
+    if (!value && pendingClear[block]) {
+      out[block === 'vertexAI' ? 'clearServiceAccount' : 'clearApiKey'] = true;
+    }
+    return out;
+  }
 
   function setSettingsBusy(busy) {
     settingsBusy = busy;
@@ -141,11 +180,14 @@ window.SettingsUI = (() => {
               placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"..."}'
               style="font-family:var(--font-mono);font-size:11px; width:100%; resize:vertical;"></textarea>
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; width: 100%;">
-              <button class="btn btn-secondary btn-sm" type="button" id="btn-upload-vertex-json" style="flex-shrink: 0;">📁 Tải file JSON (Upload)</button>
+              <span style="display:flex;gap:8px;flex-shrink:0">
+                <button class="btn btn-secondary btn-sm" type="button" id="btn-upload-vertex-json">📁 Tải file JSON (Upload)</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="setting-vertex-sa-clear" style="display:none">✕ Xoá khoá đã lưu</button>
+              </span>
               <span id="vertex-sa-status" style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px;"></span>
             </div>
           </div>
-          <span class="text-xs text-muted mt-sm">Paste JSON trực tiếp — Project ID sẽ tự động điền</span>
+          <span class="text-xs text-muted mt-sm">Paste JSON trực tiếp — Project ID sẽ tự động điền. Khoá đã lưu không hiện lại ở đây; để trống là giữ nguyên.</span>
         </div>
         <div class="grid-2 mt-md" style="gap:var(--space-md)">
           <div class="input-group">
@@ -168,7 +210,11 @@ ${STEPS_HTML}
 
       // SECURITY: Assign sensitive values via DOM API (not innerHTML) to prevent XSS
       const saInput = document.getElementById('setting-vertex-sa');
-      if (saInput) saInput.value = currentSettings.vertexAI?.serviceAccountJson || '';
+      setupSecretField('vertexAI', 'setting-vertex-sa', {
+        hasSecret: !!currentSettings.vertexAI?.hasServiceAccount,
+        savedLabel: 'Đã lưu Service Account — để trống để giữ nguyên, hoặc dán JSON mới để thay.',
+        emptyPlaceholder: '{"type":"service_account","project_id":"...","client_email":"...","private_key":"..."}',
+      });
       const projInput = document.getElementById('setting-vertex-project');
       if (projInput) projInput.value = currentSettings.vertexAI?.projectId || '';
       lastAutoProjectId = null;
@@ -177,12 +223,17 @@ ${STEPS_HTML}
       saInput?.addEventListener('input', () => parseVertexJson(saInput.value));
       document.getElementById('btn-upload-vertex-json')?.addEventListener('click', uploadVertexJson);
 
-      // Cấu hình đã lưu: chỉ kiểm tra JSON, KHÔNG ghi đè Project ID đã lưu —
+      // Cấu hình đã lưu: main chỉ cho biết email của Service Account (không
+      // gửi private key sang renderer). KHÔNG ghi đè Project ID đã lưu —
       // Service Account của project A có thể được cấp quyền dùng Vertex AI ở
       // project B.
-      const saText = currentSettings.vertexAI?.serviceAccountJson;
-      if (saText) {
-        parseVertexJson(saText, { autoFillProject: false });
+      const savedEmail = currentSettings.vertexAI?.serviceAccountEmail;
+      const statusEl = document.getElementById('vertex-sa-status');
+      if (statusEl && currentSettings.vertexAI?.hasServiceAccount) {
+        const text = savedEmail ? `✅ Đã lưu: ${savedEmail}` : '✅ Đã lưu Service Account';
+        statusEl.textContent = text;
+        statusEl.title = text;
+        statusEl.style.color = 'var(--success)';
       }
     } else if (provider === 'gemini-api') {
       // SECURITY: Do NOT inject apiKey into innerHTML. Value assigned via DOM API after render.
@@ -194,6 +245,7 @@ ${STEPS_HTML}
               placeholder="AIzaSy..."
               style="font-family:var(--font-mono); font-size:13px; width:100%;">
             <button class="btn btn-secondary btn-sm" type="button" data-toggle-secret="setting-gemini-key" aria-label="Hiện/ẩn API key">👁</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="setting-gemini-key-clear" style="display:none;white-space:nowrap">✕ Xoá</button>
           </div>
         </div>
 
@@ -216,9 +268,11 @@ ${STEPS_HTML}
 ${STEPS_HTML}
       `;
 
-      // SECURITY: Assign API key via DOM API (not innerHTML) to prevent XSS
-      const keyInput = document.getElementById('setting-gemini-key');
-      if (keyInput) keyInput.value = currentSettings.geminiAPI?.apiKey || '';
+      setupSecretField('geminiAPI', 'setting-gemini-key', {
+        hasSecret: !!currentSettings.geminiAPI?.hasApiKey,
+        savedLabel: '•••••••• (đã lưu — để trống để giữ nguyên)',
+        emptyPlaceholder: 'AIzaSy...',
+      });
     } else if (provider === 'openai-compatible') {
       const cfg = currentSettings.openaiCompatible || {};
 
@@ -246,6 +300,7 @@ ${STEPS_HTML}
               placeholder="sk-..."
               style="font-family:var(--font-mono); font-size:13px; width:100%;">
             <button class="btn btn-secondary btn-sm" type="button" data-toggle-secret="setting-oai-key" aria-label="Hiện/ẩn API key">👁</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="setting-oai-key-clear" style="display:none;white-space:nowrap">✕ Xoá</button>
           </div>
           <span class="text-xs text-muted mt-sm">Gửi qua header <code>Authorization: Bearer</code>. Để trống nếu dùng server local (Ollama / LM Studio) không yêu cầu key.</span>
         </div>
@@ -284,7 +339,11 @@ ${STEPS_HTML}
       const urlInput = document.getElementById('setting-oai-baseurl');
       if (urlInput) urlInput.value = cfg.baseUrl || 'https://api.airender.vn/v1';
       const oaiKeyInput = document.getElementById('setting-oai-key');
-      if (oaiKeyInput) oaiKeyInput.value = cfg.apiKey || '';
+      setupSecretField('openaiCompatible', 'setting-oai-key', {
+        hasSecret: !!cfg.hasApiKey,
+        savedLabel: '•••••••• (đã lưu — để trống để giữ nguyên)',
+        emptyPlaceholder: 'sk-...',
+      });
       const priceIn = document.getElementById('setting-oai-price-in');
       if (priceIn) priceIn.value = cfg.pricingInput || 0;
       const priceOut = document.getElementById('setting-oai-price-out');
@@ -301,15 +360,21 @@ ${STEPS_HTML}
       oaiKeyInput?.addEventListener('input', () => {
         keyOrigin = originOf(document.getElementById('setting-oai-baseurl')?.value.trim() || '');
       });
+      const savedOrigin = keyOrigin;
       const guardKeyForEndpoint = () => {
         const keyEl = document.getElementById('setting-oai-key');
         const urlEl = document.getElementById('setting-oai-baseurl');
-        if (!keyEl || !urlEl || !keyEl.value) return;
+        if (!keyEl || !urlEl) return;
         const newOrigin = originOf(urlEl.value.trim());
-        if (newOrigin !== keyOrigin) {
-          keyEl.value = '';
-          keyOrigin = newOrigin;
-          UIManager.toast('Đã đổi endpoint — hãy nhập API key của endpoint mới.', 'info');
+        if (keyEl.value) {
+          if (newOrigin !== keyOrigin) {
+            keyEl.value = '';
+            keyOrigin = newOrigin;
+            UIManager.toast('Đã đổi endpoint — hãy nhập API key của endpoint mới.', 'info');
+          }
+        } else if (cfg.hasApiKey && newOrigin !== savedOrigin) {
+          // Khoá đã lưu thuộc endpoint cũ: main sẽ không gửi nó sang máy chủ mới.
+          UIManager.toast('Đã đổi endpoint — khoá đã lưu không dùng cho máy chủ mới, hãy nhập API key của endpoint mới.', 'info');
         }
       };
       urlInput?.addEventListener('change', guardKeyForEndpoint);
@@ -660,37 +725,64 @@ ${STEPS_HTML}
     s.activePromptTemplate = latest.activePromptTemplate || 'default';
 
     if (provider === 'vertex-ai') {
-      s.vertexAI = {
+      // Ô khoá trống = giữ khoá đã lưu (main tự ghép lại), trừ khi đã bấm Xoá.
+      s.vertexAI = withSecret('vertexAI', 'serviceAccountJson', q('setting-vertex-sa')?.value?.trim() || '', {
         projectId: q('setting-vertex-project')?.value?.trim() || '',
         region: q('setting-vertex-region')?.value || 'global',
         model: modelValue || '',
-        serviceAccountJson: q('setting-vertex-sa')?.value?.trim() || '',
-      };
+      });
     } else if (provider === 'openai-compatible') {
-      s.openaiCompatible = {
+      s.openaiCompatible = withSecret('openaiCompatible', 'apiKey', q('setting-oai-key')?.value?.trim() || '', {
         ...s.openaiCompatible,
         baseUrl: q('setting-oai-baseurl')?.value?.trim() || '',
-        apiKey: q('setting-oai-key')?.value?.trim() || '',
         model: modelValue || '',
         pricingInput: nonNeg(q('setting-oai-price-in')?.value),
         pricingOutput: nonNeg(q('setting-oai-price-out')?.value),
-      };
+      });
     } else {
-      s.geminiAPI = {
-        apiKey: q('setting-gemini-key')?.value?.trim() || '',
+      s.geminiAPI = withSecret('geminiAPI', 'apiKey', q('setting-gemini-key')?.value?.trim() || '', {
         model: modelValue || '',
-      };
+      });
     }
 
     return { s, modelValue };
+  }
+
+  /**
+   * Sau khi lưu: đọc lại bản đã che từ main và làm trống các ô khoá (khoá vừa
+   * nhập không nằm lại trên form/biến của renderer; placeholder báo "đã lưu").
+   */
+  async function refreshAfterSave() {
+    currentSettings = await window.api.settings.load();
+    // Ô "Định dạng bản dịch" ở màn Xem trước đi theo cài đặt vừa lưu.
+    window.App?.syncPreviewTranslateMode?.(currentSettings);
+    const v = currentSettings.vertexAI || {};
+    const sa = document.getElementById('setting-vertex-sa');
+    if (sa) {
+      setupSecretField('vertexAI', 'setting-vertex-sa', {
+        hasSecret: !!v.hasServiceAccount,
+        savedLabel: 'Đã lưu Service Account — để trống để giữ nguyên, hoặc dán JSON mới để thay.',
+        emptyPlaceholder: '{"type":"service_account","project_id":"...","client_email":"...","private_key":"..."}',
+      });
+      sa.style.borderColor = '';
+    }
+    for (const [block, id] of [['geminiAPI', 'setting-gemini-key'], ['openaiCompatible', 'setting-oai-key']]) {
+      if (!document.getElementById(id)) continue;
+      setupSecretField(block, id, {
+        hasSecret: !!currentSettings[block]?.hasApiKey,
+        savedLabel: '•••••••• (đã lưu — để trống để giữ nguyên)',
+        emptyPlaceholder: block === 'geminiAPI' ? 'AIzaSy...' : 'sk-...',
+      });
+    }
   }
 
   async function saveSettings() {
     if (settingsBusy) return;
     try {
       const { s } = await buildSettingsFromForm();
-      await window.api.settings.save(s);
-      currentSettings = s;
+      const ok = await window.api.settings.save(s);
+      if (ok === false) throw new Error('không ghi được file cài đặt');
+      await refreshAfterSave();
 
       // Update provider badge
       window.App?.updateProviderBadge?.();
@@ -720,78 +812,20 @@ ${STEPS_HTML}
     resultEl.textContent = '⏳ Đang kết nối...';
     resultEl.style.color = 'var(--text-muted)';
 
-    // Save credentials first
     const q = id => document.getElementById(id);
     const provider = q('setting-ai-provider')?.value || 'vertex-ai';
-    // Main process đọc thông tin xác thực từ cài đặt đã lưu, nên phải lưu
-    // tạm trước khi gọi listModels — rồi LUÔN trả lại bản cũ ngay sau đó, kể
-    // cả khi thành công. Bản nháp chỉ thành cấu hình thật khi "Kiểm tra & Lưu"
-    // (hoặc "Lưu cài đặt") qua; giữ lại bản nháp thì bước 2 lấy nhầm nó làm
-    // "bản cũ" để khôi phục khi kiểm tra hỏng.
-    const previousSettings = await window.api.settings.load();
-    const restorePrevious = async () => {
-      try {
-        await window.api.settings.save(previousSettings);
-        currentSettings = { ...currentSettings, ...previousSettings };
-      } catch { /* khôi phục hỏng thì giữ nguyên bản vừa lưu */ }
-    };
-    // Dựng bản nháp trên bản MỚI NHẤT (không phải bản đọc lúc mở trang), để
-    // không làm mất recentFiles, ngôn ngữ, mẫu prompt vừa đổi ở nơi khác.
-    const base = { ...currentSettings, ...previousSettings };
-
-    if (provider === 'vertex-ai') {
-      const saved = {
-        ...base,
-        aiProvider: 'vertex-ai',
-        vertexAI: {
-          projectId: q('setting-vertex-project')?.value?.trim() || '',
-          region: q('setting-vertex-region')?.value || 'global',
-          model: base.vertexAI?.model || 'gemini-3.1-flash-lite',
-          serviceAccountJson: q('setting-vertex-sa')?.value?.trim() || '',
-        },
-      };
-      await window.api.settings.save(saved);
-      currentSettings = saved;
-    } else if (provider === 'openai-compatible') {
-      const saved = {
-        ...base,
-        aiProvider: 'openai-compatible',
-        openaiCompatible: {
-          ...base.openaiCompatible,
-          baseUrl: q('setting-oai-baseurl')?.value?.trim() || '',
-          apiKey: q('setting-oai-key')?.value?.trim() || '',
-          model: base.openaiCompatible?.model || '',
-          pricingInput: Math.max(0, parseFloat(q('setting-oai-price-in')?.value) || 0),
-          pricingOutput: Math.max(0, parseFloat(q('setting-oai-price-out')?.value) || 0),
-        },
-      };
-      await window.api.settings.save(saved);
-      currentSettings = saved;
-    } else {
-      const saved = {
-        ...base,
-        aiProvider: 'gemini-api',
-        geminiAPI: {
-          apiKey: q('setting-gemini-key')?.value?.trim() || '',
-          model: base.geminiAPI?.model || 'gemini-3.5-flash',
-        },
-      };
-      await window.api.settings.save(saved);
-      currentSettings = saved;
-    }
-
+    // Gửi bản nháp trên form cho main dùng TẠM khi gọi listModels — không ghi
+    // xuống đĩa. Ô khoá trống thì main dùng khoá đã lưu. Trước đây phải lưu
+    // bản nháp rồi khôi phục bản cũ, nên renderer phải cầm được khoá thật.
     let res;
     try {
-      res = await window.api.ai.listModels({
-        provider: provider,
-      });
+      const { s: draft } = await buildSettingsFromForm();
+      res = await window.api.ai.listModels({ provider, draft });
     } catch (e) {
-      await restorePrevious();
       resultEl.textContent = `❌ ${e.message}`;
       resultEl.style.color = 'var(--danger)';
       return;
     }
-    await restorePrevious();
 
     {
       if (res.success) {
@@ -865,18 +899,15 @@ ${STEPS_HTML}
     const provider = document.getElementById('setting-ai-provider')?.value || 'vertex-ai';
 
     // Kiểm tra ĐÚNG cấu hình đang có trên form (kể cả key/URL/JSON vừa sửa sau
-    // bước Xác thực), rồi mới giữ lại. Trước đây kiểm tra bản đã lưu cũ, xong
-    // lại lưu bản mới chưa hề được kiểm tra.
-    const previousSettings = await window.api.settings.load();
-    const { s: draft } = await buildSettingsFromForm();
-    await window.api.settings.save(draft);
-
-    let ok = false;
+    // bước Xác thực), rồi mới lưu. Bản nháp chỉ được main dùng tạm cho lần
+    // kiểm tra; kiểm tra hỏng thì cấu hình đã lưu không hề bị đụng tới.
     try {
-      const res = await window.api.ai.testConnection({ provider: provider, model: modelValue });
+      const { s: draft } = await buildSettingsFromForm();
+      const res = await window.api.ai.testConnection({ provider: provider, model: modelValue, draft });
       if (res.success) {
-        ok = true;
-        currentSettings = draft;
+        const saved = await window.api.settings.save(draft);
+        if (saved === false) throw new Error('Kiểm tra được nhưng không ghi được file cài đặt');
+        await refreshAfterSave();
         window.App?.updateProviderBadge?.();
         resultEl.textContent = `✅ Đã lưu! Model: ${modelValue}`;
         resultEl.style.color = 'var(--success)';
@@ -888,11 +919,6 @@ ${STEPS_HTML}
     } catch (e) {
       resultEl.textContent = `❌ ${e.message}`;
       resultEl.style.color = 'var(--danger)';
-    } finally {
-      // Kiểm tra hỏng: trả lại cấu hình cũ, form vẫn giữ nguyên để sửa tiếp.
-      if (!ok) {
-        try { await window.api.settings.save(previousSettings); } catch { /* bỏ qua */ }
-      }
     }
   }
 
