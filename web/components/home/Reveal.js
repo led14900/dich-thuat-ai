@@ -7,6 +7,17 @@ import { useEffect } from 'react';
  * Chưa chạy JavaScript thì không ẩn gì cả (lớp reveal-on chỉ gắn khi component này chạy).
  */
 export default function Reveal() {
+  // Dừng hiệu ứng lặp của các khối đã ra khỏi màn hình (CSS .anim-off): chạy cả khi bật "giảm chuyển động".
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const blocks = [...document.querySelectorAll('main > section, main > .marquee-wrap')];
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) e.target.classList.toggle('anim-off', !e.isIntersecting);
+    }, { rootMargin: '80px 0px' });
+    blocks.forEach(el => io.observe(el));
+    return () => { io.disconnect(); blocks.forEach(el => el.classList.remove('anim-off')); };
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;

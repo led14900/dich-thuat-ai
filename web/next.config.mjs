@@ -11,6 +11,9 @@ const nextConfig = {
   // Code server dùng CommonJS + node:sqlite; để Node tự require, không bundle.
   serverExternalPackages: ['mammoth'],
   poweredByHeader: false,
+  // Next 15 mặc định đẩy thẻ <meta> (description, og…) xuống sau <body> cho trình duyệt thường; công cụ đo như
+  // PageSpeed Insights khi đó báo "thiếu meta description". Metadata ở đây rẻ (không gọi mạng), nên luôn đặt trong <head>.
+  htmlLimitedBots: /.*/,
   // Header bảo mật cơ bản: không cho nhúng trang vào iframe (chống clickjacking trang nạp tiền),
   // trình duyệt không tự đoán kiểu file tải về, không gửi đường dẫn đầy đủ sang trang khác.
   async headers() {
@@ -25,6 +28,8 @@ const nextConfig = {
   },
   experimental: {
     serverActions: { bodySizeLimit: '60mb' },
+    // CSS (~13 KB) nhúng thẳng vào HTML: bỏ một lượt tải chặn hiển thị, chữ trang chủ hiện sớm hơn trên 4G.
+    inlineCss: true,
   },
 };
 export default nextConfig;

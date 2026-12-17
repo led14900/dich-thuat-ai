@@ -85,8 +85,8 @@ export default async function Home() {
         <NetworkBg />
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="wrap relative grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
-          <div className="fade-up min-w-0">
-            <span className="badge bg-accent/10 text-accent-dark">PDF · Word · Ảnh · Văn bản</span>
+          <div className="min-w-0">
+            <span className="badge bg-accent/10 text-accent-deep">PDF · Word · Ảnh · Văn bản</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               Dịch tài liệu bằng AI,<br /><span className="text-shine">giữ nguyên định dạng.</span>
             </h1>
@@ -131,7 +131,7 @@ export default async function Home() {
         <div className="relative mt-10 grid gap-6 md:grid-cols-3">
           {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
           <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
-            <span className="travel-dot absolute -top-[3px] h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" />
+            <span className="travel-track"><span className="absolute -top-[3px] -left-[3px] h-[7px] w-[7px] rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" /></span>
           </div>
           {STEPS.map(([n, t, d], k) => (
             <div key={n} style={{ '--d': `${k * 120}ms` }} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
@@ -152,7 +152,7 @@ export default async function Home() {
           <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
             {FEATURES.map(([t, d], k) => (
               <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
-                <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-dark transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
+                <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
                   <Ico name={FEATURE_ICON[k]} />
                 </span>
                 <div>
@@ -186,7 +186,7 @@ export default async function Home() {
                   <td className="px-4 py-4 sm:px-5">
                     <div className="flex flex-wrap items-center gap-2 font-semibold">{m.label}
                       {!m.vision && <span className="badge bg-paper text-muted">Chỉ văn bản</span>}
-                      {m.vision && page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-dark"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
+                      {m.vision && page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-deep"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
                     </div><div className="text-xs text-muted">{m.description}</div>
                     <div className="text-xs text-muted sm:hidden">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</div>
                   </td>
@@ -219,7 +219,7 @@ export default async function Home() {
               <details key={q} style={{ '--d': `${k * 60}ms` }} className="reveal group py-5">
                 {/* Safari không ẩn tam giác mặc định chỉ bằng list-none: ẩn thêm ::-webkit-details-marker. */}
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
-                  {q}<span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent-dark transition duration-300 group-open:rotate-45 group-open:bg-accent-dark group-open:text-white group-hover:scale-110">+</span>
+                  {q}<span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent-deep transition duration-300 group-open:rotate-45 group-open:bg-accent-dark group-open:text-white group-hover:scale-110">+</span>
                 </summary>
                 <p className="faq-a mt-3 text-muted">{a}</p>
               </details>
@@ -260,12 +260,12 @@ function LangFlow() {
           <span key={l} className="float-y grid h-8 w-8 place-items-center rounded-full border border-line bg-white text-[11px] font-bold text-ink shadow-sm" style={{ animationDelay: `${k * 0.25}s` }}>{l}</span>
         ))}
       </div>
-      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-dot absolute -top-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span>
+      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-track"><span className="absolute -top-[2px] -left-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span></span>
       <span className="relative grid h-10 w-10 place-items-center rounded-full bg-ink text-white">
         <span className="orbit absolute inset-0 rounded-full border border-dashed border-accent/70" />
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" /></svg>
       </span>
-      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-dot absolute -top-[2px] h-[5px] w-[5px] rounded-full bg-accent" style={{ animationDelay: '1.3s' }} /></span>
+      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-track" style={{ animationDelay: '1.3s' }}><span className="absolute -top-[2px] -left-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span></span>
       <TargetCycle />
       <span className="ml-1 hidden text-xs text-muted sm:inline">18 ngôn ngữ</span>
     </div>

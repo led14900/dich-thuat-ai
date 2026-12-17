@@ -56,7 +56,10 @@ const SAMPLES = [
   },
 ];
 
-const PER_CHAR = 22;   // ms mỗi ký tự
+const PER_CHAR = 22;   // ms mỗi ký tự (tốc độ chữ hiện ra)
+// Mỗi lần vẽ lại thêm vài ký tự (~15 lần/giây) thay vì 45 lần/giây: tốc độ chữ như cũ nhưng React vẽ lại ít hơn 3 lần,
+// đỡ tốn CPU/pin trên điện thoại.
+const TICK = 66;
 const HOLD = 2600;     // dừng lại sau khi dịch xong một trang
 
 export default function LiveDemo() {
@@ -103,7 +106,7 @@ export default function LiveDemo() {
     if (reduce) { setN(full.length); return; }
     clearTimeout(timer.current);
     if (paused) return;
-    if (n < full.length) timer.current = setTimeout(() => setN(n + 1 + (Math.random() < 0.3 ? 1 : 0)), n === 0 ? 900 : PER_CHAR);
+    if (n < full.length) timer.current = setTimeout(() => setN(n + Math.round(TICK / PER_CHAR) + (Math.random() < 0.3 ? 1 : 0)), n === 0 ? 900 : TICK);
     else timer.current = setTimeout(() => { setN(0); setStep((step + 1) % SAMPLES.length); }, HOLD);
     return () => clearTimeout(timer.current);
   }, [n, step, reduce, paused, full.length]);
@@ -141,12 +144,12 @@ export default function LiveDemo() {
 
         {/* Bản dịch trả về từng chữ */}
         <div className="relative min-h-[15rem] space-y-2 bg-accent/5 p-3 [overflow-wrap:anywhere] sm:p-5">
-          <span key={'t' + i} className="pop-in badge bg-accent/15 text-accent-dark">{s.toFlag} · {s.to}</span>
+          <span key={'t' + i} className="pop-in badge bg-accent/15 text-accent-deep">{s.toFlag} · {s.to}</span>
           <p className="font-semibold">{title}{n > 0 && !body && !done && <Caret />}</p>
           {body && <p className="text-ink/80">{body}{!done && <Caret />}</p>}
           {/* Bảng/công thức luôn chiếm chỗ (ẩn tới khi dịch xong): khung không nhảy cao thấp mỗi vòng. */}
-          {s.drows && <div className={done ? 'pop-in' : 'invisible'} aria-hidden={!done || undefined}><MiniTable rows={s.drows} /></div>}
-          {s.math && <p className={`rounded-md bg-white py-2 text-center font-serif text-base italic ${done ? 'pop-in' : 'invisible'}`} aria-hidden={!done || undefined}>{s.math}</p>}
+          {s.drows && <div className={done ? '' : 'invisible'} aria-hidden={!done || undefined}><MiniTable rows={s.drows} /></div>}
+          {s.math && <p className={`rounded-md bg-white py-2 text-center font-serif text-base italic ${done ? '' : 'invisible'}`} aria-hidden={!done || undefined}>{s.math}</p>}
           {n === 0 && !reduce && (
             <div className="space-y-2 pt-1" aria-hidden>
               <div className="skeleton h-3 w-2/3" /><div className="skeleton h-3 w-full" /><div className="skeleton h-3 w-5/6" />

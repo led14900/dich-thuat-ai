@@ -5,6 +5,8 @@
   --color-ink-2: #13315c;
   --color-accent: #0e9f9a;
   --color-accent-dark: #0b7f7b;
+  /* Chữ nhỏ trên nền accent nhạt (badge): accent-dark chỉ đạt ~4:1, màu này ≥ 5:1. */
+  --color-accent-deep: #096a67;
   --color-paper: #f7f9fc;
   --color-line: #e3e8ef;
   --color-muted: #5b6b82;
@@ -18,7 +20,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100; }
 @utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-2; }
 /* Nền accent-dark: chữ trắng đạt tương phản 4,8:1 (WCAG AA); accent gốc chỉ 3,3:1. */
-@utility btn-accent { @apply btn bg-accent-dark text-white hover:bg-[#096a67]; }
+@utility btn-accent { @apply btn bg-accent-dark text-white hover:bg-accent-deep; }
 @utility btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-paper; }
 /* Khung nội dung chung: rộng tới 1440px trên màn lớn, lề hẹp trên điện thoại. */
 @utility wrap { @apply mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8; }
@@ -91,11 +93,12 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 @keyframes net-flow { 0% { stroke-dashoffset: 100; opacity: 0; } 10% { opacity: 1; } 70% { opacity: 1; } 100% { stroke-dashoffset: -14; opacity: 0; } }
 @keyframes net-pulse { 0%, 100% { transform: scale(.6); opacity: .15; } 50% { transform: scale(1.4); opacity: .7; } }
 @keyframes beam { 0% { transform: translateY(-4rem); } 100% { transform: translateY(16rem); } }
-@keyframes live-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(14 159 154 / .55); } 70% { box-shadow: 0 0 0 6px rgb(14 159 154 / 0); } }
 @keyframes marquee { to { transform: translateX(-50%); } }
 @keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@keyframes travel { 0% { left: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
-@keyframes travel-y { 0% { top: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+/* Chấm chạy dọc đường nối: dịch chuyển cả "đường ray" rộng bằng cha bằng transform (chỉ GPU ghép lớp),
+   không đổi left/top (mỗi khung hình phải tính lại bố cục). */
+@keyframes travel { 0% { transform: translateX(0); opacity: 0; } 10%, 90% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@keyframes live-ring { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(4); opacity: 0; } }
 @keyframes gradient-pan { to { background-position: 200% center; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
 
@@ -106,13 +109,14 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   background: linear-gradient(180deg, transparent, rgb(14 159 154 / .14) 70%, rgb(14 159 154 / .55) 96%, transparent);
   animation: beam 2.2s linear infinite;
 }
-.live-dot { animation: live-dot 1.4s ease-out infinite; }
+/* Vòng toả quanh chấm "đang chạy": phóng to + mờ dần lớp giả (transform/opacity), không vẽ lại box-shadow mỗi khung hình. */
+.live-dot { position: relative; }
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: live-ring 1.4s ease-out infinite; }
 .caret-blink { animation: caret 1s steps(1) infinite; }
 .marquee { animation: marquee 110s linear infinite; }
 .marquee-wrap:hover .marquee { animation-play-state: paused; }
 .float-y { animation: float-y 3.2s ease-in-out infinite; }
-.travel-dot { animation: travel 2.6s ease-in-out infinite; }
-.travel-dot-y { animation: travel-y 2.6s ease-in-out infinite; }
+.travel-track { position: absolute; inset: 0 auto auto 0; width: 100%; height: 0; animation: travel 2.6s ease-in-out infinite; }
 .text-shine {
   background: linear-gradient(90deg, var(--color-accent-dark), #22c3bd, var(--color-ink-2), var(--color-accent-dark));
   background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -152,6 +156,24 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 
 /* Câu trả lời FAQ trượt ra khi mở. */
 details[open] > .faq-a { animation: fade-up .35s ease-out both; }
+
+/* Khối đã cuộn khỏi màn hình (components/home/Reveal.js gắn .anim-off): dừng mọi hiệu ứng lặp bên trong,
+   trình duyệt khỏi vẽ lại thứ không ai nhìn thấy — đỡ tốn pin, cuộn mượt hơn. */
+.anim-off, .anim-off *, .anim-off *::before, .anim-off *::after { animation-play-state: paused !important; }
+
+/* Điện thoại, máy tính bảng (không có chuột) và màn hẹp: chỉ giữ vài hiệu ứng nói lên việc "đang dịch"
+   (khung minh hoạ, dải ngôn ngữ, chấm chạy). Tắt các hiệu ứng trang trí lặp vô hạn: chúng giữ GPU chạy 60 khung
+   hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn trên máy tầm trung. */
+@media (max-width: 767px), (hover: none) {
+  .net-flow, .net-pulse { display: none; }
+  .blob, .float-y, .orbit, .orbit-rev, .icon-tile { animation: none; }
+  .icon-tile::after, .shine::after { display: none; }
+  /* Chữ chuyển màu đứng yên ở giữa dải màu: vẫn nổi bật nhưng không vẽ lại chữ mỗi khung hình. */
+  .text-shine { animation: none; background-position: 50% center; }
+  /* Lớp mờ (blur) cỡ lớn rất tốn khi điện thoại ghép lớp lúc cuộn: thu nhỏ bán kính. */
+  .blur-3xl { --tw-blur: blur(24px); }
+  .marquee { animation-duration: 160s; }
+}
 
 /* Người dùng bật "giảm chuyển động" trong hệ điều hành: tắt hết hiệu ứng lặp. */
 @media (prefers-reduced-motion: reduce) {
