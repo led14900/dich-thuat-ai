@@ -292,6 +292,8 @@ test('file Word: code nhiều dòng có ngắt dòng, không lọt ký tự Mark
     assert.ok(xml.includes('<w:br/>'), `${mode}: code block mất xuống dòng`);
     assert.ok(!texts.some(t => /\*\*|~~|\]\(|^> |\n/.test(t)), `${mode}: lọt Markdown: ${texts.join('|')}`);
     assert.match(xml, /<m:oMath/);
+    // Công thức không bị bọc trong thẻ <undefined>: LibreOffice, Google Docs, WPS bỏ qua cả công thức.
+    assert.ok(!/<\/?undefined[\s>]/.test(xml), `${mode}: thẻ <undefined> quanh công thức`);
     if (mode === 'two-column') {
       assert.strictEqual((xml.match(/Mẹo: rê chuột/g) || []).length, 1, 'mẹo chỉ in một lần');
       assert.ok(!xml.includes('w:w="4680"'), 'cột 2 cột rộng hơn vùng in A4');
