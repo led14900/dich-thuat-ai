@@ -8,16 +8,34 @@ export const dynamic = 'force-dynamic';
 export const GET = handler(async (req) => {
   await requireAdmin();
   const { page, size, offset } = pageArgs(req, { size: 50 });
-  const payments = getDb().prepare(
+  // Lọc theo trạng thái: chỉ nhận đúng các giá trị đã biết, không ghép chuỗi người dùng vào SQL.
+  const st = new URL(req.url).searchParams.get('status');
+  const where = ['matched', 'unmatched', 'ignored'].includes(st) ? 'WHERE p.status = :st' : '';
+  const params = where ? { st } : {};
+  const db = getDb();
+  const payments = db.prepare(
     `SELECT p.id, p.sepay_id, p.gateway, p.amount_vnd, p.content, p.reference, p.status, p.note,
        p.credit_micro, p.transaction_at, p.created_at, u.email
-     FROM payments p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT ? OFFSET ?`
-  ).all(size, offset);
-  const { total } = getDb().prepare('SELECT COUNT(*) AS total FROM payments').get();
-  const totals = getDb().prepare(
-    "SELECT COALESCE(SUM(amount_vnd), 0) AS vnd, COUNT(*) AS n FROM payments WHERE status = 'matched'"
+     FROM payments p LEFT JOIN users u ON u.id = p.user_id ${where} ORDER BY p.id DESC LIMIT :size OFFSET :offset`
+  ).all({ ...params, size, offset });
+  const { total } = db.prepare(`SELECT COUNT(*) AS total FROM payments p ${where}`).get(params);
+  const totals = db.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN status = 'matched' THEN amount_vnd END), 0) AS vnd,
+       SUM(status = 'matched') AS n,
+       COALESCE(SUM(CASE WHEN status = 'matched' AND created_at >= datetime('now', '-30 days') THEN amount_vnd END), 0) AS month_vnd,
+       SUM(status = 'matched' AND created_at >= datetime('now', '-30 days')) AS month_n,
+       COALESCE(SUM(CASE WHEN status = 'matched' AND created_at >= datetime('now', 'start of day') THEN amount_vnd END), 0) AS today_vnd,
+       COALESCE(SUM(CASE WHEN status = 'matched' THEN credit_micro END), 0) AS credit_micro,
+       SUM(status = 'unmatched') AS unmatched, SUM(status = 'ignored') AS ignored, COUNT(*) AS all_n
+     FROM payments`
   ).get();
-  return json({ payments, total, page, size, totals, webhook: `${(process.env.NEXTAUTH_URL || '').replace(/\/+$/, '')}/api/sepay/webhook` });
+  for (const k of Object.keys(totals)) totals[k] = Number(totals[k]) || 0;
+  const sepay = {
+    webhook: !!process.env.SEPAY_WEBHOOK_KEY,
+    account: !!(process.env.SEPAY_ACCOUNT_NUMBER || '').trim(),
+    bank: process.env.SEPAY_BANK || '',
+  };
+  return json({ payments, total, page, size, totals, sepay, webhook: `${(process.env.NEXTAUTH_URL || '').replace(/\/+$/, '')}/api/sepay/webhook` });
 });
 
 /** body: { id, email } — gán giao dịch không khớp mã cho user. */
