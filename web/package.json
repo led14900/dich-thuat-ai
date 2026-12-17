@@ -1,5 +1,5 @@
 {
-  "name": "dich-congcuseoai-web",
+  "name": "dich-ai-web",
   "version": "0.1.0",
   "private": true,
   "description": "Dịch AI — dịch vụ dịch tài liệu trả theo credit (dich.airender.vn)",
@@ -22,6 +22,7 @@
     "next-auth": "^4.24.15",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
     "temml": "^0.14.1",
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2"

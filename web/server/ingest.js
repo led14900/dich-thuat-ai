@@ -188,7 +188,7 @@ function validateOptions(opts) {
  * Tạo job.
  * @param {object} user  dòng users
  * @param {object} input { kind: 'file', fileName, buffer } | { kind: 'text', text }
- * @param {object} opts  { modelId, targetLang, sourceLang, mode, templateId }
+ * @param {object} opts  { modelId, targetLang, sourceLang, mode, templateId, requestId? }
  */
 async function createJob(user, input, opts) {
   if (user.is_blocked) throw new UserError('Tài khoản đang bị khoá.');
@@ -293,10 +293,11 @@ async function createJob(user, input, opts) {
       }
       const r = d.prepare(
         `INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
-           input_price_per_m, output_price_per_m, units_total, estimate_micro)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           input_price_per_m, output_price_per_m, units_total, estimate_micro, request_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(user.id, kind, fileName, model.id, opts.targetLang, opts.sourceLang, opts.mode,
-        opts.templateId || 'default', model.input_price_per_m, model.output_price_per_m, units.length, estimate);
+        opts.templateId || 'default', model.input_price_per_m, model.output_price_per_m, units.length, estimate,
+        opts.requestId || null);
       const id = Number(r.lastInsertRowid);
       const ins = d.prepare('INSERT INTO job_units(job_id, idx, source_text) VALUES (?, ?, ?)');
       units.forEach((u, i) => ins.run(id, i, u.source));

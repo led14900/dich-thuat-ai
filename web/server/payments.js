@@ -4,6 +4,8 @@
  * Luồng: khách chọn số tiền → trang hiện mã VietQR với nội dung "DICH000012"
  * (tiền tố + mã khách 6 số) → khách chuyển khoản → SePay gọi webhook
  * /api/sepay/webhook → tìm mã trong nội dung → cộng credit theo tỷ giá.
+ * Mỗi lần tạo QR lưu một topup_requests với tỷ giá đang báo: tiền về đúng số tiền đó thì cộng theo
+ * tỷ giá đã chốt, admin đổi tỷ giá giữa chừng không làm khách nhận khác số credit đã thấy.
  *
  * An toàn:
  *  - Webhook phải có đúng khoá (header Authorization: Apikey <SEPAY_WEBHOOK_KEY>).
@@ -44,9 +46,47 @@ function parseUserId(...texts) {
   return found.size === 1 ? [...found][0] : null;
 }
 
-function vndToMicro(vnd) {
-  const rate = Number(getSetting('vnd_per_credit')) || 1500;
-  return Math.floor((vnd * MICRO) / rate);
+const currentRate = () => Number(getSetting('vnd_per_credit')) || 1500;
+
+/** rate: tỷ giá đã chốt (đ / credit); không truyền thì dùng tỷ giá hiện tại. */
+function vndToMicro(vnd, rate) {
+  const r = Number(rate) > 0 ? Number(rate) : currentRate();
+  return Math.floor((vnd * MICRO) / r);
+}
+
+// Mã QR giữ tỷ giá đã báo trong 7 ngày: đủ cho khách chuyển khoản chậm, không giữ giá cũ mãi.
+const QUOTE_DAYS = 7;
+
+/**
+ * Ghi lại một lần tạo mã QR với tỷ giá đang báo cho khách. Bấm "Tạo mã QR" lại cùng số tiền
+ * (trong 1 ngày, tỷ giá chưa đổi) thì dùng lại yêu cầu cũ, không sinh dòng mới mỗi lần bấm.
+ */
+function createTopupRequest(userId, amountVnd) {
+  const rate = currentRate();
+  return tx((d) => {
+    const open = d.prepare(
+      `SELECT * FROM topup_requests WHERE user_id = ? AND amount_vnd = ? AND payment_id IS NULL
+         AND vnd_per_credit = ? AND created_at >= datetime('now', '-1 day') ORDER BY id DESC LIMIT 1`
+    ).get(userId, amountVnd, rate);
+    if (open) return open;
+    const mark = d.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM ledger WHERE user_id = ?').get(userId).m;
+    const r = d.prepare('INSERT INTO topup_requests(user_id, amount_vnd, vnd_per_credit, ledger_mark) VALUES (?, ?, ?, ?)')
+      .run(userId, amountVnd, rate, mark);
+    return d.prepare('SELECT * FROM topup_requests WHERE id = ?').get(Number(r.lastInsertRowid));
+  });
+}
+
+/**
+ * Yêu cầu nạp còn hạn khớp ĐÚNG số tiền của giao dịch (mới nhất trước). Mã chuyển khoản cố định theo
+ * tài khoản nên số tiền là dấu hiệu duy nhất nối giao dịch với một mã QR; khác số tiền thì không đoán.
+ * before: chỉ nhận yêu cầu tạo trước thời điểm nhận tiền (admin gán muộn không khớp với QR tạo sau đó).
+ */
+function findOpenRequest(d, userId, amountVnd, before) {
+  return d.prepare(
+    `SELECT * FROM topup_requests WHERE user_id = ? AND amount_vnd = ? AND payment_id IS NULL
+       AND created_at >= datetime(?, '-${QUOTE_DAYS} days') AND created_at <= ?
+     ORDER BY id DESC LIMIT 1`
+  ).get(userId, amountVnd, before, before);
 }
 
 function checkWebhookAuth(header) {
@@ -59,13 +99,20 @@ function checkWebhookAuth(header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** Cộng credit cho một giao dịch đã gắn với user. Gọi trong tx(). */
+/**
+ * Cộng credit cho một giao dịch đã gắn với user. Gọi trong tx().
+ * Tỷ giá: của mã QR khớp số tiền nếu có (giá khách đã thấy), không thì tỷ giá lúc nhận tiền
+ * (payments.vnd_per_credit), cuối cùng mới tới tỷ giá hiện tại (giao dịch cũ trước khi có cột này).
+ */
 function _credit(d, paymentId, userId, amountVnd, sepayId, note, createdBy = 'sepay') {
-  const micro = vndToMicro(amountVnd);
+  const p = d.prepare('SELECT vnd_per_credit, created_at FROM payments WHERE id = ?').get(paymentId);
+  const req = findOpenRequest(d, userId, amountVnd, p.created_at);
+  const micro = vndToMicro(amountVnd, req?.vnd_per_credit || p.vnd_per_credit);
   // Dùng chung hàm ghi sổ cái với billing.js: một nguồn sự thật cho mọi biến động số dư.
   // createdBy: 'sepay' khi tự khớp mã, email admin khi gán tay (dấu vết kiểm toán trên sổ cái).
   _applyLedger(d, { userId, kind: 'topup', amountMicro: micro, note, ref: `sepay:${sepayId}`, createdBy });
   d.prepare("UPDATE payments SET user_id = ?, credit_micro = ?, status = 'matched' WHERE id = ?").run(userId, micro, paymentId);
+  if (req) d.prepare("UPDATE topup_requests SET payment_id = ?, paid_at = datetime('now') WHERE id = ?").run(paymentId, req.id);
   return micro;
 }
 
@@ -99,11 +146,11 @@ function handleSepayWebhook(body) {
       : missingAccount ? 'Webhook không ghi số tài khoản nhận, cần đối soát trước khi gán' : null;
 
     const r = d.prepare(
-      `INSERT INTO payments(sepay_id, gateway, account_number, amount_vnd, content, reference, status, note, raw_json, transaction_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO payments(sepay_id, gateway, account_number, amount_vnd, content, reference, status, note, raw_json, transaction_at, vnd_per_credit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(sepayId, body.gateway || null, body.accountNumber || null, amount, body.content || null,
       body.referenceCode || null, status, note,
-      JSON.stringify(body).slice(0, 4000), body.transactionDate || null);
+      JSON.stringify(body).slice(0, 4000), body.transactionDate || null, currentRate());
     const paymentId = Number(r.lastInsertRowid);
 
     if (status !== 'pending') return { status };
@@ -131,6 +178,26 @@ function assignPayment(paymentId, email, adminEmail) {
   });
 }
 
+/**
+ * Trạng thái một mã QR cho trang nạp: "paid" chỉ khi đúng giao dịch của mã này đã được cộng
+ * (khớp số tiền, sau lúc tạo mã). other_micro: khoản nạp KHÁC về sau lúc tạo mã (số tiền khác,
+ * QR cũ...), để giao diện báo có tiền về mà không kết luận nhầm là mã này đã thanh toán.
+ */
+function topupStatus(userId, requestId) {
+  const d = getDb();
+  const req = d.prepare('SELECT * FROM topup_requests WHERE id = ? AND user_id = ?').get(requestId, userId);
+  if (!req) return null;
+  const pay = req.payment_id ? d.prepare('SELECT sepay_id, credit_micro FROM payments WHERE id = ?').get(req.payment_id) : null;
+  const { other } = d.prepare(
+    `SELECT COALESCE(SUM(amount_micro), 0) AS other FROM ledger
+     WHERE user_id = ? AND id > ? AND kind = 'topup' AND amount_micro > 0 AND (ref IS NULL OR ref != ?)`
+  ).get(userId, req.ledger_mark, pay ? `sepay:${pay.sepay_id}` : '');
+  return {
+    id: req.id, status: pay ? 'paid' : 'pending', amount_vnd: req.amount_vnd,
+    credit_micro: pay ? pay.credit_micro : 0, other_micro: other,
+  };
+}
+
 function topupInfo(userId) {
   const bank = process.env.SEPAY_BANK || '';
   const acc = process.env.SEPAY_ACCOUNT_NUMBER || '';
@@ -138,7 +205,7 @@ function topupInfo(userId) {
     enabled: !!(bank && acc && process.env.SEPAY_WEBHOOK_KEY),
     bank, account_number: acc, account_name: process.env.SEPAY_ACCOUNT_NAME || '',
     code: paymentCode(userId),
-    vnd_per_credit: Number(getSetting('vnd_per_credit')) || 1500,
+    vnd_per_credit: currentRate(),
     min_vnd: Number(getSetting('topup_min_vnd')) || 0,
     market_vnd_per_usd: Number(getSetting('market_vnd_per_usd')) || 26000,
   };
@@ -150,4 +217,5 @@ function qrUrl(info, amountVnd) {
   return `https://qr.sepay.vn/img?${q}`;
 }
 
-module.exports = { paymentCode, parseUserId, vndToMicro, checkWebhookAuth, handleSepayWebhook, assignPayment, topupInfo, qrUrl };
+module.exports = { paymentCode, parseUserId, vndToMicro, checkWebhookAuth, handleSepayWebhook, assignPayment, topupInfo, qrUrl,
+  createTopupRequest, topupStatus };

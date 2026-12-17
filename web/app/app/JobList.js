@@ -30,8 +30,15 @@ export default function JobList({ userId }) {
         // Hết phiên hoặc tài khoản bị khoá: hỏi lại cũng vô ích, nhắc đăng nhập lại.
         if (r.status === 401 || r.status === 403) { if (alive) setExpired(true); return; }
         if (!r.ok) throw new Error(String(r.status));
-        const { jobs, total, active, capped } = await r.json();
+        const { jobs, total, active, capped, viewer_id } = await r.json();
         if (!alive) return;
+        // Tab này mở với tài khoản khác (vừa đăng xuất/đăng nhập ở tab khác): đừng trộn danh sách của tài khoản
+        // mới với kho bản dịch (IndexedDB) của tài khoản cũ, và đừng để nút xoá kho chạy nhầm. Tải lại trang.
+        if (viewer_id != null && String(viewer_id) !== String(userId)) {
+          setJobs(null); setSaved(new Set());
+          window.location.reload();
+          return;
+        }
         // Trang đang xem bị trống (VD vừa xoá hết ở trang cuối): lùi về trang trước.
         if (!jobs?.length && page > 1) { setPage(p => Math.max(1, p - 1)); return; }
         setTotal(total || 0);
@@ -75,6 +82,12 @@ export default function JobList({ userId }) {
     finally { setBusyIds(s => { const n = new Set(s); n.delete(j.id); return n; }); }
   }
   async function removeAllSaved() {
+    // Xoá cả kho là thao tác không lấy lại được: hỏi máy chủ phiên hiện tại có đúng chủ kho này không.
+    try {
+      const r = await fetch('/api/jobs?page=1&size=1', { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      if (d && d.viewer_id != null && String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }
+    } catch { /* mất mạng: vẫn cho xoá kho cục bộ của tài khoản đang hiện */ }
     if (!confirm(`Xoá toàn bộ ${saved.size} bản dịch đã lưu trên trình duyệt này? Tài liệu đã dịch xong không còn bản trên máy chủ nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
     try { await clearDocs(userId); setSaved(new Set()); } catch (e) { alert(e.message); }
   }

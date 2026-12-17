@@ -5,10 +5,6 @@ import { Spinner } from '@/components/Icons';
 
 const PRESETS = [20_000, 50_000, 150_000, 300_000, 500_000];
 
-// Khoá nhận diện một dòng nạp tiền trong sổ cái (API không trả id).
-const topupKey = (l) => `${l.created_at}|${l.amount_micro}|${l.balance_after_micro}`;
-const topupKeys = (me) => new Set((me?.ledger || []).filter(l => l.kind === 'topup').map(topupKey));
-
 /** Nút chép nhanh: trên điện thoại không quét được QR đang hiện trên chính màn hình đó. */
 function CopyButton({ text, label }) {
   const [ok, setOk] = useState(null); // true: đã chép, false: trình duyệt chặn
@@ -33,8 +29,9 @@ const LONG_WAIT_MS = 10 * 60_000; // chờ quá lâu: nhắc cách xử lý thay
 
 /**
  * Nạp credit: chọn số tiền → hiện VietQR → tự cập nhật khi SePay báo đã nhận tiền.
- * Nhận biết tiền về bằng dòng "Nạp credit" mới trong sổ cái (không so số dư: job đang dịch
- * song song làm số dư giảm, admin cộng tay làm số dư tăng).
+ * Mỗi mã QR có một mã yêu cầu ở máy chủ (chốt tỷ giá). Chỉ báo "đã nhận tiền" khi đúng giao dịch của mã này
+ * được cộng (khớp số tiền, về sau lúc tạo mã); khoản nạp khác về trong lúc chờ (QR cũ, số tiền khác)
+ * thì báo riêng, không đóng QR — mã chuyển khoản cố định theo tài khoản nên không suy được khoản nào của QR nào.
  */
 export default function Topup({ onPaid, email }) {
   const [info, setInfo] = useState(null);
@@ -48,8 +45,8 @@ export default function Topup({ onPaid, email }) {
   const [qr, setQr] = useState(null);
   const [err, setErr] = useState('');
   const [paid, setPaid] = useState(null);
+  const [other, setOther] = useState(0); // credit từ khoản nạp khác về trong lúc chờ mã QR này
   const [busy, setBusy] = useState(false);
-  const seen = useRef(null); // các dòng nạp tiền đã có trước khi hiện QR
   const onPaidRef = useRef(onPaid);
   useEffect(() => { onPaidRef.current = onPaid; }, [onPaid]);
 
@@ -65,7 +62,7 @@ export default function Topup({ onPaid, email }) {
   }, []);
   useEffect(() => { loadInfo(); }, [loadInfo]);
 
-  // Đang hiện QR: hỏi sổ cái mỗi 4 giây (lần sau chỉ gửi khi lần trước đã xong).
+  // Đang hiện QR: hỏi trạng thái mã này mỗi 4 giây (lần sau chỉ gửi khi lần trước đã xong).
   // Tab ẩn (đang ở app ngân hàng) thì tạm dừng, quay lại thì hỏi ngay; lỗi mạng thì giãn dần.
   useEffect(() => {
     if (!qr) return;
@@ -73,23 +70,35 @@ export default function Topup({ onPaid, email }) {
     let alive = true, timer, fails = 0, inFlight = false;
     const started = Date.now();
     const schedule = (ms) => { clearTimeout(timer); if (alive && !document.hidden) timer = setTimeout(check, ms); };
+    let otherSeen = 0;
+    // Số dư và lịch sử ở trang Credit lấy từ /api/me: tải lại khi có tiền về.
+    // force: lúc đã nhận đúng tiền thì QR vừa đóng (vòng hỏi này đã dừng) nhưng vẫn phải cập nhật số dư.
+    const refreshMe = async (force) => {
+      const r = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);
+      const me = r?.ok ? await r.json().catch(() => null) : null;
+      if ((force || alive) && me) onPaidRef.current?.(me);
+    };
     const check = async () => {
       if (!alive || inFlight) return;
       inFlight = true;
       try {
-        const r = await fetch('/api/me', { cache: 'no-store' });
+        const r = await fetch(`/api/topup?request=${encodeURIComponent(qr.request_id)}`, { cache: 'no-store' });
         if (!alive) return;
         if (r.status === 401 || r.status === 403) { setExpired(true); return; }
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
         if (!alive) return;
         fails = 0;
-        const fresh = (d.ledger || []).filter(l => l.kind === 'topup' && !seen.current.has(topupKey(l)));
-        if (fresh.length) {
-          setPaid(fresh.reduce((sum, l) => sum + l.amount_micro, 0));
+        if (d.status === 'paid') {
+          setPaid(d.credit_micro);
           setQr(null);
-          onPaidRef.current?.(d);
+          refreshMe(true);
           return;
+        }
+        if (d.other_micro > otherSeen) {
+          otherSeen = d.other_micro;
+          setOther(d.other_micro);
+          refreshMe();
         }
       } catch { fails++; /* mạng chập chờn: hỏi lại lượt sau */ } finally { inFlight = false; }
       if (Date.now() - started > LONG_WAIT_MS) setLongWait(true);
@@ -103,18 +112,12 @@ export default function Topup({ onPaid, email }) {
 
   async function create() {
     if (busy) return;
-    setErr(''); setPaid(null); setBusy(true);
+    setErr(''); setPaid(null); setOther(0); setBusy(true);
     try {
-      // Ghi nhận các lần nạp đã có để chỉ báo lần nạp mới.
-      const [rq, rm] = await Promise.all([
-        fetch(`/api/topup?amount=${amount}`, { cache: 'no-store' }),
-        fetch('/api/me', { cache: 'no-store' }),
-      ]);
+      const rq = await fetch(`/api/topup?amount=${amount}`, { cache: 'no-store' });
       const d = await rq.json().catch(() => ({}));
       if (!rq.ok) throw new Error(d.error || 'Không tạo được mã QR.');
-      const me = await rm.json().catch(() => null);
-      if (!rm.ok || !me) throw new Error('Không tải được thông tin tài khoản, vui lòng thử lại.');
-      seen.current = topupKeys(me);
+      if (!d.request_id) throw new Error('Không tạo được mã QR, vui lòng thử lại.');
       setQr(d);
     } catch (e) {
       setErr(e.message || 'Mất kết nối, vui lòng thử lại.');
@@ -186,8 +189,13 @@ export default function Topup({ onPaid, email }) {
             <div><dt className="text-muted">Số tài khoản</dt><dd className="font-semibold">{qr.account_number}<CopyButton text={qr.account_number} label="số tài khoản" /></dd></div>
             {qr.account_name && <div><dt className="text-muted">Chủ tài khoản</dt><dd className="font-semibold">{qr.account_name}</dd></div>}
             <div><dt className="text-muted">Số tiền</dt><dd className="font-semibold">{qr.amount.toLocaleString('vi-VN')}đ<CopyButton text={qr.amount} label="số tiền" /></dd></div>
+            {/* Tỷ giá đã chốt cho mã này (7 ngày): chuyển đúng số tiền thì nhận đúng số credit này. */}
+            {qr.credit > 0 && <div><dt className="text-muted">Nhận</dt><dd className="font-semibold">{qr.credit.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} credit <span className="font-normal text-muted">(chuyển đúng số tiền)</span></dd></div>}
             <div><dt className="text-muted">Nội dung (bắt buộc)</dt><dd className="font-mono text-lg font-bold text-accent-dark">{qr.code}<CopyButton text={qr.code} label="nội dung chuyển khoản" /></dd></div>
           </dl>
+          {other > 0 && !expired && (
+            <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800" role="status">Vừa nhận khoản nạp khác: +{credit(other)} credit (không đúng số tiền của mã này). Số dư đã cập nhật.</p>
+          )}
           {expired ? (
             <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết nên không theo dõi được tiền về. Nếu đã chuyển khoản, đừng chuyển lần nữa: <a href="/login" className="font-medium underline">đăng nhập lại</a> để xem số dư.</p>
           ) : (

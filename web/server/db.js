@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Sổ cái: mọi thay đổi số dư đều có một dòng ở đây.
 -- kind: signup_bonus | admin_adjust | topup | charge | refund
+-- Tổng đã tiêu của một user = SUM(jobs.cost_micro): chargeUnit cộng đúng số trừ trong sổ cái vào jobs.cost_micro.
 CREATE TABLE IF NOT EXISTS ledger (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id             INTEGER NOT NULL REFERENCES users(id),
@@ -224,6 +225,28 @@ function migrate(db) {
   // Index một phần cho retention.sweep (chạy 10 phút/lần): chỉ chứa job còn phải dọn, không quét lại job cũ đã dọn.
   db.exec("CREATE INDEX IF NOT EXISTS jobs_need_source_del ON jobs(id) WHERE status = 'done' AND source_deleted_at IS NULL");
   db.exec('CREATE INDEX IF NOT EXISTS jobs_need_purge ON jobs(id) WHERE content_purged_at IS NULL');
+  // Mã yêu cầu do form dịch tạo cho mỗi lần gửi: mất phản hồi rồi gửi lại cùng mã thì trả job đã tạo, không tạo job thứ hai.
+  if (!jobCols.includes('request_id')) db.exec('ALTER TABLE jobs ADD COLUMN request_id TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS jobs_user_request ON jobs(user_id, request_id) WHERE request_id IS NOT NULL');
+  // Mã lượt ghi phần hiện dần: trang job chỉ tải phần chữ mới khi vẫn cùng lượt (xem api/jobs/[id]/live).
+  if (!unitCols.includes('live_id')) db.exec('ALTER TABLE job_units ADD COLUMN live_id TEXT');
+
+  // Tỷ giá lúc nhận tiền: admin gán giao dịch chưa khớp sau nhiều ngày vẫn cộng theo tỷ giá ngày chuyển khoản.
+  const payCols = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
+  if (!payCols.includes('vnd_per_credit')) db.exec('ALTER TABLE payments ADD COLUMN vnd_per_credit REAL');
+  // Mỗi lần khách tạo mã QR: chốt tỷ giá đã báo cho khách. ledger_mark = id sổ cái lớn nhất lúc tạo,
+  // để trang nạp chỉ coi khoản nạp SAU thời điểm đó là mới.
+  db.exec(`CREATE TABLE IF NOT EXISTS topup_requests (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL REFERENCES users(id),
+    amount_vnd     INTEGER NOT NULL,
+    vnd_per_credit REAL NOT NULL,
+    ledger_mark    INTEGER NOT NULL DEFAULT 0,
+    payment_id     INTEGER REFERENCES payments(id),
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    paid_at        TEXT
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS topup_requests_open ON topup_requests(user_id, amount_vnd, id DESC) WHERE payment_id IS NULL');
 
   // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
   const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');
@@ -311,4 +334,4 @@ function jobDir(jobId) {
   return path.join(DATA_DIR, 'jobs', String(jobId));
 }
 
-module.exports = { getDb, tx, getSetting, setSetting, jobDir, DATA_DIR, MICRO };
+module.exports = { getDb, tx, getSetting, setSetting, jobDir, DATA_DIR, MICRO, DEFAULT_SETTINGS };

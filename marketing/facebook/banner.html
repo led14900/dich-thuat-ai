@@ -89,8 +89,26 @@
   .square .cta { bottom: 44px; }
   .square .doc { margin-top: 26px; } .square .math { margin-top: 8px; }
   .square h1 { font-size: 64px; } .square .sub { font-size: 25px; }
-  .landscape .qr { margin-top: 20px; gap: 14px; } .landscape .qr img { width: 92px; height: 92px; padding: 7px; border-radius: 12px; }
-  .landscape .qr p { font-size: 20px; } .landscape .qr small { font-size: 15px; }
+  /* Điện thoại hiện ảnh vuông/dọc rộng ~360px (co ~3 lần): tên miền phải đủ to để đọc và gõ lại. */
+  .qr small { font-size: 34px; font-weight: 700; margin-top: 2px; }
+  .square .qr small { font-size: 32px; }
+
+  /* Ngang (1200×628, chia sẻ link): trên điện thoại ảnh chỉ còn ~360px bề ngang (co ~3,3 lần), chữ dưới ~40px
+     không đọc được. Chỉ giữ chữ lớn: tiêu đề, giá, quà tặng, tên miền; bỏ dòng mô tả, nhãn, bảng và mã QR
+     (người xem trên điện thoại không quét được màn hình của chính họ, bài chia sẻ link đã có nút bấm). */
+  .landscape { grid-template-columns: 1fr 440px; gap: 32px; padding: 44px 52px; }
+  .landscape .brand { font-size: 30px; } .landscape .brand img { width: 48px; height: 48px; }
+  .landscape h1 { font-size: 50px; margin-top: 16px; }
+  .landscape .sub, .landscape .chips, .landscape .col table, .landscape .tag, .landscape .doc .bar b { display: none; }
+  .landscape .offer { margin-top: 24px; gap: 14px; align-items: stretch; }
+  .landscape .price { padding: 12px 18px; } .landscape .price small { font-size: 17px; } .landscape .price strong { font-size: 44px; }
+  .landscape .free { font-size: 24px; align-self: center; }
+  .landscape .col { padding: 18px 20px 20px; font-size: 22px; line-height: 1.4; } .landscape .col h3 { font-size: 26px; margin-top: 0; }
+  .landscape .math { font-size: 30px; }
+  .landscape .doc .bar { font-size: 18px; }
+  .site { display: none; }
+  .landscape .site { display: inline-block; position: relative; margin-top: 26px; padding: 10px 22px; border-radius: 14px;
+    background: var(--accent-strong); font-size: 40px; font-weight: 800; letter-spacing: -.5px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
 </style>
 </head>
 <body>
@@ -114,13 +132,14 @@
     <div class="brand"><img src="../../web/public/icon-192.png" alt="">Dịch AI</div>
     <h1>Dịch tài liệu bằng AI,<br><em>giữ nguyên định dạng.</em></h1>
     <p class="sub">PDF, Word, ảnh chụp, bản scan. Giữ bảng, tiêu đề và công thức toán theo cấu trúc bản gốc.</p>
-    <div class="chips"><span class="chip">18 ngôn ngữ</span><span class="chip">Song ngữ 2 cột</span><span class="chip">Công thức LaTeX</span><span class="chip long">Chỉ trả phần đã dịch</span></div>
+    <div class="chips"><span class="chip" data-c="languages">18 ngôn ngữ</span><span class="chip">Song ngữ 2 cột</span><span class="chip">Công thức LaTeX</span><span class="chip long">Chỉ trả phần đã dịch</span></div>
     <div class="offer">
       <!-- Không gạch giá 2.600.000đ: đó là 100 USD phí AI quy theo giá USD, không phải giá bán trước đây. Ghi rõ 1 credit = 1 USD phí AI. -->
-      <div class="price"><small>Nạp 100 credit (100 USD phí AI)</small><strong>150.000đ</strong></div>
-      <p class="free">Tài khoản Google mới<br>nhận <b>5 credit</b> dịch thử.</p>
+      <div class="price"><small data-c="pack">Nạp 100 credit (100 USD phí AI)</small><strong data-c="price">150.000đ</strong></div>
+      <p class="free">Tài khoản Google mới<br>nhận <b data-c="bonus">5 credit</b> dịch thử.</p>
     </div>
-    <div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small>dich.airender.vn</small></p></div>
+    <div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small data-c="domain">dich.airender.vn</small></p></div>
+    <p class="site" data-c="domain">dich.airender.vn</p>
   </div>
 
   <div class="doc">
@@ -144,17 +163,32 @@
     </div>
   </div>
 
-  <div class="cta"><div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small>dich.airender.vn</small></p></div><span class="btn">Dịch thử miễn phí →</span></div>
+  <div class="cta"><div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small data-c="domain">dich.airender.vn</small></p></div><span class="btn">Dịch thử miễn phí →</span></div>
 </div>
+<script src="campaign.js"></script>
 <script>
+  // Điền số liệu từ campaign.js (một nguồn cho banner, bài đăng và render.js); thiếu file thì giữ chữ mặc định ở trên.
+  const c = window.CAMPAIGN;
+  if (c) {
+    const text = {
+      languages: `${c.languages} ngôn ngữ`,
+      pack: `Nạp ${c.packCredits} credit (${c.packCredits} USD phí AI)`,
+      price: `${(c.packCredits * c.vndPerCredit).toLocaleString('vi-VN')}đ`,
+      bonus: `${c.signupBonus} credit`,
+      domain: c.domain,
+    };
+    for (const el of document.querySelectorAll('[data-c]')) el.textContent = text[el.dataset.c];
+  }
   // Chỉ nhận 3 khổ có thiết kế; gõ sai (?size=portait) thì dùng khổ vuông thay vì trang vỡ bố cục.
   const req = new URLSearchParams(location.search).get('size');
   const size = ['square', 'portrait', 'landscape'].includes(req) ? req : 'square';
   const ad = document.getElementById('ad');
   ad.classList.add(size);
-  // Ngang: không có thanh CTA dưới đáy (mã QR nằm trong cột chữ); vuông/dọc thì ẩn mã QR trong cột chữ.
+  // Ngang: không có thanh CTA dưới đáy và không có mã QR, tên miền to nằm trong cột chữ (.site).
+  // Vuông/dọc: mã QR + tên miền ở thanh CTA dưới đáy.
+  document.querySelector('.text .qr').remove();
   if (size === 'landscape') document.querySelector('.cta').remove();
-  else document.querySelector('.text .qr').remove();
+  else document.querySelector('.site').remove();
 </script>
 </body>
 </html>

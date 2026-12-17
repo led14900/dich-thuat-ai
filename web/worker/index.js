@@ -36,6 +36,9 @@ const BASE_URL = process.env.AI_BASE_URL;
 const API_KEY = process.env.AI_API_KEY;
 const JOB_CONCURRENCY = Number(process.env.WORKER_JOB_CONCURRENCY) || 2;
 const UNIT_CONCURRENCY = Number(process.env.WORKER_UNIT_CONCURRENCY) || 3;
+// Trần token ra cho mỗi lượt gọi AI (tuỳ chọn). Không đặt thì dùng mặc định của lib (65535, đủ cho trang dày nhất).
+// Đặt thấp hơn để giới hạn chi phí tối đa của một trang, tức mức âm tối đa khi khách hết credit giữa trang.
+const MAX_OUTPUT_TOKENS = Number(process.env.WORKER_MAX_OUTPUT_TOKENS) || 0;
 // "omit": không gửi tham số (proxy/model không nhận reasoning_effort). Giá trị khác, kể cả "none"
 // (tắt suy nghĩ ở Gemini 2.5/3), gửi nguyên: bỏ trường đi thì model lại suy nghĩ ở mức mặc định, tốn hơn.
 const REASONING_EFFORT = (process.env.AI_REASONING_EFFORT || 'low').trim().toLowerCase();
@@ -46,6 +49,18 @@ let stopping = false;
 // Đặt khi không ghi được trạng thái job: thoát mã lỗi để Docker khởi động lại worker.
 let fatalExit = false;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Câu lệnh SQLite dùng lại trong các vòng lặp nóng (jobState mỗi 500 ms, ghi phần hiện dần, đổi trạng thái trang).
+// Gắn theo đối tượng kết nối: getDb() mở kết nối mới (sau lỗi khởi tạo, hay trong test) thì không dùng nhầm câu lệnh cũ.
+const stmtCache = new WeakMap();
+function stmt(sql) {
+  const d = getDb();
+  let m = stmtCache.get(d);
+  if (!m) { m = new Map(); stmtCache.set(d, m); }
+  let st = m.get(sql);
+  if (!st) { st = d.prepare(sql); m.set(sql, st); }
+  return st;
+}
 
 /** Nhận dạng ảnh theo byte đầu file: lib mặc định ghi image/png cho mọi ảnh khi không chạy trong Electron. */
 function sniffImageMime(buf) {
@@ -143,6 +158,35 @@ function usageOf(stats, promptChars, outText, images) {
 
 const MAX_RENDER_PX = 2000;
 
+// sharp (libvips, có sẵn bản dựng cho Linux): thu nhỏ ảnh khách tải lên. Thiếu thì gửi ảnh gốc như trước.
+let sharp = null;
+try { sharp = require('sharp'); } catch { /* không có sharp: bỏ qua bước thu nhỏ */ }
+
+/**
+ * Ảnh khách tải lên (ảnh chụp điện thoại 4000×3000...) thu về cạnh dài MAX_RENDER_PX như trang PDF:
+ * AI đọc chữ không cần hơn, ảnh to chỉ tốn token ảnh và dễ vượt trần kích thước request của proxy.
+ * Xoay theo EXIF (ảnh chụp dọc) để AI đọc đúng chiều. Ảnh đã nhỏ và không cần xoay thì giữ nguyên byte gốc.
+ */
+async function shrinkImage(buf) {
+  if (!sharp) return buf;
+  try {
+    const meta = await sharp(buf, { failOn: 'none' }).metadata();
+    const long = Math.max(meta.width || 0, meta.height || 0);
+    const rotated = (meta.orientation || 1) > 1;
+    if (!long || (long <= MAX_RENDER_PX && !rotated)) return buf;
+    return await sharp(buf, { failOn: 'none' })
+      .rotate()
+      .resize({ width: MAX_RENDER_PX, height: MAX_RENDER_PX, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' }) // PNG trong suốt: nền trắng như giấy thay vì nền đen khi sang JPEG
+      .jpeg({ quality: 85 })
+      .toBuffer();
+  } catch (e) {
+    // Ảnh lạ sharp không đọc được (đã kiểm tra định dạng lúc tải lên): gửi nguyên ảnh, để AI thử đọc.
+    log(`không thu nhỏ được ảnh: ${e.message}`);
+    return buf;
+  }
+}
+
 /** Cạnh dài (pt) của một trang PDF, hoặc 0 nếu không đọc được. */
 async function pageLongSidePt(pdfPath, pageNum) {
   try {
@@ -173,33 +217,43 @@ function extractPromptFor(templateId) {
   return withMathRule((t && t.prompt) || DEFAULT_EXTRACT_PROMPT);
 }
 
-/** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
 /**
  * Ghi phần chữ AI đang trả về vào job_units.live_text để trang web hiện dần từng câu.
- * Gộp ghi tối đa ~1,5 lần/giây cho nhẹ database; stage: 'extract' (đọc trang) | 'translate'.
+ * Chỉ ghi phần chữ MỚI (nối vào cuối bằng SQL), không gửi lại cả đoạn đã có mỗi lượt; nhịp ghi ~0,7 giây,
+ * giãn ra 1,5 giây khi trang đã dài (hiện dần vẫn mượt, số lần ghi SQLite giảm một nửa ở trang dày).
+ * live_id: mã lượt ghi, trang job dùng để chỉ tải phần chữ mới (api/jobs/[id]/live).
+ * stage: 'extract' (đọc trang) | 'translate'.
  */
 function liveWriter(jobId, idx, stage) {
+  const liveId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   // status = 'running': lượt ghi trễ (hẹn giờ) sau khi trang đã xong thì bỏ qua.
-  const stmt = getDb().prepare("UPDATE job_units SET live_text = ?, live_stage = ? WHERE job_id = ? AND idx = ? AND status = 'running'");
-  let text = '';
+  const reset = stmt("UPDATE job_units SET live_text = '', live_stage = ?, live_id = ? WHERE job_id = ? AND idx = ? AND status = 'running'");
+  const append = stmt("UPDATE job_units SET live_text = COALESCE(live_text, '') || ? WHERE job_id = ? AND idx = ? AND status = 'running' AND live_id = ?");
+  let pending = '';   // chữ chưa ghi được (lượt ghi lỗi thì giữ lại, lượt sau ghi tiếp)
+  let written = 0;
+  let ready = false;  // đã đặt lại live_text cho lượt này
   let last = 0;
   let timer = null;
   let closed = false;
+  // Lỗi ghi phần hiện dần (database bận...) chỉ ảnh hưởng hiển thị, không được làm hỏng trang đang dịch.
+  const safe = (fn) => { try { fn(); return true; } catch (e) { log(`job #${jobId} ghi live lỗi: ${e.message}`); return false; } };
   const flush = () => {
     timer = null;
     last = Date.now();
     if (closed) return;
-    // Lỗi ghi phần hiện dần (database bận...) chỉ ảnh hưởng hiển thị, không được làm hỏng trang đang dịch.
-    try { stmt.run(text, stage, jobId, idx); } catch (e) { log(`job #${jobId} ghi live lỗi: ${e.message}`); }
+    if (!ready) ready = safe(() => reset.run(stage, liveId, jobId, idx));
+    if (!ready || !pending) return;
+    const part = pending;
+    if (safe(() => append.run(part, jobId, idx, liveId))) { pending = ''; written += part.length; }
   };
   flush();
   const write = (chunk) => {
     if (closed) return;
-    text += chunk;
+    pending += chunk;
     if (timer) return;
     // ~0,7 giây: bằng nhịp trang job hỏi /live, ghi dày hơn chỉ thêm tải ghi SQLite mà khách không thấy.
-    const wait = Math.max(0, 700 - (Date.now() - last));
-    timer = setTimeout(flush, wait);
+    const gap = written + pending.length > 20_000 ? 1500 : 700;
+    timer = setTimeout(flush, Math.max(0, gap - (Date.now() - last)));
   };
   // Gọi khi bước stream kết thúc: huỷ lượt ghi đang hẹn để chữ bước đọc ảnh không đè lên bước dịch.
   write.close = () => { closed = true; if (timer) { clearTimeout(timer); timer = null; } };
@@ -208,7 +262,7 @@ function liveWriter(jobId, idx, stage) {
 
 function clearLive(jobId, idx) {
   try {
-    getDb().prepare('UPDATE job_units SET live_text = NULL, live_stage = NULL WHERE job_id = ? AND idx = ?').run(jobId, idx);
+    stmt('UPDATE job_units SET live_text = NULL, live_stage = NULL, live_id = NULL WHERE job_id = ? AND idx = ?').run(jobId, idx);
   } catch (e) { log(`job #${jobId} xoá live lỗi: ${e.message}`); }
 }
 
@@ -218,6 +272,7 @@ async function withLive(jobId, idx, stage, fn) {
   try { return await fn(live); } finally { live.close(); }
 }
 
+/** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
 async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   const bilingual = job.mode !== 'clean';
   let usage = { inputTokens: 0, outputTokens: 0 };
@@ -234,7 +289,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     try {
       img = job.kind === 'pdf'
         ? await renderPdfPage(srcFile, unit.idx + 1, tmpDir)
-        : fs.readFileSync(srcFile);
+        : await shrinkImage(fs.readFileSync(srcFile));
     } catch (e) {
       // Lỗi của pdftoppm có đường dẫn trên máy chủ: ghi log, chỉ báo khách câu ngắn.
       log(`job #${job.id} phần ${unit.idx + 1} không render được: ${e.message}`);
@@ -245,7 +300,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
     sourceMd = r.text;
     // Lưu bản trích xuất ngay để lỡ bước dịch lỗi thì không phải đọc ảnh lại.
-    getDb().prepare('UPDATE job_units SET source_text = ?, extract_usage = ? WHERE job_id = ? AND idx = ?')
+    stmt('UPDATE job_units SET source_text = ?, extract_usage = ? WHERE job_id = ? AND idx = ?')
       .run(sourceMd, JSON.stringify(usage), job.id, unit.idx);
     // Đọc ảnh có thể mất vài chục giây: khách vừa huỷ / hết credit / worker đang dừng thì không gọi tiếp bước dịch.
     // Bản trích xuất và usage đã lưu ở trên, Dịch tiếp sẽ dịch từ đó và tính tiền một lần.
@@ -276,7 +331,7 @@ function isFatalProviderError(err) {
 }
 
 function jobState(jobId) {
-  return getDb().prepare(
+  return stmt(
     'SELECT j.status, j.cancel_requested, u.balance_micro, u.is_blocked FROM jobs j JOIN users u ON u.id = j.user_id WHERE j.id = ?'
   ).get(jobId);
 }
@@ -351,7 +406,7 @@ async function runJob(job) {
 
   // Toàn bộ vòng đời job nằm trong try: lỗi chuẩn bị (thiếu thư mục...) không làm sập worker.
   try {
-    const provider = new ProxyProvider(BASE_URL, API_KEY, job.model_id, {});
+    const provider = new ProxyProvider(BASE_URL, API_KEY, job.model_id, MAX_OUTPUT_TOKENS ? { maxTokens: MAX_OUTPUT_TOKENS } : {});
     const dir = jobDir(job.id);
     const srcFile = fs.existsSync(dir)
       ? fs.readdirSync(dir).map(f => path.join(dir, f)).find(f => path.basename(f).startsWith('source'))
@@ -361,27 +416,32 @@ async function runJob(job) {
     const pending = getDb().prepare(
       "SELECT * FROM job_units WHERE job_id = ? AND status IN ('pending', 'running') ORDER BY idx"
     ).all(job.id);
-    // Mức giữ chỗ cho mỗi trang đang chạy (ước tính lúc tạo job), để chạy song song không làm âm sâu số dư.
+    // Mức giữ chỗ cho mỗi trang đang chạy, để chạy song song không làm âm sâu số dư: ước tính lúc tạo job,
+    // nâng lên bằng trang đắt nhất đã gặp ở lượt chạy này (tài liệu dày hơn mức trung bình thì giữ chỗ nhiều hơn).
     const unitEst = Math.max(1, Math.ceil((job.estimate_micro || 0) / Math.max(1, job.units_total)));
+    let maxUnitCost = 0;
+    const reserve = () => Math.max(unitEst, maxUnitCost);
 
     let cursor = 0;
     async function lane() {
       while (!stopReason && cursor < pending.length) {
         const stop = stopCheck(job.id);
         if (stop) { setStop(stop); break; }
-        // Số dư chỉ đủ cho ít trang: đợi trang đang chạy xong rồi mới mở trang mới.
-        if (inFlight > 0 && (jobState(job.id)?.balance_micro ?? 0) < (inFlight + 1) * unitEst) { await sleep(500); continue; }
+        // Hạn mức âm: chỉ mở trang mới khi số dư > 0 (stopCheck) VÀ đủ giữ chỗ cho mọi trang đang chạy cộng trang
+        // mới. Số dư thấp thì chạy từng trang một: trang cuối bắt đầu khi số dư còn dương, nên mức âm tối đa
+        // là chi phí của MỘT trang (token đã tiêu phải trả; trần token ra mỗi lượt gọi giới hạn chi phí đó).
+        if (inFlight > 0 && (jobState(job.id)?.balance_micro ?? 0) < (inFlight + 1) * reserve()) { await sleep(500); continue; }
 
         const unit = pending[cursor++];
         inFlight++;
         try {
-          getDb().prepare("UPDATE job_units SET status = 'running' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
+          stmt("UPDATE job_units SET status = 'running' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
           let r;
           try {
             r = await translateUnit(job, unit, provider, srcFile, tmpDir);
           } catch (err) {
             clearLive(job.id, unit.idx);
-            const backToPending = () => getDb().prepare("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
+            const backToPending = () => stmt("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
             // Dừng giữa bước đọc ảnh và bước dịch: trang chưa xong, không phải trang lỗi.
             if (err.stopReason) { backToPending(); setStop(err.stopReason); break; }
             log(`job #${job.id} phần ${unit.idx + 1} lỗi: ${String(err.message || err).slice(0, 500)}`);
@@ -410,7 +470,8 @@ async function runJob(job) {
             continue;
           }
           // Ngoài try/catch trên: lỗi khi ghi kết quả là lỗi hệ thống, không phải "trang lỗi".
-          chargeUnit(job.id, unit.idx, r.usage, { markdown: r.markdown, sections: r.sections });
+          const charged = chargeUnit(job.id, unit.idx, r.usage, { markdown: r.markdown, sections: r.sections });
+          if (charged?.cost > maxUnitCost) maxUnitCost = charged.cost;
           failStreak = 0;
         } finally {
           inFlight--;
@@ -427,7 +488,7 @@ async function runJob(job) {
 
     if (stopReason === 'shutdown') {
       // Worker đang dừng: trả job về hàng đợi, lần khởi động sau dịch tiếp, trang xong giữ nguyên.
-      getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
+      getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL, live_id = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
       getDb().prepare("UPDATE jobs SET status = 'queued' WHERE id = ? AND status = 'running'").run(job.id);
       log(`job #${job.id} trả về hàng đợi vì worker dừng`);
       return;
@@ -566,4 +627,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runJob, buildOutputs, claimJob, ProxyProvider };
+module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter };

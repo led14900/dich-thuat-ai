@@ -84,6 +84,7 @@ Bản sao lưu có thể còn tài liệu của khách chưa tới hạn xoá v�
 - Chỉ chạy **một** tiến trình worker (mỗi lần khởi động, worker đưa mọi job đang chạy về hàng đợi). Muốn nhanh hơn thì tăng số job/trang song song bên dưới, đừng chạy thêm worker.
 - Mỗi tài khoản chạy một job một lúc; job thứ hai của cùng người chờ job trước xong.
 - Trang lỗi không tính tiền. Job có trang lỗi kết thúc ở trạng thái lỗi và giữ file gốc tới hạn xoá để khách bấm **Dịch tiếp** thử lại riêng các trang đó.
+- `WORKER_MAX_OUTPUT_TOKENS` (tuỳ chọn): giới hạn token ra mỗi trang. Mặc định giữ giới hạn của thư viện (65535). Đặt thấp hơn nếu muốn giới hạn mức âm credit tối đa (khi hết credit giữa chừng, tài khoản âm tối đa bằng chi phí một trang).
 - `AI_REASONING_EFFORT` (mặc định `low`): Gemini 3/4 luôn "suy nghĩ", token suy nghĩ tính vào token ra — tức tiền khách trả. `low` đủ cho dịch. `none` được gửi nguyên (tắt suy nghĩ ở model hỗ trợ); `omit` thì không gửi tham số này (dùng khi proxy/model báo lỗi vì không nhận `reasoning_effort`).
 - Thiếu `AI_BASE_URL` / `AI_API_KEY`: worker không dịch nhưng vẫn chạy để xoá tài liệu quá hạn (xem log worker).
 - Chạy song song `WORKER_JOB_CONCURRENCY` (mặc định 2) job × `WORKER_UNIT_CONCURRENCY` (mặc định 3) trang. Giữ tích ≤ giới hạn `concurrency` của khoá proxy (xem `GET /v1/key`). Muốn đổi thì thêm dòng vào `web/.env`.

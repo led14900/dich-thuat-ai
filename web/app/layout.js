@@ -38,6 +38,8 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
+    // Dùng chung ảnh OpenGraph (twitter-image.png trùng hệt nên đã bỏ).
+    images: ['/opengraph-image.png'],
     title: `Dịch tài liệu bằng AI, giữ nguyên định dạng | ${BRAND}`,
     description: DESCRIPTION,
   },

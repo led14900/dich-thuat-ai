@@ -1,16 +1,16 @@
 # Nội dung đăng Facebook cho Dịch AI
 
-Ảnh đi kèm xuất 4K, cạnh ngang 3840px. Ảnh nặng (~19 MB) nên không lưu trong Git; tạo lại bằng `node marketing/facebook/render.js` (cần Playwright), file ra cùng thư mục. Tỉ lệ đúng chuẩn Facebook (4:5, 1:1, 1,91:1); Facebook tự thu nhỏ khi hiển thị:
+Ảnh đi kèm xuất ở mật độ 2x (cạnh ngang 2160–2400px, mỗi ảnh 1–2 MB): Facebook thu ảnh bảng tin về tối đa ~2048px, ảnh to hơn chỉ bị nén lại mạnh tay. Ảnh không lưu trong Git; tạo lại bằng `node marketing/facebook/render.js` (cần Playwright), file ra cùng thư mục. Tỉ lệ đúng chuẩn Facebook (4:5, 1:1, 1,91:1):
 
 | File | Dùng cho |
 |---|---|
-| `banner-portrait-3840x4800.png` | Bài đăng trên trang/nhóm, quảng cáo bảng tin. Chiếm nhiều màn hình điện thoại nhất. |
-| `banner-square-3840x3840.png` | Bài đăng, quảng cáo băng chuyền, Instagram. |
-| `banner-landscape-3840x2010.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. |
+| `banner-portrait-2160x2700.png` | Bài đăng trên trang/nhóm, quảng cáo bảng tin. Chiếm nhiều màn hình điện thoại nhất. |
+| `banner-square-2160x2160.png` | Bài đăng, quảng cáo băng chuyền, Instagram. |
+| `banner-landscape-2400x1256.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. Khổ này chỉ có chữ lớn (tiêu đề, giá, quà, tên miền) và không có mã QR, vì trên điện thoại ảnh chỉ còn ~360px bề ngang. |
 
-Mã QR trên banner dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên bài đăng vẫn cần có link.
+Mã QR trên banner vuông/dọc dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên tên miền in to cạnh mã QR và bài đăng vẫn cần có link.
 
-Các con số trong bài lấy theo cài đặt hiện tại của trang: nạp 1.500đ/credit, tặng 5 credit cho tài khoản mới, 18 ngôn ngữ. Đổi giá trong trang quản trị thì sửa lại bài **và** `banner.html` (rồi chụp lại ảnh) cho khớp.
+Các con số (nạp 1.500đ/credit tức 100 credit = 150.000đ, 1 credit = 1 USD phí AI, tặng 5 credit cho tài khoản mới, 18 ngôn ngữ) nằm ở một chỗ: `campaign.js`. Banner đọc số từ file này; `render.js` đối chiếu nó với bài đăng này và với cài đặt mặc định của web (`web/server/db.js`, `web/server/ingest.js`) rồi mới xuất ảnh, lệch chỗ nào thì dừng và báo chỗ đó. Đổi giá trong trang quản trị thì sửa `campaign.js` và bài đăng, chạy lại `render.js`.
 
 "Hàng nghìn trang với 5 credit" là ước tính của trang cho model rẻ nhất đang bật (GPT-6 Luna, khoảng 0,0023 credit một trang A4 chữ dày, song ngữ); trang ít chữ thì rẻ hơn, model đắt thì ít trang hơn nhiều. Đổi bảng giá model thì kiểm tra lại câu này.
 

@@ -11,6 +11,13 @@ const ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png,.webp,.txt,.md';
 const ACCEPT_RE = /\.(pdf|docx|jpe?g|png|webp|txt|md)$/i;
 const VISUAL_RE = /\.(pdf|jpe?g|png|webp)$/i;
 const UPLOAD_TIMEOUT_MS = 15 * 60_000; // mạng di động yếu + file 50 MB vẫn đủ, nhưng không treo mãi
+/** Mã yêu cầu ngẫu nhiên; randomUUID chỉ có trên HTTPS/localhost nên có phương án dự phòng. */
+function newRequestId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  const a = new Uint8Array(16);
+  globalThis.crypto?.getRandomValues?.(a);
+  return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('') + Date.now().toString(36);
+}
 const sizeLabel = (b) => (b < 1024 * 1024
   ? `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`
   : `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} MB`);
@@ -36,6 +43,10 @@ export default function TranslateForm({ models, languages, templates, balance, m
   const [error, setError] = useState('');
   const submitting = useRef(false); // khoá ngay lập tức: bấm/Enter liên tiếp trước khi nút kịp bị khoá không tạo 2 job
   const xhrRef = useRef(null);
+  // Mã cho "lần gửi này": giữ nguyên khi bấm gửi lại sau lỗi mạng (máy chủ trả job đã tạo thay vì tạo job thứ hai),
+  // đổi khi người dùng đổi file, văn bản hay tuỳ chọn (là một yêu cầu dịch mới).
+  const requestId = useRef(null);
+  useEffect(() => { requestId.current = null; }, [tab, file, text, opts]);
 
   // Rời trang khi đang tải lên: dừng gửi file.
   useEffect(() => () => xhrRef.current?.abort(), []);
@@ -95,7 +106,9 @@ export default function TranslateForm({ models, languages, templates, balance, m
     if (opts.sourceLang === opts.targetLang) return setError('Ngôn ngữ nguồn và ngôn ngữ đích đang giống nhau. Hãy chọn ngôn ngữ đích khác.');
     submitting.current = true;
     setBusy(true);
+    if (!requestId.current) requestId.current = newRequestId();
     const fd = new FormData();
+    fd.append('requestId', requestId.current);
     Object.entries({ ...opts, templateId: tplNotApplicable ? 'default' : opts.templateId }).forEach(([k, v]) => fd.append(k, v));
     if (tab === 'file') fd.append('file', file); else fd.append('text', text);
     try {
@@ -121,9 +134,9 @@ export default function TranslateForm({ models, languages, templates, balance, m
             else reject(new Error(`Không tạo được yêu cầu dịch (mã ${x.status}).`));
           } catch { reject(new Error('Không tạo được yêu cầu dịch.')); }
         };
-        // Có thể máy chủ đã nhận file trước khi mất kết nối: nhắc xem danh sách để khỏi dịch trùng.
-        x.onerror = () => reject(new Error('Mất kết nối. Xem danh sách tài liệu gần đây trước khi gửi lại.'));
-        x.ontimeout = () => reject(new Error('Tải lên quá lâu nên đã dừng. Xem danh sách tài liệu gần đây trước khi gửi lại.'));
+        // Có thể máy chủ đã nhận file trước khi mất kết nối: bấm gửi lại dùng cùng mã yêu cầu nên không tạo job trùng.
+        x.onerror = () => reject(new Error('Mất kết nối. Bấm "Bắt đầu dịch" lần nữa để thử lại: tài liệu đã gửi sẽ không bị dịch hai lần.'));
+        x.ontimeout = () => reject(new Error('Tải lên quá lâu nên đã dừng. Bấm "Bắt đầu dịch" lần nữa để thử lại: tài liệu đã gửi sẽ không bị dịch hai lần.'));
         x.onabort = () => reject(new Error('Đã dừng tải lên.'));
         x.send(fd);
       });

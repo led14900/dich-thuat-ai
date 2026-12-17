@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Markdown from '@/components/Markdown';
 import { parseLive } from '@/components/liveText';
+import { knownDone, mergeUnits, liveHave, mergeLive } from '@/components/jobDelta';
 import { Spinner, IconDownload, IconFile, IconBack } from '@/components/Icons';
 import { getDoc, putDocIfNewer, deleteDoc, askPersist, saveBlob } from '@/components/localDocs';
 import { credit, num, dt, usd, parseUtc, STATUS, KIND, MODE_LABEL } from '@/components/format';
@@ -69,6 +70,9 @@ export default function JobView({ id }) {
   const syncSeq = useRef(0);                  // tăng mỗi lần lưu/xoá: lần lưu cũ hơn không được ghi đè state
   const lastRefresh = useRef(0);
   const router = useRouter();
+  const dataRef = useRef(null);               // bản job + units mới nhất, để lần tải sau chỉ lấy phần đổi
+  const liveTexts = useRef(new Map());        // chữ hiện dần đang có theo trang: idx → { id, text }
+  useEffect(() => { dataRef.current = data; }, [data]);
   const strip = useRef(null);                 // danh sách trang (hàng ngang trên điện thoại)
   const stripOn = useRef(null);
 
@@ -85,8 +89,12 @@ export default function JobView({ id }) {
   });
 
   // isAlive: vòng cập nhật gọi tới còn hiệu lực không; phản hồi về muộn của vòng cũ không được ghi đè state.
-  const loadFull = useCallback(async (isAlive = () => true) => {
-    const r = await fetch(`/api/jobs/${id}`, { cache: 'no-store' });
+  // delta: đang dịch thì gửi kèm các trang đã có bản dịch, máy chủ chỉ gửi trang mới xong / đổi trạng thái
+  // (tài liệu 300 trang không phải tải lại cả 300 trang mỗi khi xong thêm một trang).
+  const loadFull = useCallback(async (isAlive = () => true, delta = false) => {
+    const prev = dataRef.current;
+    const known = delta && prev && String(prev.job?.id) === String(id) ? knownDone(prev.units) : '';
+    const r = await fetch(`/api/jobs/${id}${known ? `?known=${known}` : ''}`, { cache: 'no-store' });
     const d = (await r.json().catch(() => null)) || {};
     if (!isAlive()) return null;
     if (!r.ok) {
@@ -95,8 +103,15 @@ export default function JobView({ id }) {
     }
     // Phản hồi 200 nhưng không đúng dạng (VD trang trung gian của proxy): coi như lỗi tạm thời.
     if (!d.job || !Array.isArray(d.units)) throw new Error('Không tải được tài liệu');
+    if (known) {
+      const units = mergeUnits(prev.units, d.units);
+      // Bản đang có thiếu trang máy chủ coi là đã gửi: tải lại đầy đủ.
+      if (!units) return loadFull(isAlive, false);
+      d.units = units;
+    }
     if (d.now) offset.current = Date.parse(d.now) - Date.now();
     setErr('');
+    dataRef.current = d;
     setData(d);
     return d;
   }, [id]);
@@ -232,7 +247,9 @@ export default function JobView({ id }) {
           if (!isActive(d.job.status)) { setLive(null); syncLocal(d); return; }
           sawActive.current = true;
         }
-        const r = await fetch(`/api/jobs/${id}/live`, { cache: 'no-store' });
+        // Chỉ xin phần chữ mới của các trang đang hiện dần (máy chủ trả live_from); lỗi ghép thì lần sau lấy cả chữ.
+        const have = liveHave(liveTexts.current);
+        const r = await fetch(`/api/jobs/${id}/live${have ? `?have=${encodeURIComponent(have)}` : ''}`, { cache: 'no-store' });
         if (!alive) return;
         if (FATAL.includes(r.status)) {
           const e = await r.json().catch(() => ({}));
@@ -245,13 +262,16 @@ export default function JobView({ id }) {
         if (!alive) return;
         if (!l?.job) throw new Error('bad live');
         if (l.now) offset.current = Date.parse(l.now) - Date.now();
+        const merged = mergeLive(liveTexts.current, l.running);
+        liveTexts.current = merged.texts;
+        l.running = merged.running;
         setLive(l);
         // Một trang rời danh sách đang chạy mà số trang xong không đổi: trang đó vừa lỗi, tải lại để hiện dấu lỗi.
         const nowRunning = new Set((l.running || []).map(u => u.idx));
         const left = [...lastRunning].some(i => !nowRunning.has(i));
         lastRunning = nowRunning;
         if (left || l.job.units_done !== last.units_done || l.job.status !== last.status) {
-          const d = await loadFull(() => alive);
+          const d = await loadFull(() => alive, true);
           if (!alive || !d) return;
           last = d.job;
           const done = !isActive(d.job.status);

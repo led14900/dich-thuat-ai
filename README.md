@@ -117,6 +117,8 @@ Endpoint đạt yêu cầu streaming sẽ trả nhiều dòng `data: {...}` lầ
 
 ## 📋 Changelog
 
+Ngày ghi theo ngày phát hành trên [GitHub Releases](https://github.com/led14900/dich-thuat-ai/releases) (giờ UTC). Không có bản 1.2.6 và 1.2.7: số phiên bản nhảy thẳng từ 1.2.5 lên 1.2.8.
+
 ### v1.2.12 — Song ngữ 2 cột và đúng số trang (2026-09-23)
 - ✨ Thêm chế độ **Song ngữ 2 cột**: bản gốc và bản dịch nằm ngang hàng nhau trong bảng không viền, rê chuột dọc một cột là copy riêng được cột đó. Chữ trong bảng tự nhỏ hơn 2pt (sàn 9pt) vì mỗi cột chỉ rộng nửa trang — đỡ gãy dòng, nhất là với tiếng Trung / Nhật / Hàn. Xuất Markdown ở chế độ này ra bảng 2 cột; mở bằng trình xem Markdown rồi sao chép bảng đã hiển thị sang Excel / Google Sheets thì giữ 2 cột (dán nguyên văn bản Markdown thô thì tuỳ ứng dụng, Notion nhận được).
 - ✨ Mỗi trang tài liệu gốc luôn bắt đầu ở một trang Word mới, không viết đè tiếp vào trang trước. Trang 1 dài 1,5 trang thì trang 2 vẫn mở ở trang Word mới.
@@ -130,6 +132,9 @@ Endpoint đạt yêu cầu streaming sẽ trả nhiều dòng `data: {...}` lầ
 - 🐛 Bỏ đường kẻ ngang thừa ở cuối tài liệu.
 - 🐛 Màn hình Giới thiệu hiện đúng số hiệu phiên bản đang chạy. Trước đây số này gõ tay vào giao diện nên bump phiên bản là quên sửa, bản 1.2.11 vẫn hiện "Phiên bản 1.2.10".
 - ✨ README bổ sung hướng dẫn lấy API Key của Google AI Studio và cách tạo file JSON service account cho Gemini Enterprise Agent Platform.
+
+### v1.2.11 — Bản nội bộ, không phát hành (2026-09-23)
+- Thẻ `v1.2.11` có trên GitHub nhưng không có file tải về: bản này gộp vào v1.2.12, phát hành sau đó vài phút. Nội dung xem mục v1.2.12 ở trên; lỗi màn hình Giới thiệu vẫn hiện "Phiên bản 1.2.10" ở bản này đã được sửa trong v1.2.12.
 
 ### v1.2.10 — Điều chỉnh thống kê (2026-09-20)
 - ✨ "Tổng tài liệu" đếm theo file, dịch lại cùng một file vẫn là một tài liệu. Thêm thẻ "Số lần dịch".
@@ -191,4 +196,4 @@ Endpoint đạt yêu cầu streaming sẽ trả nhiều dòng `data: {...}` lầ
 - Báo lỗi / Góp ý: [https://github.com/led14900/dich-thuat-ai/issues](https://github.com/led14900/dich-thuat-ai/issues)
 
 ## 📄 Bản quyền
-MIT License - AI Translate (c) 2026 led14900
+MIT License - AI Translate (c) 2026 led14900. Toàn văn giấy phép: [LICENSE](LICENSE).

@@ -2,6 +2,7 @@
 FROM node:22-bookworm-slim
 
 # poppler-utils: pdfinfo đếm trang, pdftoppm render trang PDF thành ảnh cho AI đọc.
+# Thu nhỏ ảnh khách tải lên dùng gói npm sharp (mang sẵn libvips cho Linux), không cần cài thêm gói hệ thống.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils ca-certificates \
  && rm -rf /var/lib/apt/lists/*

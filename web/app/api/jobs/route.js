@@ -7,6 +7,11 @@ export const dynamic = 'force-dynamic';
 
 const RECENT_MAX = 50;
 
+function existingJob(userId, requestId) {
+  const j = getDb().prepare('SELECT id, estimate_micro, units_total FROM jobs WHERE user_id = ? AND request_id = ?').get(userId, requestId);
+  return j ? { jobId: j.id, estimateMicro: j.estimate_micro, units: j.units_total, duplicate: true } : null;
+}
+
 export const GET = handler(async (req) => {
   const u = await requireUser();
   const { page, size, offset } = pageArgs(req, { size: 10, max: 50 });
@@ -28,7 +33,9 @@ export const GET = handler(async (req) => {
   const { total } = db.prepare(`SELECT COUNT(*) AS total FROM jobs WHERE ${WHERE}`).get(u.id, minId);
   // Có job đang chạy ở bất kỳ trang nào: giao diện cập nhật nhanh hơn.
   const active = !!db.prepare("SELECT 1 FROM jobs WHERE user_id = ? AND status IN ('queued', 'running') LIMIT 1").get(u.id);
-  return json({ jobs, total, page, size, active, capped: count > total });
+  // viewer_id: tab mở từ trước có thể đang hiện kho tài liệu (IndexedDB) của tài khoản khác nếu vừa đổi
+  // tài khoản ở tab khác; JobList so mã này với chủ kho trước khi dùng danh sách.
+  return json({ jobs, total, page, size, active, capped: count > total, viewer_id: u.id });
 });
 
 export const POST = handler(async (req) => {
@@ -71,6 +78,14 @@ export const POST = handler(async (req) => {
     mode: String(form.get('mode') || 'bilingual'),
     templateId: String(form.get('templateId') || 'default'),
   };
+  // Mã yêu cầu do form tạo cho mỗi lần gửi (giữ nguyên khi gửi lại sau lỗi mạng). Đã có job với mã này:
+  // trả job đó (máy chủ đã tạo nhưng trình duyệt không nhận được phản hồi), không tạo job thứ hai.
+  const rid = String(form.get('requestId') || '');
+  const requestId = /^[\w-]{8,64}$/.test(rid) ? rid : null;
+  if (requestId) {
+    const prev = existingJob(u.id, requestId);
+    if (prev) return json(prev, 200);
+  }
   const file = form.get('file');
   // Chọn nhầm file rỗng: báo rõ, không rơi sang nhánh "văn bản dán" với lỗi khó hiểu.
   if (file && typeof file === 'object' && file.size === 0 && file.name) return json({ error: 'File tải lên đang rỗng (0 byte).' }, 400);
@@ -78,6 +93,13 @@ export const POST = handler(async (req) => {
   const input = file && typeof file === 'object' && file.size > 0
     ? { kind: 'file', fileName: file.name, buffer: Buffer.from(await file.arrayBuffer()) }
     : { kind: 'text', text: String(form.get('text') || '') };
-  const r = await createJob(u, input, opts);
-  return json(r, 201);
+  try {
+    const r = await createJob(u, input, { ...opts, requestId });
+    return json(r, 201);
+  } catch (e) {
+    // Hai lần gửi cùng mã chạy song song: lần sau vấp UNIQUE(user_id, request_id), trả job của lần trước.
+    const prev = requestId && /UNIQUE/.test(String(e?.message)) ? existingJob(u.id, requestId) : null;
+    if (prev) return json(prev, 200);
+    throw e;
+  }
 });
