@@ -35,7 +35,10 @@ export function parseLive(raw, stage) {
     const sections = t.split(/<section>(?=\s*<original>)/i).slice(1).map((b) => {
       const o = between(b, 'original');
       const tr = between(b, 'translation');
-      return { original: o?.text || '', translation: tr?.text || '', done: !!tr?.closed };
+      // Model giờ chỉ ghi SỐ khối trong <original> (app tự ghép nguyên văn khi trang xong, xem
+      // lib/providers/translate-utils.js): lúc đang chạy chưa có nguyên văn, cột gốc để trống thay vì hiện "1", "2".
+      const orig = o?.text || '';
+      return { original: /^\s*\d+\s*$/.test(orig) ? '' : orig, translation: tr?.text || '', done: !!tr?.closed };
     }).filter((s) => s.original || s.translation);
     return { sections };
   }

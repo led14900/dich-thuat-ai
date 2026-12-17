@@ -268,3 +268,198 @@ test('chế độ dịch: resolveMode(null) không ném lỗi', () => {
   const { resolveMode } = require(path.join(LIB, 'translate-output-mode'));
   assert.strictEqual(resolveMode(null), 'bilingual');
 });
+
+test('lịch sử: nội dung tách ra file riêng, tự chuyển dữ liệu cũ, ghi lặp sau sự cố không tạo mục trùng', async () => {
+  const zlib = require('zlib');
+  const HistoryManager = require(path.join(LIB, 'history-manager'));
+  const StatsManager = require(path.join(LIB, 'stats-manager'));
+  const dir = tmpDir();
+  const histFile = path.join(dir, 'translation_history.json');
+  const contentDir = path.join(dir, 'translation_history_content');
+  // Định dạng cũ: markdownData gzip+base64 nhúng trong JSON.
+  fs.writeFileSync(histFile, JSON.stringify({ history: [
+    { id: 'old-1', inputFile: '/a.pdf', runId: 'r0', markdownData: zlib.gzipSync('# cũ').toString('base64') },
+    { id: 'old-2', markdownData: null },
+  ] }));
+  const h = new HistoryManager(dir);
+  const { items } = await h.getAll();
+  assert.deepStrictEqual(items.map(i => Object.keys(i).sort()), [['id', 'inputFile', 'runId'], ['id']]);
+  assert.strictEqual(await h.getMarkdown('old-1'), '# cũ');
+  await h._migration;
+  const onDisk = JSON.parse(fs.readFileSync(histFile, 'utf8')).history;
+  assert.ok(!('markdownData' in onDisk[0]), 'nội dung vẫn nằm trong file JSON');
+  assert.strictEqual(fs.readdirSync(contentDir).length, 1);
+  assert.strictEqual(await new HistoryManager(dir).getMarkdown('old-1'), '# cũ');
+
+  // Lượt ghi khôi phục lặp lại (app tắt trước khi kịp đánh dấu checkpoint).
+  const rec = { inputFile: '/b.pdf', status: 'interrupted', runId: 'r1', totalTokens: 7, costUSD: 0.1, elapsedMs: 1234, markdownContent: 'x' };
+  const a = await h.addEntry(rec);
+  assert.strictEqual(await h.addEntry({ ...rec }), a);
+  assert.strictEqual((await h.getAll()).total, 3);
+  // Lượt 'retry' trùng số liệu là hai lần thật, không được gộp.
+  const s = new StatsManager(dir);
+  await s.addRecord(rec);
+  await s.addRecord({ ...rec });
+  await s.addRecord({ runId: 'r1', status: 'retry', totalTokens: 1 });
+  await s.addRecord({ runId: 'r1', status: 'retry', totalTokens: 1 });
+  assert.strictEqual((await s.getAll()).length, 3);
+
+  assert.strictEqual(await h.updateEntry(a, { markdownContent: 'y', markdownFile: '../x' }), true);
+  assert.strictEqual(await h.getMarkdown(a), 'y');
+  assert.strictEqual(fs.readdirSync(contentDir).length, 2, 'file nội dung cũ chưa được xoá');
+  await h.deleteEntry(a);
+  assert.strictEqual(fs.readdirSync(contentDir).length, 1);
+  await h.clearAll();
+  assert.ok(!fs.existsSync(contentDir));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('cài đặt: máy không có kho khoá thì ghi khoá có nhãn plain: và báo cờ; có kho khoá thì mã hoá lại', () => {
+  const Module = require('module');
+  const dir = tmpDir();
+  const ss = { ok: false, fail: false };
+  const electron = {
+    app: { getPath: () => dir },
+    safeStorage: {
+      isEncryptionAvailable: () => ss.ok,
+      encryptString: (t) => { if (ss.fail) throw new Error('hỏng'); return Buffer.from('E' + t); },
+      decryptString: (b) => b.toString().slice(1),
+    },
+  };
+  const origLoad = Module._load;
+  Module._load = function (req, ...rest) { return req === 'electron' ? electron : origLoad.call(this, req, ...rest); };
+  const origErr = console.error; const origWarn = console.warn;
+  console.error = () => {}; console.warn = () => {};
+  try {
+    const modPath = require.resolve(path.join(LIB, 'settings-manager'));
+    delete require.cache[modPath];
+    const SettingsManager = require(modPath);
+    const file = path.join(dir, 'pdf-ai-converter-settings.json');
+    const m = new SettingsManager();
+    assert.strictEqual(m.saveAll({ geminiAPI: { apiKey: 'K1' } }), true);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).geminiAPI.apiKey, 'plain:K1');
+    assert.strictEqual(m.getAll().secretsStoredInsecurely, true);
+    // Cờ chỉ để đọc, không lưu xuống file dù renderer gửi ngược lại.
+    assert.strictEqual(m.saveAll(m.getAll()), true);
+    assert.ok(!('secretsStoredInsecurely' in JSON.parse(fs.readFileSync(file, 'utf8'))));
+
+    // Nạp lại khi kho khoá đã có: lần lưu sau mã hoá, không giữ dạng rõ.
+    ss.ok = true;
+    const m2 = new SettingsManager();
+    assert.strictEqual(m2.getAll().geminiAPI.apiKey, 'K1');
+    assert.strictEqual(m2.saveAll({ theme: 'light' }), true);
+    const enc = JSON.parse(fs.readFileSync(file, 'utf8')).geminiAPI.apiKey;
+    assert.match(enc, /^enc:/);
+    assert.strictEqual(m2.getAll().secretsStoredInsecurely, false);
+
+    // Mã hoá ném lỗi: không ghi dạng rõ; khoá không đổi thì giữ ciphertext cũ.
+    ss.fail = true;
+    assert.strictEqual(m2.saveAll({ theme: 'dark' }), true);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).geminiAPI.apiKey, enc);
+    assert.strictEqual(m2.saveAll({ geminiAPI: { apiKey: 'K2' } }), false);
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).geminiAPI.apiKey, enc);
+  } finally {
+    Module._load = origLoad;
+    console.error = origErr; console.warn = origWarn;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('provider: chỉ gửi lại POST khi chắc request chưa đi; lỗi mơ hồ tối đa 1 lần, lỗi cố định không thử lại', async () => {
+  const BaseProvider = require(path.join(LIB, 'providers', 'base-provider'));
+  const { classifyFetchError } = BaseProvider;
+  const netErr = code => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+  assert.strictEqual(classifyFetchError(netErr('ECONNREFUSED')), 'pre-send');
+  assert.strictEqual(classifyFetchError(netErr('ENOTFOUND')), 'pre-send');
+  assert.strictEqual(classifyFetchError(netErr('ECONNRESET')), 'ambiguous');
+  assert.strictEqual(classifyFetchError(netErr('UND_ERR_SOCKET')), 'ambiguous');
+  assert.strictEqual(classifyFetchError(netErr('CERT_HAS_EXPIRED')), 'permanent');
+  assert.strictEqual(classifyFetchError(new TypeError('Invalid URL')), 'permanent');
+
+  const p = Object.create(BaseProvider.prototype);
+  p._delay = async () => {};
+  const realFetch = global.fetch;
+  try {
+    for (const [code, expectCalls] of [['ECONNREFUSED', 4], ['ECONNRESET', 2], ['CERT_HAS_EXPIRED', 1]]) {
+      let calls = 0;
+      global.fetch = async () => { calls++; throw netErr(code); };
+      await assert.rejects(p._fetchWithRetry('https://x', { method: 'POST' }, 3));
+      assert.strictEqual(calls, expectCalls, code);
+    }
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test('inline: dòng OCR rất dài nhiều cụm định dạng chạy gần tuyến tính, kết quả không đổi', () => {
+  const { parseInline } = require(path.join(LIB, 'markdown-parser'));
+  assert.deepStrictEqual(parseInline('**a** *b* __c__ `d` ~~e~~').map(r => [r.text, !!r.bold, !!r.italic, !!r.code, !!r.strike]),
+    [['a', true, false, false, false], [' ', false, false, false, false], ['b', false, true, false, false],
+      [' ', false, false, false, false], ['c', true, false, false, false], [' ', false, false, false, false],
+      ['d', false, false, true, false], [' ', false, false, false, false], ['e', false, false, false, true]]);
+  for (const unit of ['**a** ', '**a** *x ', '__a__ _x ', '`a` ~~b~~ ', '*']) {
+    const line = unit.repeat(20000);
+    const t = Date.now();
+    const runs = parseInline(line);
+    assert.ok(Date.now() - t < 1500, `quá chậm với "${unit}"`);
+    assert.ok(runs.length > 0);
+  }
+});
+
+test('song ngữ: model chỉ trả số khối + bản dịch, nguyên văn lấy từ nguồn; phản hồi kiểu cũ vẫn đọc được', () => {
+  const u = require(path.join(LIB, 'providers', 'translate-utils'));
+  const src = '# Title\n\nPara one.\n\n```\ncode\n\nmore\n```\n\nLast';
+  assert.deepStrictEqual(u.splitSourceBlocks(src), ['# Title', 'Para one.', '```\ncode\n\nmore\n```', 'Last']);
+  const prompt = u.buildBilingualTranslatePrompt(src, 'Vietnamese');
+  assert.match(prompt, /<block id="4">\nLast\n<\/block>/);
+  assert.match(prompt, /never copy the source text/);
+  const raw = '<section><original>2</original><translation>Đoạn một.</translation></section>'
+    + '<section><original>1</original><translation># Tiêu đề</translation></section>'
+    + '<section><original>4</original><translation>Cuối dở';
+  assert.deepStrictEqual(u.extractBilingualTranslation(raw, src), [
+    { original: '# Title', translation: '# Tiêu đề' },
+    { original: 'Para one.', translation: 'Đoạn một.' },
+    { original: '```\ncode\n\nmore\n```', translation: '```\ncode\n\nmore\n```' },
+    { original: 'Last', translation: 'Cuối dở' },
+  ]);
+  // Kiểu cũ (model tự chép nguyên văn).
+  assert.deepStrictEqual(u.extractBilingualTranslation(
+    '<section><original>A</original><translation>a</translation></section>', 'A').map(s => s.translation), ['a']);
+});
+
+test('song ngữ dựng lại từ Lịch sử: bản dịch nhiều đoạn (mỗi đoạn bọc *…*) vẫn là một cặp', () => {
+  const { reconstructBilingualSections } = require(path.join(LIB, 'docx-generator'));
+  assert.deepStrictEqual(reconstructBilingualSections('Gốc 1\r\n\r\n*Dịch 1a*\r\n\r\n*Dịch 1b*\r\n\r\nGốc 2\n\n*Dịch 2*'), [
+    { original: 'Gốc 1', translation: 'Dịch 1a\n\nDịch 1b' },
+    { original: 'Gốc 2', translation: 'Dịch 2' },
+  ]);
+});
+
+test('mẫu prompt: giữ nguyên id/tên, mọi prompt dựng từ khung chung đủ quy tắc chính, nhãn trung lập', () => {
+  const templates = require(path.join(LIB, 'prompt-templates'));
+  const ep = require(path.join(LIB, 'extract-prompt'));
+  assert.deepStrictEqual(templates.map(t => t.id), ['default', 'medical', 'legal', 'scientific', 'literature', 'technical',
+    'finance', 'education', 'logistics', 'construction', 'marketing', 'news', 'pharmaceutical', 'hr-resume',
+    'manufacturing', 'agriculture', 'electronics', 'tourism', 'company-profile']);
+  for (const t of templates) {
+    assert.strictEqual(t.builtin, true);
+    assert.strictEqual(t.name, `${t.icon} ${t.label}`);
+    assert.ok(t.group && t.description, t.id);
+  }
+  const prompts = [ep.DEFAULT_EXTRACT_PROMPT, ...templates.filter(t => t.prompt).map(t => t.prompt)];
+  assert.strictEqual(prompts.length, 19);
+  for (const p of prompts) {
+    for (const rule of ['keeping the original language (do NOT translate)', 'Extract ALL text visible on the page',
+      'Recreate tables', 'Do NOT add explanations', 'do NOT wrap the whole output in a code fence',
+      '[IMAGE: short description]', 'If the page is blank, output: [BLANK PAGE]']) {
+      assert.ok(p.includes(rule), `thiếu "${rule}"`);
+    }
+    assert.ok(!/Trang trắng|Hình ảnh|Hình minh họa|Sơ đồ|Bản vẽ|\[Ảnh:/.test(p), 'còn nhãn tiếng Việt trong prompt trích xuất');
+    assert.ok(p.length < 1500, `prompt quá dài (${p.length})`);
+  }
+  // Chỉ "Văn học" không giữ header/footer, như trước.
+  assert.deepStrictEqual(templates.filter(t => t.prompt && !t.prompt.includes('headers, footers: include them as-is')).map(t => t.id), ['literature']);
+  assert.strictEqual(require(path.join(LIB, 'ai-translate-engine')).DEFAULT_EXTRACT_PROMPT, ep.DEFAULT_EXTRACT_PROMPT);
+  for (const s of ['[BLANK PAGE]', ' [Trang trắng]\n', '[blank page]']) assert.strictEqual(ep.isBlankPageMarker(s), true, s);
+  assert.strictEqual(ep.isBlankPageMarker('[BLANK PAGE] và chữ'), false);
+});

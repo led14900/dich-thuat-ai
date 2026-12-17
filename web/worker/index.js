@@ -26,6 +26,7 @@ const LIB = path.join(__dirname, '..', '..', 'lib');
 const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-compatible'));
 const { DEFAULT_EXTRACT_PROMPT } = require(path.join(LIB, 'ai-translate-engine'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
+const { isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
 const { withMathRule } = require(path.join(LIB, 'providers', 'translate-utils'));
 const { buildMarkdown } = require('../server/markdown-export');
@@ -309,8 +310,10 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   }
 
   // Trang trắng hoặc chỉ có khoảng trắng: không gọi AI dịch (tốn token cho nội dung rỗng).
-  if (!sourceMd || !sourceMd.trim() || /^\s*\[Trang trắng\]\s*$/.test(sourceMd)) {
-    return { markdown: sourceMd && sourceMd.trim() ? sourceMd : '', sections: null, usage };
+  // Nhãn trang trắng của bước đọc trang là tiếng Anh trung lập ([BLANK PAGE]); nhận cả nhãn cũ [Trang trắng]
+  // của bản trích xuất đã lưu, và hiện ra cho khách bằng nhãn tiếng Việt như trước.
+  if (!sourceMd || !sourceMd.trim() || isBlankPageMarker(sourceMd)) {
+    return { markdown: sourceMd && sourceMd.trim() ? BLANK_PAGE_DISPLAY : '', sections: null, usage };
   }
 
   const r = await withLive(job.id, unit.idx, 'translate',
