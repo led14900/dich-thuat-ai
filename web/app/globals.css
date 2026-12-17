@@ -166,6 +166,7 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
    hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn trên máy tầm trung. */
 @media (max-width: 767px), (hover: none) {
   .net-flow, .net-pulse { display: none; }
+  #he-sinh-thai .live-dot::after { display: none; }
   .blob, .float-y, .orbit, .orbit-rev, .icon-tile { animation: none; }
   .icon-tile::after, .shine::after { display: none; }
   /* Chữ chuyển màu đứng yên ở giữa dải màu: vẫn nổi bật nhưng không vẽ lại chữ mỗi khung hình. */
