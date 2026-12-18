@@ -30,6 +30,7 @@ const SETTING_FIELDS = [
 
 const KIND_LABEL = {
   conversation: 'Hội thoại',
+  transcribe: 'Chép lời',
 };
 
 const parseDec = (t) => Number(String(t ?? '').trim().replace(',', '.'));
@@ -81,6 +82,9 @@ export default function CabinTab() {
         cabin_max_sessions: String(st.cabin_max_sessions ?? '3'),
         cabin_max_sessions_per_user: String(st.cabin_max_sessions_per_user ?? '1'),
         cabin_idle_seconds: String(st.cabin_idle_seconds ?? '120'),
+        cabin_tab_pipeline: st.cabin_tab_pipeline === 'voice' ? 'voice' : 'subtitle',
+        cabin_transcribe_model: String(st.cabin_transcribe_model || 'google/gemini-transcribe-live-1'),
+        cabin_text_model: String(st.cabin_text_model || 'google/gemini-3.5-flash-lite'),
       };
       setSavedForm((prev) => (syncForm || !prev ? nextForm : prev));
       setForm((prev) => (syncForm || !prev ? nextForm : prev));
@@ -109,9 +113,22 @@ export default function CabinTab() {
   const selectedModel = models.find((m) => m.id === (form?.cabin_model || data?.settings?.cabin_model));
   // Phiên dịch theo câu chạy trên model hội thoại.
   const translateModels = models.filter((m) => m.kind === 'conversation');
+  // Âm thanh tab kiểu phụ đề trực tiếp: model chép lời (theo phút) + model chữ dịch từng đoạn (theo token).
+  const transcribeModels = models.filter((m) => m.kind === 'transcribe');
+  const textModels = Array.isArray(data?.text_models) ? data.text_models : [];
+  const textTokens = data?.text_tokens_per_min || { input: 0, output: 0 };
+  const transcribeModel = transcribeModels.find((m) => m.id === form?.cabin_transcribe_model);
+  const textModel = textModels.find((m) => m.id === form?.cabin_text_model);
+  const textUsdPerMin = textModel
+    ? (textTokens.input * Number(textModel.input_price_per_m) + textTokens.output * Number(textModel.output_price_per_m)) / 1e6
+    : 0;
+  const subtitleOn = form?.cabin_tab_pipeline === 'subtitle';
   const markupVal = form ? parseDec(form.cabin_markup) : NaN;
   const pricePerMinMicro = selectedModel && Number.isFinite(markupVal) && markupVal > 0
     ? Math.round(Number(selectedModel.usd_per_minute || 0) * markupVal * 1e6)
+    : 0;
+  const tabPricePerMinMicro = subtitleOn && transcribeModel && textModel && Number.isFinite(markupVal) && markupVal > 0
+    ? Math.round((Number(transcribeModel.usd_per_minute || 0) + textUsdPerMin) * markupVal * 1e6)
     : 0;
 
   const invalidKeys = new Set();
@@ -143,6 +160,9 @@ export default function CabinTab() {
       cabin_max_sessions: String(parseIntStrict(form.cabin_max_sessions)),
       cabin_max_sessions_per_user: String(parseIntStrict(form.cabin_max_sessions_per_user)),
       cabin_idle_seconds: String(parseIntStrict(form.cabin_idle_seconds)),
+      cabin_tab_pipeline: form.cabin_tab_pipeline,
+      cabin_transcribe_model: form.cabin_transcribe_model.trim(),
+      cabin_text_model: form.cabin_text_model.trim(),
     };
     try {
       await fetchCabinJson('/api/admin/cabin', { method: 'PUT', body });
@@ -197,12 +217,14 @@ export default function CabinTab() {
           {
             label: 'Giá thu khách / phút',
             value: pricePerMinMicro > 0 ? `${credit(pricePerMinMicro)} cr` : '—',
-            sub: selectedModel ? `Gốc ${usd(selectedModel.usd_per_minute)}/phút` : 'Chưa có giá model',
+            sub: tabPricePerMinMicro > 0
+              ? `Micro. Âm thanh tab: ${credit(tabPricePerMinMicro)} cr`
+              : selectedModel ? `Gốc ${usd(selectedModel.usd_per_minute)}/phút` : 'Chưa có giá model',
             icon: '🏷️',
           },
           {
             label: 'Model phiên dịch',
-            value: num(models.length),
+            value: num(translateModels.length),
             sub: 'Model Live hội thoại dùng được',
             icon: '🧠',
           },
@@ -285,7 +307,7 @@ export default function CabinTab() {
           <section className="card overflow-hidden" aria-label="Danh sách model Live">
             <div className="border-b border-line px-5 py-3.5">
               <h2 className="font-semibold text-ink">Model Live và giá nhà cung cấp</h2>
-              <p className="text-xs text-muted">Model Live hội thoại dùng được cho Cabin, lấy từ ProxyAI (cache 10 phút). Giá khách trả = USD/phút × hệ số giá.</p>
+              <p className="text-xs text-muted">Model Live dùng được cho Cabin (hội thoại cho micro, chép lời cho phụ đề âm thanh tab), lấy từ ProxyAI (cache 10 phút). Giá khách trả = USD/phút × hệ số giá.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -310,7 +332,8 @@ export default function CabinTab() {
                     </tr>
                   )}
                   {models.map((m) => {
-                    const isCurrent = m.id === (form?.cabin_model || data?.settings?.cabin_model);
+                    const isCurrent = m.id === (form?.cabin_model || data?.settings?.cabin_model)
+                      || (subtitleOn && m.id === form?.cabin_transcribe_model);
                     const usdMin = Number(m.usd_per_minute || 0);
                     const customerMicro = Number.isFinite(markupVal) && markupVal > 0
                       ? Math.round(usdMin * markupVal * 1e6)
@@ -426,7 +449,7 @@ export default function CabinTab() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${id}-model`} className="label">Model phiên dịch (micro và tab)</label>
+                  <label htmlFor={`${id}-model`} className="label">Model phiên dịch (micro, có giọng đọc)</label>
                   {translateModels.length > 0 ? (
                     <select
                       id={`${id}-model`}
@@ -450,6 +473,64 @@ export default function CabinTab() {
                       onChange={(e) => { setForm((p) => ({ ...p, cabin_model: e.target.value })); setNote(null); }}
                       className={`input font-mono ${invalidKeys.has('cabin_model') ? 'border-red-400' : ''}`}
                     />
+                  )}
+                </div>
+
+                <div className="space-y-3 rounded-lg border border-line bg-paper/60 px-3 py-3">
+                  <div>
+                    <label htmlFor={`${id}-tab-pipeline`} className="label">Âm thanh tab (video, cuộc họp)</label>
+                    <select
+                      id={`${id}-tab-pipeline`}
+                      value={form.cabin_tab_pipeline}
+                      onChange={(e) => { setForm((p) => ({ ...p, cabin_tab_pipeline: e.target.value })); setNote(null); }}
+                      className={`input ${form.cabin_tab_pipeline !== savedForm?.cabin_tab_pipeline ? 'bg-amber-50/60' : ''}`}
+                    >
+                      <option value="subtitle">Phụ đề trực tiếp (chép lời + dịch chữ)</option>
+                      <option value="voice">Giọng đọc bằng model phiên dịch</option>
+                    </select>
+                    <p className="mt-1 text-xs text-muted">
+                      Phụ đề trực tiếp hợp với lời nói liền mạch: chữ ra ngay, không trễ dần. Kiểu giọng đọc dùng model phiên dịch ở trên và chỉ dịch kịp khi người nói có ngắt nghỉ.
+                    </p>
+                  </div>
+                  {subtitleOn && (
+                    <>
+                      <div>
+                        <label htmlFor={`${id}-transcribe`} className="label">Model chép lời</label>
+                        <select
+                          id={`${id}-transcribe`}
+                          value={form.cabin_transcribe_model}
+                          onChange={(e) => { setForm((p) => ({ ...p, cabin_transcribe_model: e.target.value })); setNote(null); }}
+                          className={`input ${form.cabin_transcribe_model !== savedForm?.cabin_transcribe_model ? 'bg-amber-50/60' : ''}`}
+                        >
+                          {transcribeModels.map((m) => (
+                            <option key={m.id} value={m.id}>{m.id} ({usd(m.usd_per_minute)}/phút)</option>
+                          ))}
+                          {!transcribeModel && <option value={form.cabin_transcribe_model}>{form.cabin_transcribe_model}</option>}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor={`${id}-text-model`} className="label">Model dịch chữ</label>
+                        <select
+                          id={`${id}-text-model`}
+                          value={form.cabin_text_model}
+                          onChange={(e) => { setForm((p) => ({ ...p, cabin_text_model: e.target.value })); setNote(null); }}
+                          className={`input ${form.cabin_text_model !== savedForm?.cabin_text_model ? 'bg-amber-50/60' : ''}`}
+                        >
+                          {textModels.map((m) => (
+                            <option key={m.id} value={m.id}>{m.label || m.id} ({usd(m.input_price_per_m)} / {usd(m.output_price_per_m)} mỗi 1M token)</option>
+                          ))}
+                          {!textModel && <option value={form.cabin_text_model}>{form.cabin_text_model}</option>}
+                        </select>
+                        <p className="mt-1 text-xs text-muted">
+                          Nên chọn model nhanh nhất. Giá mỗi phút đã gồm sẵn {num(textTokens.input)} token vào và {num(textTokens.output)} token ra của model này.
+                        </p>
+                      </div>
+                      <p className="text-xs text-ink">
+                        {tabPricePerMinMicro > 0
+                          ? <>Giá âm thanh tab: <b>{credit(tabPricePerMinMicro)} cr/phút</b> (chép lời {usd(transcribeModel.usd_per_minute)} + dịch chữ {usd(textUsdPerMin)}, nhân hệ số giá).</>
+                          : 'Chưa đủ giá của model chép lời và model dịch chữ: âm thanh tab sẽ tạm chạy kiểu giọng đọc.'}
+                      </p>
+                    </>
                   )}
                 </div>
 

@@ -9,8 +9,9 @@ const { CABIN_AUDIO_IN_RATE } = require('./protocol');
 const BACKOFF = [1000, 2000, 4000];
 const MAX_PCM = 5 * CABIN_AUDIO_IN_RATE * 2;
 
-function liveConnection(setup, { guard, ready, receive, reconnecting, failed, clock }) {
-  let socket, timer, token;
+// fallback: setup tối giản, dùng một lần nếu nhà cung cấp từ chối setup đầu (1007) trước khi phiên từng chạy.
+function liveConnection(setup, { guard, ready, receive, reconnecting, failed, clock, fallback = null }) {
+  let socket, timer, token, everReady = false;
   let connected = false, stopped = false, awaitingPong = false, retries = 0;
   const pending = [];
   let bytes = 0;
@@ -78,6 +79,7 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
           if (connected) return;
           clock.clearTimeout(timer);
           connected = true;
+          everReady = true;
           ready(retries > 0);
           retries = 0;
           if (stopped) return;
@@ -111,6 +113,12 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
       connected = false;
       // Không thử lại lỗi cấu hình, khoá hoặc kích thước khung với cùng setup.
       const permanent = [1007, 1008, 1009].includes(code) && !inUse;
+      if (code === 1007 && fallback && !everReady && !inUse) {
+        setup = fallback;
+        fallback = null;
+        token = null;
+        return connect();
+      }
       if (permanent || retries >= BACKOFF.length) return failed();
       if (!goAway && !inUse && code !== 1011 && !retries) return failed();
       if (!goAway && !retries) reconnecting();

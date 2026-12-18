@@ -49,3 +49,11 @@ Gộp `cabin-backend` (GPT-6.3 Astra, xhigh, 44 lượt) và `cabin-frontend` (G
 - Hiển thị theo cặp: lời gốc dồn vào cặp đang chờ tới khi model bắt đầu đọc bản dịch thì chốt, bản dịch nhận cùng số; lời dịch nhiều mẩu ngắn được gộp thành câu (chốt ở dấu kết câu, câu > 280 ký tự hoặc hết lượt). Máy tính hiện mỗi hàng một cặp (gốc trái, dịch phải).
 - Thêm nút "Dừng phiên" ngay trên khung nội dung; nhãn tạm ngừng ghi đúng nguồn (mic / tab). Dừng: client tắt thu âm, gửi stop, máy chủ chốt nốt đoạn đang chờ, tính tiền và hoàn phần dư (kiểm thử: dừng sau ~0,1 giây, phiên ghi `user`).
 - Lời dặn dịch đồng thời: nói gọn để không bị tụt lại sau người nói.
+
+## Cập nhật: âm thanh tab chạy kiểu phụ đề trước (thiết kế và mã do Fable 5.2, Opus rà và chạy thử)
+
+- Tab: `gemini-transcribe-live-1` chép lời liên tục; relay tự chốt đoạn (dấu kết câu, dấu phẩy sau 90 ký tự, 150 ký tự hoặc chờ 6 giây), dịch từng đoạn bằng model chữ (`gemini-3.5-flash-lite`, tối đa 3 lệnh song song, có bản nháp cho đoạn đang nói). Bật "Nghe bản dịch" thì trình duyệt đọc bản dịch bằng giọng có sẵn và tắt tiếng gốc của tab (`suppressLocalAudioPlayback`), không thu lại tiếng của trang (`restrictOwnAudio`).
+- Giá tab = (giá chép lời + 16.000 token vào, 3.000 token ra mỗi phút theo giá model chữ) × hệ số ≈ 0,0188 USD/phút; relay đếm token thật và ngừng dịch khi vượt hạn mức đã thu.
+- Quản trị có chọn "Âm thanh tab": phụ đề (mặc định) hoặc giọng đọc bằng model phiên dịch (cách cũ) để quay lại không cần cập nhật.
+- Opus đo thật qua ProxyAI (từ máy chủ đám mây): `gemini-3.5-flash-lite` dịch một câu mất khoảng 2–2,6 giây, nhanh nhất trong các model chữ đã thử (3.1-flash-lite 2,1–2,9 s, 3.8-flash 5,5 s do token suy nghĩ, gpt-6-luna 3,8–12 s). Chạy thử trong Chromium với ProxyAI giả: chia sẻ tab, phụ đề gốc/dịch theo cặp, dừng phiên, tính tiền đúng nguồn tab.
+- Cần kiểm tra trên máy thật: `docker compose exec web node scripts/probe-live.js --tab` (xem dạng khung chép lời tạm, độ trễ, token mỗi phút).

@@ -6,8 +6,10 @@ const {
 } = require('./protocol');
 const { cabinUser } = require('./auth');
 const { cabinSettings } = require('./settings');
-const { liveModels, quote } = require('./live-models');
-const { validStart, makeSetup, audioBytes, transcripts } = require('./frames');
+const { liveModels, quote, quoteTab } = require('./live-models');
+const { validStart, makeSetup, makeTranscribeSetup, audioBytes, transcripts, TARGET } = require('./frames');
+const { subtitles } = require('./subtitles');
+const { createTranslator } = require('./translator');
 const { liveConnection } = require('./upstream');
 const { reserve, release } = require('./sessions');
 const { account, prepay, settle } = require('./billing');
@@ -33,7 +35,7 @@ function session(client, req, dev, clock) {
   let started, lastAudio, balance = 0, paid = 0;
   let startTimer, heartbeat, ticker, drained;
   const frameTimes = [];
-  const text = transcripts(send);
+  let text;
 
   function guard(fn) {
     return (...args) => {
@@ -75,14 +77,24 @@ function session(client, req, dev, clock) {
         bill = { seconds: seconds(), charged_micro: paid * info.price, balance_micro: balance };
       }
     }
+    const finish = () => {
+      try {
+        if (MESSAGES[reason]) send({ type: S2C.ERROR, code: reason, message: MESSAGES[reason] });
+        send({ type: S2C.ENDED, ...bill, reason });
+        // Lúc xác thực socket còn pause; phải đọc được phản hồi close (1008).
+        if (client.isPaused) client.resume();
+        client.close(reason === E.UNAUTHORIZED ? 1008 : 1000);
+      } catch { client.terminate(); }
+    };
+    // Tiền đã chốt ở trên. Người dùng tự dừng thì chờ thêm chút cho các đoạn cuối dịch xong.
+    let waiting = null;
     try {
-      text.flush();
-      if (MESSAGES[reason]) send({ type: S2C.ERROR, code: reason, message: MESSAGES[reason] });
-      send({ type: S2C.ENDED, ...bill, reason });
-      // Lúc xác thực socket còn pause; phải đọc được phản hồi close (1008).
-      if (client.isPaused) client.resume();
-      client.close(reason === E.UNAUTHORIZED ? 1008 : 1000);
-    } catch { client.terminate(); }
+      text?.flush();
+      waiting = reason === 'user' ? text?.drain?.(1500) : null;
+      if (!waiting) text?.close?.();
+    } catch { /* vẫn phải báo ended */ }
+    if (waiting) waiting.then(finish, finish);
+    else finish();
   }
 
   function ping() {
@@ -143,7 +155,7 @@ function session(client, req, dev, clock) {
       if (ended) return;
       send({
         type: S2C.READY, session_id: id, credit_micro_per_min: info.price, balance_micro: balance,
-        max_minutes: Number(settings.cabin_max_minutes),
+        max_minutes: Number(settings.cabin_max_minutes), pipeline: info.pipeline,
       });
       tick();
     } else if (!checkTime()) return;
@@ -153,10 +165,12 @@ function session(client, req, dev, clock) {
   function open(m, models) {
     settings = cabinSettings();
     if (settings.cabin_enabled !== '1') return end(E.DISABLED);
-    const offer = quote(models, settings);
+    // Âm thanh tab: phụ đề trực tiếp (chép lời + dịch chữ) nếu đã cấu hình đủ giá; không thì như micro.
+    const tab = m.source === 'tab' ? quoteTab(models, settings) : null;
+    const offer = tab ?? quote(models, settings);
     if (!offer) return end(E.UPSTREAM);
-    const model = settings.cabin_model;
-    const setup = makeSetup(m, model, offer);
+    const model = tab ? `${tab.model}+${tab.text_model}` : settings.cabin_model;
+    const [setup, fallback] = tab ? makeTranscribeSetup(m, tab.model) ?? [] : [makeSetup(m, model, offer)];
     if (!setup) return end(E.INVALID);
     const user = account(userId);
     if (!user || user.is_blocked) return end(E.UNAUTHORIZED);
@@ -164,10 +178,26 @@ function session(client, req, dev, clock) {
     const price = offer.credit_micro_per_min;
     if (balance < price) return end(E.INSUFFICIENT_CREDIT);
     if (!reserve(id, userId, settings, end, seconds)) return end(E.BUSY);
-    info = { id, userId, price, model, mode: m.mode, source: m.source, target_lang: m.target_lang };
+    info = {
+      id, userId, price, model, mode: m.mode, source: m.source, target_lang: m.target_lang,
+      pipeline: tab ? 'subtitle' : 'voice',
+    };
+    text = tab ? subtitles(send, {
+      clock,
+      translate: createTranslator({ model: tab.text_model, language: TARGET[m.target_lang][0] }),
+      // Phần token chữ đã thu tiền: mỗi phút trả trước mở thêm một phần.
+      allowance: () => ({ input: paid * tab.tokens.input, output: paid * tab.tokens.output }),
+      failed: () => end(E.UPSTREAM),
+      // Chỉ ghi mã, không ghi nội dung lời nói hay lỗi của nhà cung cấp.
+      warn: code => console.error('[cabin]', id, userId, code),
+    }) : transcripts(send);
     live = liveConnection(setup, {
-      guard, clock, ready, receive: frame => { if (checkTime()) text.receive(frame); },
-      reconnecting: () => send({ type: S2C.RECONNECTING }),
+      guard, clock, ready, fallback, receive: frame => { if (checkTime()) text.receive(frame); },
+      reconnecting: () => {
+        // Phiên chép lời mới bắt đầu lại từ đầu: chốt phần đang nghe dở.
+        text.reset?.();
+        send({ type: S2C.RECONNECTING });
+      },
       failed: () => end(E.UPSTREAM),
     });
     live.connect();

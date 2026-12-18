@@ -1,5 +1,5 @@
 /** Giá thật do ProxyAI báo. Không dùng một giá mặc định khi không lấy được bảng giá. */
-const { MICRO } = require('../db');
+const { MICRO, getDb } = require('../db');
 const { CABIN_LANGUAGES } = require('./protocol');
 
 const TTL = 10 * 60 * 1000;
@@ -78,4 +78,38 @@ function quote(models, settings) {
   return { credit_micro_per_min: price, voices, languages, thinking };
 }
 
-module.exports = { liveUrl, authHeaders, liveModels, quote };
+/**
+ * Token chữ mỗi phút đã tính sẵn trong giá phụ đề trực tiếp (dịch từng đoạn bằng model chữ).
+ * Dùng thật thường dưới một nửa; relay ngừng dịch nháp khi quá nửa và ngừng dịch khi quá ba lần.
+ */
+const TEXT_TOKENS_PER_MIN = { input: 16000, output: 3000 };
+
+function textModel(id) {
+  const row = getDb().prepare('SELECT id, input_price_per_m, output_price_per_m FROM models WHERE id = ?').get(id);
+  return row && row.input_price_per_m > 0 && row.output_price_per_m > 0 ? row : null;
+}
+
+function textUsdPerMinute(row) {
+  return (TEXT_TOKENS_PER_MIN.input * row.input_price_per_m + TEXT_TOKENS_PER_MIN.output * row.output_price_per_m) / 1e6;
+}
+
+/**
+ * Giá âm thanh tab kiểu phụ đề trực tiếp: model chép lời (theo phút) + phần token dịch chữ mỗi phút.
+ * Trả null khi quản trị chọn kiểu giọng đọc hoặc thiếu giá: relay khi đó dùng model hội thoại như micro.
+ */
+function quoteTab(models, settings) {
+  if (settings.cabin_tab_pipeline !== 'subtitle') return null;
+  const live = models.find(m => m.id === settings.cabin_transcribe_model && m.kind === 'transcribe');
+  const usd = live?.usd_per_minute;
+  if (typeof usd !== 'number' && typeof usd !== 'string') return null;
+  const text = textModel(settings.cabin_text_model);
+  if (!(Number(usd) > 0) || !text) return null;
+  const price = Math.round((Number(usd) + textUsdPerMinute(text)) * Number(settings.cabin_markup) * MICRO);
+  if (!(price > 0) || !Number.isSafeInteger(price * 360)) return null;
+  return {
+    credit_micro_per_min: price, model: live.id, text_model: text.id,
+    languages: CABIN_LANGUAGES, tokens: TEXT_TOKENS_PER_MIN,
+  };
+}
+
+module.exports = { liveUrl, authHeaders, liveModels, quote, quoteTab, textUsdPerMinute, TEXT_TOKENS_PER_MIN };

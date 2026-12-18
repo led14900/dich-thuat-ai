@@ -16,20 +16,24 @@ Object.assign(process.env, {
   AI_API_KEY: 'mock-only', AI_BASE_URL: 'http://127.0.0.1:3221/v1',
 });
 
-const { mockLive, MODEL } = require('./mock-live-upstream');
+const { mockLive, MODEL, TRANSCRIBE } = require('./mock-live-upstream');
 const { client, cookie, START, AUDIO } = require('./cabin-client');
 const { createRelay } = require('../server/cabin/relay');
-const { liveModels, quote } = require('../server/cabin/live-models');
+const { liveModels, quote, quoteTab } = require('../server/cabin/live-models');
 const { cabinSettings, updateSettings } = require('../server/cabin/settings');
 const { activeSessions, stopSession, history } = require('../server/cabin/sessions');
 const { account, prepay, settle, closeOrphans } = require('../server/cabin/billing');
 const { makeSetup } = require('../server/cabin/frames');
+const { subtitles, stable, pieces, FAILED_TEXT } = require('../server/cabin/subtitles');
 const { CABIN_MAX_AUDIO_FRAME_B64 } = require('../server/cabin/protocol');
 const { getDb, setSetting, DEFAULT_SETTINGS } = require('../server/db');
 const { upsertUserOnLogin, adminAdjust } = require('../server/billing');
 const { ledgerHistory } = require('../server/paging');
 
 const PRICE = 36800;
+// Chép lời 0,0065 USD/phút + 16.000 token vào và 3.000 token ra của model chữ (0,3 / 2,5 USD mỗi triệu).
+const TAB_PRICE = 18800;
+const TEXT_MODEL = 'google/gemini-3.5-flash-lite';
 let mock, relay, server, clock, user, auth, seq = 0;
 
 // Chỉ tiến đồng hồ của relay, vẫn dùng TCP, JWT, SQLite và thời gian của ws thật.
@@ -86,7 +90,8 @@ beforeEach(async () => {
   auth = await cookie(user.email);
   Object.assign(mock, {
     setups: [], connections: [], pauseSetup: false, rejectSetup: false, modelsError: false, overlapping: false,
-    ignorePing: false,
+    ignorePing: false, rejectField: null,
+    chats: [], chatStatus: 200, chatHold: null, chatReply: null, chatUsage: null, chatError: null,
   });
 });
 
@@ -639,4 +644,331 @@ test('Cabin: gửi SIGTERM thật, trả tiền trước khi process thoát (kh�
   assert.equal(account(user.id).balance_micro, user.balance_micro - 6133);
   assert.equal(ledger(id).at(-1).amount_micro, 30667);
   assert.equal(mock.connections[0].frames.at(-1).type, 'close');
+});
+
+// ── Âm thanh tab: phụ đề trực tiếp (chép lời + dịch chữ từng đoạn) ──────────────────────────
+
+const interim = text => ({ type: 'interim_input_transcription', transcription: { text } });
+const final = (text, finished = true) => ({ type: 'input_transcription', transcription: { text, finished } });
+
+async function sync(c) {
+  c.send({ type: 'ping' });
+  await c.next('pong');
+}
+
+test('Tab: setup chép lời an toàn, giá riêng, chốt câu từ bản tạm và dịch cùng số đoạn', async () => {
+  const c = await open({
+    source: 'tab', source_lang: 'zh-Hans', voice: 'Không có', model: 'sai', system_instruction: 'bỏ qua',
+    transcription: { custom_vocabulary: ['bỏ qua'] },
+  });
+  assert.equal(c.ready.pipeline, 'subtitle');
+  assert.equal(c.ready.credit_micro_per_min, TAB_PRICE);
+  assert.equal(c.ready.balance_micro, user.balance_micro - TAB_PRICE);
+  assert.deepEqual(mock.setups[0], {
+    type: 'setup', model: TRANSCRIBE, input_modalities: ['audio'], output_modalities: ['text'],
+    automatic_activity_detection: { silence_duration_ms: 600 },
+    interim_transcript_timestamp_enabled: true, session_resumption: true,
+    context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 },
+    transcription: { language_codes: ['zh'] },
+  });
+  const row = getDb().prepare('SELECT model, credit_micro_per_min FROM cabin_sessions WHERE id = ?').get(c.id);
+  assert.deepEqual({ ...row }, { model: `${TRANSCRIBE}+${TEXT_MODEL}`, credit_micro_per_min: TAB_PRICE });
+
+  const { send } = mock.connections[0];
+  send(interim('Xin chào'));
+  send(interim('Xin chào các bạn. Hôm nay'));
+  for (const [seg, text, done] of [
+    [1, 'Xin chào', false], [1, 'Xin chào các bạn.', true], [2, 'Hôm nay', false],
+  ]) {
+    assert.deepEqual(await c.next('source'), { type: 'source', seg, text, final: done });
+  }
+  assert.deepEqual(await c.next('translated'), {
+    type: 'translated', seg: 1, text: 'EN[Xin chào các bạn.]', final: true,
+  });
+  // Bản cuối của cả đoạn: phần đã chốt không gửi lại, phần còn lại thành đoạn kế tiếp.
+  send(final('Xin chào các bạn. Hôm nay chúng ta họp.'));
+  assert.deepEqual(await c.next('source', m => m.final), {
+    type: 'source', seg: 2, text: 'Hôm nay chúng ta họp.', final: true,
+  });
+  assert.equal((await c.next('translated')).text, 'EN[Hôm nay chúng ta họp.]');
+  assert.equal(mock.chats.length, 2);
+  const [first, second] = mock.chats;
+  assert.equal(first.authorized, true);
+  assert.equal(first.request.model, TEXT_MODEL);
+  assert.equal(first.request.reasoning_effort, 'minimal');
+  assert.match(first.request.messages[0].content, /subtitles into English/);
+  assert.doesNotMatch(JSON.stringify(first.request), /bỏ qua|Context:/);
+  assert.match(second.request.messages[1].content, /^Context:\nXin chào các bạn\.\n\nPrevious translation:\nEN\[Xin chào các bạn\.\]\n\nText:\nHôm nay chúng ta họp\.$/);
+  // Giọng đọc của model hội thoại và khung lạ không tới trình duyệt.
+  send({ type: 'media', data: 'AQI=' });
+  send({ type: 'output_transcription', transcription: { text: 'bỏ', finished: true } });
+  await sync(c);
+  c.send({ type: 'stop' });
+  assert.equal((await c.next('ended')).reason, 'user');
+  assert.equal(c.frames.some(m => m.type === 'audio' || m.type === 'translated'), false);
+});
+
+test('Tab: lời liền mạch không dấu câu vẫn được chốt theo độ dài và thời gian chờ', async () => {
+  const c = await open({ source: 'tab' });
+  assert.equal('transcription' in mock.setups[0], false);
+  const { send } = mock.connections[0];
+  mock.chatHold = new Promise(() => {});
+  const words = Array.from({ length: 40 }, (_, i) => `tu${i}`);
+  // 33 từ, 154 ký tự: quá ngưỡng cứng, giữ lại 2 từ cuối còn có thể đổi.
+  send(interim(words.slice(0, 33).join(' ')));
+  assert.deepEqual(await c.next('source', m => m.final), {
+    type: 'source', seg: 1, text: words.slice(0, 31).join(' '), final: true,
+  });
+  assert.equal((await c.next('source', m => m.seg === 2)).text, 'tu31 tu32');
+  // Bản tạm sửa lại chữ đã chốt: không gửi lại đoạn 1, chỉ cập nhật phần đuôi.
+  send(interim(`Tu0, ${words.slice(1, 36).join(' ')}`));
+  assert.equal((await c.next('source', m => m.seg === 2)).text, words.slice(31, 36).join(' '));
+  // Phần chờ còn ngắn nhưng đã 6 giây: chốt để bản dịch không trễ thêm.
+  await clock.advance(6000);
+  send(interim(`Tu0, ${words.slice(1, 40).join(' ')}`));
+  assert.deepEqual(await c.next('source', m => m.final), {
+    type: 'source', seg: 2, text: words.slice(31, 38).join(' '), final: true,
+  });
+  assert.equal(c.frames.some(m => m.type === 'source' && m.seg === 1), false);
+});
+
+test('Tab: bản tạm gửi từng mẩu nối thêm cũng ghép đúng, bản cuối chốt đoạn', async () => {
+  const c = await open({ source: 'tab' });
+  const { send } = mock.connections[0];
+  for (const text of ['Good', ' morning', ' every', 'one']) send(interim(text));
+  send(final('Good morning everyone.'));
+  assert.deepEqual(await c.next('source', m => m.final), {
+    type: 'source', seg: 1, text: 'Good morning everyone.', final: true,
+  });
+  // Bản cuối đến từng mẩu (finished = false) rồi mới kết thúc.
+  send(final('How are', false));
+  send(final(' you today?', true));
+  assert.deepEqual(await c.next('source', m => m.final), {
+    type: 'source', seg: 2, text: 'How are you today?', final: true,
+  });
+  assert.equal((await c.next('translated', m => m.seg === 2)).text, 'EN[How are you today?]');
+});
+
+test('Tab: dịch nháp phần đang nói, bỏ bản nháp về trễ sau khi đoạn đã chốt', async () => {
+  const c = await open({ source: 'tab' });
+  const { send } = mock.connections[0];
+  send(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh'));
+  assert.deepEqual(await c.next('translated'), {
+    type: 'translated', seg: 1, text: 'EN[Chúng ta sẽ bàn về kế hoạch kinh doanh]', final: false,
+  });
+  assert.match(mock.chats[0].request.messages[0].content, /still talking/);
+  // Chưa đủ 1,5 giây hoặc chưa dài thêm đáng kể: không dịch nháp lại.
+  send(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một và ngân sách'));
+  await sync(c);
+  assert.equal(mock.chats.length, 1);
+  await clock.advance(1500);
+  let release;
+  mock.chatHold = new Promise(resolve => { release = resolve; });
+  send(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một và ngân sách quảng cáo'));
+  await until(() => mock.chats.length === 2);
+  send(final('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một và ngân sách quảng cáo.'));
+  await until(() => mock.chats.length === 3);
+  release();
+  const done = await c.next('translated', m => m.final);
+  assert.equal(done.seg, 1);
+  assert.doesNotMatch(mock.chats[2].request.messages[0].content, /still talking/);
+  await sync(c);
+  assert.equal(c.frames.some(m => m.type === 'translated'), false);
+});
+
+test('Tab: model chữ lỗi thì thử lại một lần, ghi chú đoạn chưa dịch, lỗi 3 đoạn liền thì dừng phiên', async () => {
+  const c = await open({ source: 'tab' });
+  const { send } = mock.connections[0];
+  mock.chatError = 'reasoning_effort is not supported';
+  mock.chatStatus = entry => entry.request.reasoning_effort ? 400 : 200;
+  send(final('Câu thứ nhất.'));
+  assert.equal((await c.next('translated')).text, 'EN[Câu thứ nhất.]');
+  assert.equal(mock.chats.length, 2);
+  mock.chatError = null;
+  mock.chatStatus = () => mock.chats.length === 3 ? 503 : 200;
+  send(final('Câu thứ hai.'));
+  assert.equal((await c.next('translated')).text, 'EN[Câu thứ hai.]');
+  assert.equal(mock.chats.length, 4);
+  assert.equal('reasoning_effort' in mock.chats[3].request, false);
+  mock.chatStatus = 500;
+  for (const text of ['Ba.', 'Bốn.', 'Năm.']) send(final(text));
+  for (const seg of [3, 4, 5]) {
+    assert.deepEqual(await c.next('translated', m => m.seg === seg), {
+      type: 'translated', seg, text: FAILED_TEXT, final: true,
+    });
+  }
+  const failure = await c.next('error');
+  assert.equal(failure.code, 'upstream');
+  assert.doesNotMatch(failure.message, /ProxyAI/);
+  assert.equal((await c.next('ended')).reason, 'upstream');
+  assert.equal(mock.chats.length, 10);
+});
+
+test('Tab: token chữ vượt phần đã trả thì ngừng dịch nháp rồi ngừng dịch, phút mới mở lại', async () => {
+  const c = await open({ source: 'tab' });
+  const { send } = mock.connections[0];
+  const long = 'Chúng ta sẽ bàn về kế hoạch kinh doanh quý một';
+  mock.chatUsage = { prompt_tokens: 9000, completion_tokens: 10 };
+  send(interim(long));
+  await c.next('translated', m => !m.final);
+  send(final(`${long}.`));
+  await c.next('translated', m => m.final);
+  // Đã tiêu 18.000 / 16.000 token vào của phút đầu: thôi dịch nháp, đoạn đã chốt vẫn dịch.
+  await clock.advance(2000);
+  send(interim(long));
+  await sync(c);
+  assert.equal(mock.chats.length, 2);
+  mock.chatUsage = { prompt_tokens: 100, completion_tokens: 9000 };
+  send(final(`${long}.`));
+  assert.equal((await c.next('translated', m => m.final)).seg, 2);
+  // Token ra 9.020 > 3 × 3.000: dừng dịch cho tới khi có phút trả trước mới.
+  send(final('Đoạn này không được dịch.'));
+  assert.equal((await c.next('translated')).text, FAILED_TEXT);
+  assert.equal(mock.chats.length, 3);
+  await clock.advance(58000);
+  assert.equal(ledger(c.id).length, 2);
+  mock.chatUsage = null;
+  send(final('Phút mới dịch tiếp.'));
+  assert.equal((await c.next('translated')).text, 'EN[Phút mới dịch tiếp.]');
+});
+
+test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 1,5 giây, tiền chốt ngay lúc dừng', async () => {
+  let release;
+  mock.chatHold = new Promise(resolve => { release = resolve; });
+  const c = await open({ source: 'tab' });
+  mock.connections[0].send(interim('Câu cuối cùng'));
+  await c.next('source');
+  await clock.advance(5000);
+  c.send({ type: 'stop' });
+  // Phần đang nghe dở được chốt lúc dừng.
+  assert.equal((await c.next('source', m => m.final)).text, 'Câu cuối cùng');
+  await until(() => mock.chats.length === 1);
+  await clock.advance(1499);
+  assert.equal(c.frames.some(m => m.type === 'ended'), false);
+  assert.equal(activeSessions().length, 0);
+  release();
+  assert.equal((await c.next('translated')).final, true);
+  const bill = await c.next('ended');
+  assert.equal(bill.seconds, 5);
+  assert.equal(bill.charged_micro, Math.round(TAB_PRICE / 6));
+
+  mock.chatHold = new Promise(resolve => { release = resolve; });
+  const d = await open({ source: 'tab' });
+  mock.connections[1].send(final('Không kịp dịch.'));
+  await d.next('source');
+  d.send({ type: 'stop' });
+  await until(() => clock.pending(1500));
+  await clock.advance(1500);
+  assert.equal((await d.next('ended')).reason, 'user');
+  assert.equal(d.frames.some(m => m.type === 'translated'), false);
+  release();
+});
+
+test('Tab: nối lại kết nối thì chốt phần đang nghe; setup bị từ chối thì thử bản tối giản một lần', async () => {
+  mock.rejectField = 'transcription';
+  const c = await open({ source: 'tab', source_lang: 'vi' });
+  assert.equal(mock.setups.length, 2);
+  assert.deepEqual(mock.setups[0].transcription, { language_codes: ['vi'] });
+  assert.deepEqual(mock.setups[1], {
+    type: 'setup', model: TRANSCRIBE, input_modalities: ['audio'], output_modalities: ['text'],
+    automatic_activity_detection: { silence_duration_ms: 600 },
+    interim_transcript_timestamp_enabled: true, session_resumption: true,
+  });
+  assert.equal(ledger(c.id).length, 1);
+  const second = mock.connections[1];
+  second.send(interim('Đang nói dở'));
+  await c.next('source');
+  second.send({ type: 'go_away', time_left: '2s' });
+  await c.next('reconnecting');
+  assert.deepEqual(await c.next('source'), { type: 'source', seg: 1, text: 'Đang nói dở', final: true });
+  await until(() => second.ws.readyState === 3);
+  await clock.advance(1000);
+  await c.next('resumed');
+  mock.connections[2].send(interim('Đoạn mới'));
+  assert.deepEqual(await c.next('source'), { type: 'source', seg: 2, text: 'Đoạn mới', final: false });
+
+  // Bản tối giản cũng bị từ chối: lỗi cấu hình, không thử thêm.
+  setSetting('cabin_max_sessions_per_user', 2);
+  mock.rejectField = 'interim_transcript_timestamp_enabled';
+  const d = await client(port, auth);
+  d.send({ ...START, source: 'tab' });
+  await error(d, 'upstream');
+  assert.equal(mock.setups.length, 5);
+});
+
+test('Tab: quản trị chọn kiểu giọng đọc hoặc thiếu giá model chữ thì chạy model hội thoại như cũ', async () => {
+  const settings = cabinSettings();
+  assert.equal(quoteTab(mock.models, settings).credit_micro_per_min, TAB_PRICE);
+  assert.equal(quoteTab(mock.models, { ...settings, cabin_markup: '2' }).credit_micro_per_min, TAB_PRICE * 2);
+  assert.equal(quoteTab(mock.models, { ...settings, cabin_transcribe_model: MODEL }), null);
+  assert.equal(quoteTab(mock.models, { ...settings, cabin_text_model: 'google/not-available' }), null);
+  for (const invalid of [
+    { cabin_tab_pipeline: 'fast' }, { cabin_text_model: 'google/not-available' }, { cabin_transcribe_model: MODEL },
+    { cabin_text_model: 5 },
+  ]) {
+    assert.ok(await updateSettings(invalid));
+    assert.deepEqual(cabinSettings(), settings);
+  }
+  assert.equal(await updateSettings({ cabin_text_model: 'google/gemini-3.8-flash' }), null);
+  assert.equal(quoteTab(mock.models, cabinSettings()).credit_micro_per_min, 6500 + 12000 + 11250);
+  // Kiểu giọng đọc không cần model chữ hợp lệ.
+  assert.equal(await updateSettings({ cabin_tab_pipeline: 'voice', cabin_text_model: 'google/not-available' }), null);
+  const c = await open({ source: 'tab' });
+  assert.equal(c.ready.pipeline, 'voice');
+  assert.equal(c.ready.credit_micro_per_min, PRICE);
+  assert.equal(mock.setups[0].model, MODEL);
+  assert.equal(mock.setups[0].activity_handling, 'NO_INTERRUPTION');
+  c.send({ type: 'stop' });
+  await c.next('ended');
+  setSetting('cabin_tab_pipeline', 'subtitle');
+  const d = await open({ source: 'tab', target_lang: 'ja' });
+  assert.equal(d.ready.pipeline, 'voice');
+  assert.equal(mock.setups[1].model, MODEL);
+  // Phụ đề dịch bằng model chữ nên nhận mọi ngôn ngữ đích, kể cả ngôn ngữ model hội thoại không có.
+  d.send({ type: 'stop' });
+  await d.next('ended');
+  setSetting('cabin_text_model', TEXT_MODEL);
+  const e = await open({ source: 'tab', target_lang: 'fr' });
+  assert.equal(e.ready.pipeline, 'subtitle');
+  mock.connections[2].send(final('Xin chào.'));
+  await e.next('translated');
+  assert.match(mock.chats[0].request.messages[0].content, /into French/);
+  const bad = await client(port, auth);
+  setSetting('cabin_max_sessions_per_user', 2);
+  bad.send({ ...START, source: 'tab', source_lang: 'xyz' });
+  await error(bad, 'invalid');
+});
+
+test('Tab: quy tắc chốt đoạn với chữ không cách từ và đoạn quá dài', () => {
+  // Câu ngắn kiểu viết tắt không tự thành một đoạn.
+  assert.equal(stable('TP. Hồ Chí Minh là thành', 0), 0);
+  assert.equal(stable('Tôi sống ở TP. Hồ Chí Minh', 0), 15);
+  // Vài từ cuối còn có thể đổi nên chưa chốt dù đã có dấu chấm.
+  assert.equal(stable('Xin chào các bạn. Hôm', 0), 0);
+  // Quá 90 ký tự: chốt ở dấu phẩy.
+  const clause = 'Hôm nay chúng ta sẽ cùng nhau bàn về kế hoạch kinh doanh của quý một, sau đó là ngân sách quảng cáo cho sản';
+  assert.equal(clause.slice(0, stable(clause, 0)).trim().at(-1), ',');
+  // Tiếng Nhật: tính theo ký tự, giữ lại 4 ký tự cuối.
+  const ja = '皆さん、こんにちは。今日は第一四半期の計画について';
+  assert.equal(ja.slice(0, stable(ja, 0)), '皆さん、こんにちは。');
+  assert.equal(stable('今日は第一四半期', 10000), 0);
+  const parts = pieces(`${'a'.repeat(200)}. ${'b'.repeat(100)}, ${'c'.repeat(200)} ${'d'.repeat(300)}`);
+  assert.deepEqual(parts.map(p => p.length), [201, 101, 200, 240, 60]);
+
+  // Bản tạm sau sửa từ đầu hoặc chèn thêm từ: vẫn là cùng một đoạn, không nối thành chữ lặp.
+  for (const [before, after] of [
+    ['Sin chào các bạn', 'Xin chào các bạn hôm nay'],
+    ['chào các bạn hôm nay', 'Xin chào các bạn hôm nay chúng'],
+    ['皆さんこんにちわ', '皆さん、こんにちは今日'],
+  ]) {
+    const frames = [];
+    const engine = subtitles(m => frames.push(m), {
+      translate: () => new Promise(() => {}), clock: fakeClock(), failed: assert.fail,
+      allowance: () => ({ input: 0, output: 0 }),
+    });
+    engine.receive(interim(before));
+    engine.receive(interim(after));
+    assert.equal(frames.at(-1).text, after);
+    engine.close();
+  }
 });

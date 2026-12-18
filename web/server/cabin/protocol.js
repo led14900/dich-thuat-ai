@@ -17,7 +17,11 @@ const CABIN_PROTOCOL_VERSION = 1;
 /** Chế độ. Giai đoạn 1 chỉ có translate. */
 const CABIN_MODES = ['translate'];
 
-/** Nguồn âm thanh, chỉ để ghi lịch sử và thống kê (relay không xử lý khác nhau). */
+/**
+ * Nguồn âm thanh. mic: phiên dịch theo câu bằng model hội thoại, có giọng đọc.
+ * tab: phụ đề trực tiếp (chép lời rồi dịch từng đoạn bằng model chữ) nếu quản trị đã bật và có giá;
+ * không thì chạy như mic.
+ */
 const CABIN_SOURCES = ['mic', 'tab'];
 
 /**
@@ -40,7 +44,8 @@ const CABIN_MAX_AUDIO_FRAME_B64 = 64 * 1024;
 
 /** Client → relay. */
 const C2S = {
-  START: 'start',         // {type, v, mode, source, target_lang, voice?, echo?, glossary?}
+  START: 'start',         // {type, v, mode, source, target_lang, voice?, echo?, source_lang?}
+                          // source_lang: ngôn ngữ người nói (mã trong CABIN_LANGUAGES hoặc 'auto'), chỉ dùng cho phụ đề tab
   AUDIO: 'audio',         // {type, data}  data = base64 PCM16 16 kHz mono
   MEDIA_END: 'media_end', // {type}        người dùng tắt micro / tab ngừng phát nhưng chưa kết thúc
   STOP: 'stop',           // {type}        kết thúc phiên
@@ -49,7 +54,8 @@ const C2S = {
 
 /** Relay → client. */
 const S2C = {
-  READY: 'ready',               // {type, session_id, credit_micro_per_min, balance_micro, max_minutes}
+  READY: 'ready',               // {type, session_id, credit_micro_per_min, balance_micro, max_minutes, pipeline}
+                                // pipeline: 'voice' (relay gửi AUDIO) | 'subtitle' (chỉ chữ, trình duyệt tự đọc)
   SOURCE: 'source',             // {type, seg, text, final}  câu gốc (từ input_transcription)
   TRANSLATED: 'translated',     // {type, seg, text, final}  câu đã dịch (từ output_transcription)
   AUDIO: 'audio',               // {type, data}  base64 PCM16 24 kHz mono, giọng đọc bản dịch
@@ -65,10 +71,13 @@ const S2C = {
 
 /**
  * Quy ước seg / text / final (relay chịu trách nhiệm chuẩn hoá, client chỉ hiển thị):
- * - seg: số nguyên tăng dần, riêng cho SOURCE và cho TRANSLATED.
+ * - seg: số nguyên tăng dần; SOURCE và TRANSLATED cùng seg là một cặp câu gốc và bản dịch.
  * - text: TOÀN BỘ chữ hiện tại của đoạn seg (không phải phần nối thêm) → client thay thế, không cộng dồn.
  * - final: true khi đoạn đã chốt; sau đó relay không gửi lại seg đó nữa.
  */
+
+/** Chữ relay gửi thay bản dịch khi một đoạn phụ đề không dịch được (trình duyệt không đọc thành tiếng). */
+const CABIN_UNTRANSLATED = '(chưa dịch được đoạn này)';
 
 /** Mã lỗi gửi cho client (message là câu tiếng Việt hiển thị thẳng). */
 const CABIN_ERRORS = {
@@ -89,5 +98,5 @@ const CABIN_END_REASONS = ['user', 'disconnect', ...Object.values(CABIN_ERRORS)]
 module.exports = {
   CABIN_WS_PATH, CABIN_PROTOCOL_VERSION, CABIN_MODES, CABIN_SOURCES, CABIN_LANGUAGES,
   CABIN_AUDIO_IN_RATE, CABIN_AUDIO_OUT_RATE, CABIN_MAX_AUDIO_FRAME_B64,
-  C2S, S2C, CABIN_ERRORS, CABIN_END_REASONS,
+  C2S, S2C, CABIN_ERRORS, CABIN_END_REASONS, CABIN_UNTRANSLATED,
 };

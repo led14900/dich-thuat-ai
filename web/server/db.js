@@ -151,6 +151,11 @@ const DEFAULT_SETTINGS = {
   cabin_max_sessions: '3',
   cabin_max_sessions_per_user: '1',
   cabin_idle_seconds: '120',
+  // Âm thanh tab: 'subtitle' = chép lời rồi dịch từng đoạn bằng model chữ (phụ đề hiện ngay);
+  // 'voice' = model hội thoại đọc bản dịch như micro.
+  cabin_tab_pipeline: 'subtitle',
+  cabin_transcribe_model: 'google/gemini-transcribe-live-1',
+  cabin_text_model: 'google/gemini-3.5-flash-lite',
 };
 
 // Bảng giá model chat của ProxyAI (proxyai.mailpilot.vn/#bang-gia, lấy ngày 16/12/2026),

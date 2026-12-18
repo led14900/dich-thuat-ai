@@ -30,6 +30,15 @@ export function supportsTabAudio() {
   return true;
 }
 
+/** Trình duyệt có tắt được tiếng gốc của tab đang thu hay không (Chrome, Edge trên máy tính). */
+export function supportsTabMute() {
+  try {
+    return !!navigator.mediaDevices.getSupportedConstraints().suppressLocalAudioPlayback;
+  } catch {
+    return false;
+  }
+}
+
 function humanizeMediaError(err, source) {
   const name = err?.name || '';
   if (source === 'tab') {
@@ -57,7 +66,7 @@ function humanizeMediaError(err, source) {
  * Mở luồng âm thanh và gắn AudioWorklet 16 kHz.
  * Trả về controller { stop(), setMuted(bool), isMuted() }.
  */
-export async function startAudioCapture({ source = 'mic', onFrame, onLevel, onTrackEnded }) {
+export async function startAudioCapture({ source = 'mic', muteTabPlayback = false, onFrame, onLevel, onTrackEnded }) {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
     throw new Error('Trình duyệt không hỗ trợ thu âm hoặc trang chưa chạy trên HTTPS/localhost.');
   }
@@ -65,7 +74,15 @@ export async function startAudioCapture({ source = 'mic', onFrame, onLevel, onTr
   let stream;
   try {
     if (source === 'tab') {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      // muteTabPlayback: người dùng nghe giọng đọc bản dịch, nên tab chỉ được thu chứ không phát ra loa,
+      // tránh nghe chồng hai tiếng. restrictOwnAudio: không thu ngược giọng đọc của chính
+      // trang này khi người dùng chia sẻ cả màn hình. Trình duyệt không biết trường nào thì bỏ qua trường đó.
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: { suppressLocalAudioPlayback: !!muteTabPlayback, restrictOwnAudio: true },
+        // Âm thanh cả hệ thống gồm luôn giọng đọc bản dịch: chỉ cho chọn khi không nghe bản dịch.
+        systemAudio: muteTabPlayback ? 'exclude' : 'include',
+      });
       // Dừng ngay track video: chỉ cần âm thanh của tab, đỡ tốn CPU và không quay màn hình.
       for (const vt of stream.getVideoTracks()) {
         try { vt.stop(); } catch {}
@@ -195,6 +212,16 @@ export async function startAudioCapture({ source = 'mic', onFrame, onLevel, onTr
       },
       isMuted() {
         return muted;
+      },
+      /** Đổi giữa phiên: tắt (true) hoặc phát lại (false) tiếng gốc của tab trên máy này. Trả false nếu không đổi được. */
+      async setTabPlaybackMuted(v) {
+        if (source !== 'tab' || !audioTrack || !supportsTabMute()) return false;
+        try {
+          await audioTrack.applyConstraints({ suppressLocalAudioPlayback: !!v });
+          return true;
+        } catch {
+          return false;
+        }
       },
     };
   } catch (err) {

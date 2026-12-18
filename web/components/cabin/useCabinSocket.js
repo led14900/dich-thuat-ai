@@ -10,10 +10,12 @@ import {
   C2S,
   S2C,
   CABIN_ERRORS,
+  CABIN_UNTRANSLATED,
 } from '@/server/cabin/protocol';
 import { cabinWsUrl, langLabel } from './cabinApi';
 import { startAudioCapture } from './audioCapture';
 import { createAudioPlayer } from './audioPlayer';
+import { createSpeechPlayer } from './speechPlayer';
 
 /** Cập nhật danh sách đoạn theo quy ước seg/text/final: thay thế text của seg hiện có, không cộng dồn. */
 function upsertSegment(list, seg, text, final) {
@@ -75,10 +77,13 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const [micMuted, setMicMuted] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
   const [playAudio, setPlayAudioState] = useState(true);
+  // Kiểu phiên máy chủ báo trong READY: 'voice' (model đọc bản dịch) hoặc 'subtitle' (phụ đề trực tiếp).
+  const [pipeline, setPipeline] = useState('voice');
 
   const wsRef = useRef(null);
   const captureRef = useRef(null);
   const playerRef = useRef(null);
+  const speechRef = useRef(null);
   const wakeLockRef = useRef(null);
   const clockRef = useRef(null);
   const startWallRef = useRef(0);
@@ -142,6 +147,10 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       try { playerRef.current.close(); } catch {}
       playerRef.current = null;
     }
+    if (speechRef.current) {
+      speechRef.current.close();
+      speechRef.current = null;
+    }
     setInputLevel(0);
     setMicMuted(false);
   }, [releaseWakeLock, stopClock]);
@@ -181,6 +190,16 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     if (playerRef.current) {
       playerRef.current.setEnabled(val);
     }
+    speechRef.current?.setEnabled(val);
+    // Âm thanh tab: nghe bản dịch thì tắt tiếng gốc của tab trên máy này, chỉ đọc chữ thì phát lại.
+    const tabSwitch = captureRef.current?.setTabPlaybackMuted?.(val);
+    tabSwitch?.then((ok) => {
+      if (!ok && activeMetaRef.current?.source === 'tab') {
+        setInfoNotice(val
+          ? 'Trình duyệt không tắt được tiếng gốc của tab giữa phiên. Bạn hãy tự tắt tiếng tab đó để chỉ nghe bản dịch.'
+          : 'Trình duyệt không bật lại được tiếng gốc của tab giữa phiên. Bạn hãy dừng rồi bắt đầu lại phiên để nghe tiếng gốc.');
+      }
+    });
   }, []);
 
   const toggleMicMuted = useCallback(() => {
@@ -230,7 +249,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     emitFinished('user');
   }, [cleanupMedia, emitFinished]);
 
-  const start = useCallback(async ({ source = 'mic', targetLang = 'en', voice = '', echo = false }) => {
+  const start = useCallback(async ({ source = 'mic', targetLang = 'en', voice = '', echo = false, sourceLang = '' }) => {
     if (wsRef.current || status === 'connecting' || status === 'running' || status === 'reconnecting') {
       return;
     }
@@ -261,6 +280,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     try {
       capture = await startAudioCapture({
         source,
+        muteTabPlayback: source === 'tab' && playAudioRef.current,
         onFrame: (b64) => {
           const sock = wsRef.current;
           if (sock && sock.readyState === WebSocket.OPEN) {
@@ -314,6 +334,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
         echo: !!echo,
       };
       if (voice) startFrame.voice = voice;
+      if (sourceLang && sourceLang !== 'auto') startFrame.source_lang = sourceLang;
       try {
         ws.send(JSON.stringify(startFrame));
       } catch {
@@ -346,6 +367,12 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           setChargedMicro(ppm);
           chargedRef.current = ppm;
           setMinutesLeft(ppm > 0 ? Math.floor(bal / ppm) : null);
+          // Phụ đề trực tiếp không có giọng từ máy chủ: đọc bản dịch bằng giọng của trình duyệt.
+          const subtitle = msg.pipeline === 'subtitle';
+          setPipeline(subtitle ? 'subtitle' : 'voice');
+          if (subtitle && !speechRef.current) {
+            speechRef.current = createSpeechPlayer({ targetLang, enabled: playAudioRef.current });
+          }
 
           activeMetaRef.current = {
             sessionId: sid,
@@ -384,6 +411,9 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
 
         case S2C.TRANSLATED: {
           if (typeof msg.text !== 'string') break;
+          if (msg.final && msg.text !== CABIN_UNTRANSLATED && speechRef.current && !translatedRef.current.some((t) => t.seg === Number(msg.seg) && t.final)) {
+            speechRef.current.speak(msg.text);
+          }
           setTranslatedSegs((prev) => {
             const next = upsertSegment(prev, msg.seg, msg.text, msg.final);
             translatedRef.current = next;
@@ -600,6 +630,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     micMuted,
     inputLevel,
     playAudio,
+    pipeline,
     setPlayAudio,
     setError,
     syncBalance,

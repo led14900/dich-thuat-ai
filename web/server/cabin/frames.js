@@ -7,7 +7,8 @@ function validStart(m) {
   return m.v === CABIN_PROTOCOL_VERSION && CABIN_MODES.includes(m.mode) && CABIN_SOURCES.includes(m.source) &&
     CABIN_LANGUAGES.some(([code]) => code === m.target_lang) &&
     (m.echo === undefined || typeof m.echo === 'boolean') &&
-    (m.voice === undefined || typeof m.voice === 'string');
+    (m.voice === undefined || typeof m.voice === 'string') &&
+    (m.source_lang === undefined || m.source_lang === 'auto' || CABIN_LANGUAGES.some(([code]) => code === m.source_lang));
 }
 
 /** Tên tiếng Anh cho chỉ dẫn và mã giọng nói BCP-47 (chỉ những mã Live nhận). */
@@ -37,7 +38,8 @@ function interpreter(language, echo, simultaneous) {
 
 // Dựng mới hoàn toàn; không chuyển model, chỉ dẫn, glossary hay trường lạ của trình duyệt.
 // Micro: dịch theo câu (người nói dừng 0,6 giây thì dịch).
-// Âm thanh tab (video, cuộc họp nói liền mạch): dịch đồng thời bằng cùng model hội thoại,
+// Âm thanh tab khi quản trị chọn kiểu giọng đọc (mặc định là phụ đề trực tiếp, xem makeTranscribeSetup):
+// dịch đồng thời bằng cùng model hội thoại,
 // chốt cụm sau 0,3 giây ngắt nghỉ và không để tiếng mới cắt ngang bản dịch đang đọc.
 function makeSetup(m, model, { voices, languages, thinking }) {
   if (!languages.some(([code]) => code === m.target_lang)) return null;
@@ -60,6 +62,27 @@ function makeSetup(m, model, { voices, languages, thinking }) {
     setup.voice = m.voice;
   }
   return setup;
+}
+
+/**
+ * Âm thanh tab kiểu phụ đề trực tiếp: model chép lời trả chữ gốc (bản tạm liên tục, bản cuối khi
+ * ngắt nghỉ); relay tự dịch từng đoạn bằng model chữ. Cũng dựng mới hoàn toàn như makeSetup.
+ * Trả [setup, dự phòng]: bản dự phòng bỏ các trường tuỳ chọn, dùng khi nhà cung cấp từ chối setup đầu.
+ */
+function makeTranscribeSetup(m, model) {
+  if (!TARGET[m.target_lang]) return null;
+  const base = {
+    type: 'setup', model, input_modalities: ['audio'], output_modalities: ['text'],
+    automatic_activity_detection: { silence_duration_ms: 600 },
+    interim_transcript_timestamp_enabled: true,
+    session_resumption: true,
+  };
+  const setup = { ...base, context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 } };
+  // Biết trước ngôn ngữ người nói thì chép đúng hơn; "auto" để máy tự nhận.
+  if (m.source_lang && m.source_lang !== 'auto') {
+    setup.transcription = { language_codes: [m.source_lang.split('-')[0]] };
+  }
+  return [setup, base];
 }
 
 /** Kích thước thật dùng để chặn quá 5 giây PCM16 khi nối lại. */
@@ -176,4 +199,4 @@ function transcripts(send) {
   return { receive, flush: () => flush(true) };
 }
 
-module.exports = { validStart, makeSetup, audioBytes, transcripts };
+module.exports = { validStart, makeSetup, makeTranscribeSetup, audioBytes, transcripts, TARGET };

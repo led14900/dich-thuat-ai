@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { CABIN_LANGUAGES } from '@/server/cabin/protocol';
 import { credit } from '@/components/format';
 import { fetchCabinJson, formatDuration, langLabel } from './cabinApi';
-import { supportsTabAudio } from './audioCapture';
+import { supportsTabAudio, supportsTabMute } from './audioCapture';
 import { saveCabinSession } from './cabinStore';
 import { useCabinSocket } from './useCabinSocket';
 import TranscriptView from './TranscriptView';
@@ -22,6 +22,8 @@ const DEFAULT_CONFIG = {
   credit_micro_per_min: 0,
   balance_micro: 0,
   max_minutes: 60,
+  // Âm thanh tab kiểu phụ đề trực tiếp: {pipeline, credit_micro_per_min, languages}; null = tab chạy như micro.
+  tab: null,
 };
 
 export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
@@ -30,10 +32,12 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   const [configLoaded, setConfigLoaded] = useState(false);
   const [configErr, setConfigErr] = useState('');
   const [canUseTab, setCanUseTab] = useState(false);
+  const [canMuteTab, setCanMuteTab] = useState(false);
 
   const [source, setSource] = useState('mic');
   const [targetLang, setTargetLang] = useState('en');
   const [voice, setVoice] = useState('Puck');
+  const [sourceLang, setSourceLang] = useState('auto');
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [saveNotice, setSaveNotice] = useState('');
@@ -41,6 +45,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   // Chỉ bật lựa chọn Âm thanh tab sau khi mount trên máy tính có getDisplayMedia.
   useEffect(() => {
     setCanUseTab(supportsTabAudio());
+    setCanMuteTab(supportsTabMute());
   }, []);
 
   const handleSessionFinished = useCallback(async (record) => {
@@ -55,7 +60,10 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     }
   }, [userId]);
 
-  const { languages, voices } = config;
+  const { voices } = config;
+  // Âm thanh tab chạy kiểu phụ đề trực tiếp: giá, ngôn ngữ và cách đọc bản dịch khác với micro.
+  const subtitleTab = source === 'tab' && !!config.tab;
+  const languages = subtitleTab && config.tab.languages?.length ? config.tab.languages : config.languages;
 
   const cabin = useCabinSocket({
     initialBalanceMicro,
@@ -76,6 +84,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         credit_micro_per_min: Number(d.credit_micro_per_min) || 0,
         balance_micro: typeof d.balance_micro === 'number' ? d.balance_micro : initialBalanceMicro,
         max_minutes: Number(d.max_minutes) || 60,
+        tab: d.tab?.pipeline === 'subtitle' && Number(d.tab.credit_micro_per_min) > 0 ? d.tab : null,
       });
       if (typeof d.balance_micro === 'number') {
         cabin.syncBalance(d.balance_micro);
@@ -100,7 +109,14 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     if (!canUseTab && source === 'tab') setSource('mic');
   }, [canUseTab, source]);
 
-  const effectivePrice = cabin.pricePerMin || config.credit_micro_per_min || 0;
+  // Đổi nguồn làm đổi danh sách ngôn ngữ đích: giữ lựa chọn nếu còn, không thì về ngôn ngữ đầu danh sách.
+  useEffect(() => {
+    const codes = languages.map((item) => (Array.isArray(item) ? item[0] : item.code));
+    if (codes.length && !codes.includes(targetLang)) setTargetLang(codes.includes('en') ? 'en' : codes[0]);
+  }, [languages, targetLang]);
+
+  const configPrice = (subtitleTab ? Number(config.tab.credit_micro_per_min) : config.credit_micro_per_min) || 0;
+  const effectivePrice = (cabin.isActive && cabin.pricePerMin) || configPrice;
   const effectiveBalance = cabin.balanceMicro;
   const estimatedMinutesLeft = cabin.minutesLeft !== null
     ? cabin.minutesLeft
@@ -115,7 +131,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       cabin.stop();
       return;
     }
-    cabin.start({ source, targetLang, voice });
+    cabin.start({ source, targetLang, voice: subtitleTab ? '' : voice, sourceLang: subtitleTab ? sourceLang : '' });
   }
 
   const statusMeta = {
@@ -133,7 +149,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         <div>
           <h1 className="text-2xl font-bold text-ink sm:text-3xl">Dịch Cabin trực tiếp</h1>
           <p className="mt-1 text-sm text-muted">
-            AI phiên dịch giọng nói theo từng câu, ngay trên trình duyệt. Lời nói chỉ lưu trên máy bạn.
+            AI phiên dịch lời nói ngay trên trình duyệt: micro dịch theo từng câu, âm thanh tab hiện phụ đề trực tiếp. Lời nói chỉ lưu trên máy bạn.
           </p>
         </div>
 
@@ -268,22 +284,40 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
             </select>
           </div>
 
-          {/* Giọng đọc */}
-          <div className={`xl:col-span-2 ${hideOnPhone}`}>
-            <label htmlFor={`${uid}-voice`} className="label">Giọng đọc</label>
-            <select
-              id={`${uid}-voice`}
-              value={voice}
-              disabled={cabin.isActive || !voices.length}
-              onChange={(e) => setVoice(e.target.value)}
-              className="input disabled:bg-paper disabled:text-muted"
-            >
-              <option value="">Mặc định</option>
-              {voices.map((v) => (
-                <option key={v} value={v}>{v}</option>
-              ))}
-            </select>
-          </div>
+          {/* Giọng đọc (micro) hoặc ngôn ngữ người nói (phụ đề âm thanh tab) */}
+          {subtitleTab ? (
+            <div className={`xl:col-span-2 ${hideOnPhone}`}>
+              <label htmlFor={`${uid}-source-lang`} className="label">Người nói dùng</label>
+              <select
+                id={`${uid}-source-lang`}
+                value={sourceLang}
+                disabled={cabin.isActive}
+                onChange={(e) => setSourceLang(e.target.value)}
+                className="input disabled:bg-paper disabled:text-muted"
+              >
+                <option value="auto">Tự nhận biết</option>
+                {CABIN_LANGUAGES.map(([code, label]) => (
+                  <option key={code} value={code}>{label}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className={`xl:col-span-2 ${hideOnPhone}`}>
+              <label htmlFor={`${uid}-voice`} className="label">Giọng đọc</label>
+              <select
+                id={`${uid}-voice`}
+                value={voice}
+                disabled={cabin.isActive || !voices.length}
+                onChange={(e) => setVoice(e.target.value)}
+                className="input disabled:bg-paper disabled:text-muted"
+              >
+                <option value="">Mặc định</option>
+                {voices.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Công tắc Nghe bản dịch */}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper/50 px-3 py-2 xl:col-span-2 xl:min-h-11">
@@ -329,14 +363,26 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
 
         {!cabin.isActive && (
           <p className="mt-3 rounded-lg bg-accent/5 px-3 py-2 text-xs text-ink">
-            {source === 'tab' ? <><b>Dịch đồng thời:</b> phụ đề và giọng đọc chạy theo từng cụm lời nói trong tab, không cần chờ hết câu.</>
+            {subtitleTab ? <><b>Phụ đề trực tiếp:</b> lời gốc hiện ngay khi người trong tab đang nói, bản dịch hiện theo từng câu sau khoảng 2–3 giây và không trễ dần. Bật <b>Nghe bản dịch</b> thì trình duyệt đọc bản dịch bằng giọng có sẵn trên máy bạn.</>
+              : source === 'tab' ? <><b>Dịch đồng thời:</b> phụ đề và giọng đọc chạy theo từng cụm lời nói trong tab, không cần chờ hết câu.</>
                 : <><b>Dịch theo câu:</b> nói hết một câu rồi dừng khoảng 1 giây, AI sẽ đọc bản dịch câu đó.</>}
+          </p>
+        )}
+
+        {source === 'tab' && (
+          <p className={`mt-2 rounded-lg bg-paper px-3 py-2 text-xs text-muted ${hideOnPhone}`} data-testid="cabin-tab-sound-hint">
+            {cabin.playAudio
+              ? (canMuteTab
+                ? <>Đang bật <b>Nghe bản dịch</b>: tiếng gốc của tab được tắt trên máy này (tab vẫn được thu để dịch), bạn chỉ nghe giọng đọc bản dịch. Tắt <b>Nghe bản dịch</b> thì tiếng gốc phát lại bình thường và bạn đọc phụ đề.</>
+                : <>Đang bật <b>Nghe bản dịch</b>: trình duyệt này không tự tắt được tiếng gốc của tab, bạn hãy tự tắt tiếng tab đó để không nghe chồng hai tiếng. Chrome và Edge trên máy tính tự tắt được.</>)
+              : <>Đang tắt <b>Nghe bản dịch</b>: tiếng gốc của tab phát bình thường, bản dịch chỉ hiện bằng chữ.</>}
           </p>
         )}
 
         {source === 'tab' && !cabin.isActive && (
           <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
             Khi trình duyệt mở hộp chọn tab (Zoom, Google Meet, YouTube…), bạn hãy chọn tab cần dịch và tick <b>Chia sẻ âm thanh tab</b>.
+            {subtitleTab && <> Nếu biết trước người nói dùng tiếng gì, bạn chọn ở ô <b>Người nói dùng</b> để lời gốc được chép chính xác hơn.</>}
           </p>
         )}
 
