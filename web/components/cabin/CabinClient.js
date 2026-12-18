@@ -1,0 +1,416 @@
+'use client';
+/**
+ * Giao diện chính của trang Dịch Cabin trực tiếp (/app/cabin).
+ * Thiết kế đồng nhất navy + teal, tiếng Việt có dấu, không dùng animation lặp trên di động.
+ */
+import { useCallback, useEffect, useId, useState } from 'react';
+import Link from 'next/link';
+import { CABIN_LANGUAGES } from '@/server/cabin/protocol';
+import { credit } from '@/components/format';
+import { fetchCabinJson, formatDuration, langLabel } from './cabinApi';
+import { supportsTabAudio } from './audioCapture';
+import { saveCabinSession } from './cabinStore';
+import { useCabinSocket } from './useCabinSocket';
+import TranscriptView from './TranscriptView';
+import SubtitleFullscreen from './SubtitleFullscreen';
+import CabinHistory from './CabinHistory';
+
+const DEFAULT_CONFIG = {
+  enabled: true,
+  languages: CABIN_LANGUAGES,
+  voices: ['Puck', 'Kore', 'Zephyr', 'Aoede'],
+  credit_micro_per_min: 0,
+  balance_micro: 0,
+  max_minutes: 60,
+};
+
+export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
+  const uid = useId();
+  const [config, setConfig] = useState({ ...DEFAULT_CONFIG, balance_micro: initialBalanceMicro });
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [configErr, setConfigErr] = useState('');
+  const [canUseTab, setCanUseTab] = useState(false);
+
+  const [source, setSource] = useState('mic');
+  const [targetLang, setTargetLang] = useState('en');
+  const [voice, setVoice] = useState('Puck');
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [saveNotice, setSaveNotice] = useState('');
+
+  // Chỉ bật lựa chọn Âm thanh tab sau khi mount trên máy tính có getDisplayMedia.
+  useEffect(() => {
+    setCanUseTab(supportsTabAudio());
+  }, []);
+
+  const handleSessionFinished = useCallback(async (record) => {
+    try {
+      await saveCabinSession(userId, record);
+      setHistoryRefreshKey((k) => k + 1);
+      if (record.pairs?.length > 0) {
+        setSaveNotice(`Đã lưu bản ghi (${record.pairs.length} đoạn) vào lịch sử trên trình duyệt này.`);
+      }
+    } catch (e) {
+      setSaveNotice(`Phiên đã kết thúc nhưng chưa lưu được vào trình duyệt: ${e?.message || 'lỗi bộ nhớ'}`);
+    }
+  }, [userId]);
+
+  const cabin = useCabinSocket({
+    initialBalanceMicro,
+    languages: config.languages,
+    onSessionFinished: handleSessionFinished,
+  });
+
+  const loadConfig = useCallback(async () => {
+    setConfigErr('');
+    try {
+      const d = await fetchCabinJson('/api/cabin/config');
+      const langs = Array.isArray(d.languages) && d.languages.length ? d.languages : CABIN_LANGUAGES;
+      const voices = Array.isArray(d.voices) ? d.voices : [];
+      setConfig({
+        enabled: d.enabled !== false,
+        languages: langs,
+        voices,
+        credit_micro_per_min: Number(d.credit_micro_per_min) || 0,
+        balance_micro: typeof d.balance_micro === 'number' ? d.balance_micro : initialBalanceMicro,
+        max_minutes: Number(d.max_minutes) || 60,
+      });
+      if (typeof d.balance_micro === 'number') {
+        cabin.syncBalance(d.balance_micro);
+      }
+      setVoice((prev) => {
+        if (!voices.length) return '';
+        return voices.includes(prev) ? prev : voices[0];
+      });
+      setConfigLoaded(true);
+    } catch (e) {
+      setConfigErr(e?.message || 'Chưa tải được cấu hình Dịch Cabin từ máy chủ.');
+      setConfigLoaded(true);
+    }
+  }, [initialBalanceMicro, cabin.syncBalance]);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
+
+  // Nếu thiết bị không hỗ trợ tab audio thì luôn giữ source = 'mic'.
+  useEffect(() => {
+    if (!canUseTab && source === 'tab') setSource('mic');
+  }, [canUseTab, source]);
+
+  const effectivePrice = cabin.pricePerMin || config.credit_micro_per_min || 0;
+  const effectiveBalance = cabin.balanceMicro;
+  const estimatedMinutesLeft = cabin.minutesLeft !== null
+    ? cabin.minutesLeft
+    : (effectivePrice > 0 ? Math.floor(effectiveBalance / effectivePrice) : null);
+  const insufficientBeforeStart = !cabin.isActive && configLoaded && config.enabled && effectivePrice > 0 && effectiveBalance < effectivePrice;
+  const targetLangLabel = langLabel(targetLang, config.languages);
+
+  function handleStartOrStop() {
+    setSaveNotice('');
+    if (cabin.isActive) {
+      cabin.stop();
+      return;
+    }
+    cabin.start({ source, targetLang, voice });
+  }
+
+  const statusMeta = {
+    idle: { text: 'Sẵn sàng', cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' },
+    connecting: { text: 'Đang kết nối…', cls: 'bg-blue-50 text-blue-700', dot: 'bg-blue-500' },
+    running: { text: 'Đang dịch trực tiếp', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
+    reconnecting: { text: 'Đang nối lại…', cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
+    stopping: { text: 'Đang dừng…', cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-500' },
+  }[cabin.status] || { text: cabin.status, cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' };
+
+  return (
+    <main className="wrap space-y-5 py-4 sm:space-y-6 sm:py-8">
+      {/* Tiêu đề & trạng thái phiên */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-ink sm:text-3xl">Dịch Cabin trực tiếp</h1>
+          <p className="mt-1 text-sm text-muted">
+            Phiên dịch giọng nói song song theo thời gian thực ngay trên trình duyệt. Lời nói chỉ lưu trên máy bạn.
+          </p>
+        </div>
+
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="cabin-status"
+          data-status={cabin.status}
+          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold ${statusMeta.cls}`}
+        >
+          <span className={`h-2 w-2 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
+          <span>{statusMeta.text}</span>
+        </div>
+      </div>
+
+      {/* Các cảnh báo trạng thái */}
+      {configErr && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>{configErr}</span>
+          <button type="button" onClick={loadConfig} className="font-semibold underline">Thử lại</button>
+        </div>
+      )}
+
+      {configLoaded && !config.enabled && (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Tính năng Dịch Cabin hiện đang tạm tắt bởi quản trị viên. Bạn vẫn có thể xem và tải các bản ghi cũ bên dưới.
+        </div>
+      )}
+
+      {cabin.status === 'reconnecting' && (
+        <div role="status" data-testid="cabin-reconnecting-banner" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <b>Đang nối lại kết nối dịch AI…</b> Phiên vẫn được giữ tiếp mạch; âm thanh trong lúc nối lại sẽ được đệm tạm.
+        </div>
+      )}
+
+      {(cabin.lowBalance || insufficientBeforeStart) && !cabin.outOfCredit && (
+        <div role="alert" data-testid="cabin-low-balance-banner" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>
+            {insufficientBeforeStart
+              ? 'Số dư hiện tại chưa đủ cho 1 phút dịch. Bạn hãy nạp thêm credit để bắt đầu.'
+              : 'Số dư sắp hết (còn khoảng 1 phút). Phiên sẽ tự động dừng khi hết phần đã trả.'}
+          </span>
+          <Link href="/app/billing" className="btn-accent min-h-9 px-3.5 py-1.5 text-xs">
+            Nạp credit
+          </Link>
+        </div>
+      )}
+
+      {cabin.outOfCredit && (
+        <div role="alert" data-testid="cabin-out-of-credit-banner" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-800">
+          <div>
+            <div className="font-semibold">Đã hết credit</div>
+            <p className="mt-0.5 text-xs text-red-700">{cabin.error || 'Phiên dịch đã tự động dừng do hết số dư. Bạn hãy nạp thêm credit để tiếp tục.'}</p>
+          </div>
+          <Link href="/app/billing" className="btn-primary min-h-10 px-4 text-xs">
+            Nạp credit ngay
+          </Link>
+        </div>
+      )}
+
+      {cabin.error && !cabin.outOfCredit && (
+        <div role="alert" data-testid="cabin-error-banner" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{cabin.error}</span>
+          <button type="button" onClick={() => cabin.setError('')} className="text-xs font-semibold underline">
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {cabin.infoNotice && cabin.status !== 'reconnecting' && (
+        <div role="status" className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-muted">
+          {cabin.infoNotice}
+        </div>
+      )}
+
+      {saveNotice && (
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+          {saveNotice}
+        </div>
+      )}
+
+      {/* Thanh điều khiển chính */}
+      <section className="card p-4 sm:p-5" aria-label="Điều khiển Dịch Cabin">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+          {/* Nguồn âm thanh */}
+          <div className="lg:col-span-3">
+            <span className="label">Nguồn âm thanh</span>
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-paper p-1" role="radiogroup" aria-label="Chọn nguồn âm thanh">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={source === 'mic'}
+                disabled={cabin.isActive}
+                onClick={() => setSource('mic')}
+                className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-60 ${source === 'mic' ? 'bg-ink text-white' : 'text-ink hover:bg-white'}`}
+              >
+                Micro
+              </button>
+              {canUseTab ? (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={source === 'tab'}
+                  disabled={cabin.isActive}
+                  onClick={() => setSource('tab')}
+                  className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-60 ${source === 'tab' ? 'bg-ink text-white' : 'text-ink hover:bg-white'}`}
+                >
+                  Âm thanh tab
+                </button>
+              ) : (
+                <span className="flex min-h-10 items-center justify-center rounded-md px-2 text-center text-xs text-muted">
+                  Tab: chỉ máy tính
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Ngôn ngữ đích */}
+          <div className="lg:col-span-3">
+            <label htmlFor={`${uid}-lang`} className="label">Ngôn ngữ đích</label>
+            <select
+              id={`${uid}-lang`}
+              value={targetLang}
+              disabled={cabin.isActive}
+              onChange={(e) => setTargetLang(e.target.value)}
+              className="input disabled:bg-paper disabled:text-muted"
+            >
+              {config.languages.map((item) => {
+                const [code, label] = Array.isArray(item) ? item : [item.code, item.label || item.code];
+                return <option key={code} value={code}>{label}</option>;
+              })}
+            </select>
+          </div>
+
+          {/* Giọng đọc */}
+          <div className="lg:col-span-2">
+            <label htmlFor={`${uid}-voice`} className="label">Giọng đọc</label>
+            <select
+              id={`${uid}-voice`}
+              value={voice}
+              disabled={cabin.isActive || !config.voices.length}
+              onChange={(e) => setVoice(e.target.value)}
+              className="input disabled:bg-paper disabled:text-muted"
+            >
+              <option value="">Mặc định</option>
+              {config.voices.map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Công tắc Nghe bản dịch */}
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper/50 px-3 py-2 lg:col-span-2 lg:min-h-11">
+            <span id={`${uid}-listen`} className="text-sm font-medium text-ink">Nghe bản dịch</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cabin.playAudio}
+              aria-labelledby={`${uid}-listen`}
+              onClick={() => cabin.setPlayAudio(!cabin.playAudio)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${cabin.playAudio ? 'bg-accent-dark' : 'bg-slate-300'}`}
+            >
+              <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${cabin.playAudio ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+
+          {/* Nút Bắt đầu / Dừng */}
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-2">
+            <button
+              type="button"
+              data-testid="cabin-toggle-btn"
+              disabled={(!cabin.isActive && (!config.enabled || insufficientBeforeStart)) || cabin.status === 'stopping'}
+              onClick={handleStartOrStop}
+              className={`w-full ${cabin.isActive ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-accent'}`}
+            >
+              {cabin.status === 'connecting'
+                ? 'Đang kết nối…'
+                : cabin.status === 'stopping'
+                  ? 'Đang dừng…'
+                  : cabin.isActive
+                    ? 'Dừng phiên'
+                    : 'Bắt đầu dịch'}
+            </button>
+          </div>
+        </div>
+
+        {/* Nhắc đeo tai nghe khi vừa thu micro vừa phát tiếng */}
+        {source === 'mic' && cabin.playAudio && (
+          <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+            Mẹo: Khi dùng <b>Micro</b> và bật <b>Nghe bản dịch</b>, bạn nên đeo tai nghe để giọng đọc không dội ngược vào micro.
+          </p>
+        )}
+
+        {source === 'tab' && !cabin.isActive && (
+          <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+            Khi trình duyệt mở hộp chọn tab (Zoom, Google Meet, YouTube…), bạn hãy chọn tab cần dịch và tick <b>Chia sẻ âm thanh tab</b>.
+          </p>
+        )}
+
+        {/* Thanh thông số phiên & mức âm lượng */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-line pt-4 sm:grid-cols-4">
+          <div className="rounded-lg bg-paper px-3 py-2">
+            <div className="text-xs text-muted">Thời lượng phiên</div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink" data-testid="cabin-timer">
+              {formatDuration(cabin.seconds)}
+            </div>
+            <div className="text-[11px] text-muted">Tối đa {cabin.maxMinutes || config.max_minutes} phút/phiên</div>
+          </div>
+
+          <div className="rounded-lg bg-paper px-3 py-2">
+            <div className="text-xs text-muted">Giá mỗi phút</div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink">
+              {effectivePrice > 0 ? `${credit(effectivePrice)} cr` : '—'}
+            </div>
+            <div className="text-[11px] text-muted">Đã tính: {credit(cabin.chargedMicro)} cr</div>
+          </div>
+
+          <div className="rounded-lg bg-paper px-3 py-2">
+            <div className="text-xs text-muted">Số dư của bạn</div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-accent-deep" data-testid="cabin-balance">
+              {credit(effectiveBalance, 2)} cr
+            </div>
+            <Link href="/app/billing" className="text-[11px] font-medium text-accent-dark underline">Nạp thêm credit</Link>
+          </div>
+
+          <div className="rounded-lg bg-paper px-3 py-2">
+            <div className="text-xs text-muted">Còn lại ước tính</div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink">
+              {estimatedMinutesLeft !== null ? `~${estimatedMinutesLeft} phút` : '—'}
+            </div>
+            {cabin.isActive ? (
+              <div className="mt-1 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200" aria-label="Mức âm thanh đầu vào">
+                  <div
+                    className="h-full rounded-full bg-accent-dark"
+                    style={{ width: `${Math.round(cabin.inputLevel * 100)}%` }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={cabin.toggleMicMuted}
+                  className="text-[11px] font-semibold text-ink underline"
+                >
+                  {cabin.micMuted ? 'Bật lại mic' : 'Tạm tắt mic'}
+                </button>
+              </div>
+            ) : (
+              <div className="text-[11px] text-muted">Hoàn giây dư theo khối 10 giây</div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Khung chữ gốc / chữ dịch song song */}
+      <TranscriptView
+        pairs={cabin.pairs}
+        sourceSegs={cabin.sourceSegs}
+        translatedSegs={cabin.translatedSegs}
+        targetLangLabel={targetLangLabel}
+        isActive={cabin.isActive}
+        onOpenFullscreen={() => setFullscreenOpen(true)}
+      />
+
+      {/* Lịch sử phiên lưu trên trình duyệt */}
+      <CabinHistory
+        userId={userId}
+        refreshKey={historyRefreshKey}
+        languages={config.languages}
+      />
+
+      {/* Lớp phủ phụ đề toàn màn hình */}
+      <SubtitleFullscreen
+        open={fullscreenOpen}
+        onClose={() => setFullscreenOpen(false)}
+        pairs={cabin.pairs}
+        status={cabin.status}
+        seconds={cabin.seconds}
+        targetLangLabel={targetLangLabel}
+        onStop={cabin.isActive ? () => cabin.stop() : undefined}
+      />
+    </main>
+  );
+}
