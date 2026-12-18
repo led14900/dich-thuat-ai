@@ -584,6 +584,9 @@ test('Cabin: cài đặt chỉ nhận khoá hợp lệ, model dịch có giá v�
   assert.equal(tab.activity_handling, 'NO_INTERRUPTION');
   assert.deepEqual(tab.automatic_activity_detection, { silence_duration_ms: 300, end_of_speech_sensitivity: 1 });
   assert.match(tab.system_instruction, /simultaneous interpreter/);
+  const duplex = makeSetup({ ...START, source: 'tab' }, 'google/gemini-live-duplex-1', offer);
+  assert.equal('automatic_activity_detection' in duplex, false);
+  assert.equal('activity_handling' in duplex, false);
   assert.equal('activity_handling' in plain, false);
   assert.equal(quote([{ id: MODEL, kind: 'conversation' }], before), null);
   assert.equal(quote([{ id: MODEL, kind: 'translate', usd_per_minute: 1 }], before), null);

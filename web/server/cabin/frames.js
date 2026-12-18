@@ -55,6 +55,11 @@ function makeSetup(m, model, { voices, languages, thinking }) {
     session_resumption: true,
   };
   if (tab) setup.activity_handling = 'NO_INTERRUPTION';
+  // Model song công (duplex) tự nghe và nói liên tục: Google từ chối mọi cài đặt VAD.
+  if (/duplex/i.test(model)) {
+    delete setup.automatic_activity_detection;
+    delete setup.activity_handling;
+  }
   if (speech) setup.language_code = speech;
   if (thinking) setup.thinking_level = thinking;
   if (m.voice && voices.length) {
