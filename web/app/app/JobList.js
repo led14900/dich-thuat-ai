@@ -97,7 +97,7 @@ export default function JobList({ userId }) {
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-bold">Tài liệu gần đây</h2>
         {saved.size > 0 && (
-          <button type="button" onClick={removeAllSaved} className="-mr-2 min-h-9 px-2 text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
+          <button type="button" onClick={removeAllSaved} className="-mr-2 min-h-11 px-2 text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
         )}
       </div>
       {expired && <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết. <a href="/login" className="font-medium underline">Đăng nhập lại</a></p>}
@@ -119,9 +119,9 @@ export default function JobList({ userId }) {
                   <span className="line-clamp-1 text-sm font-medium">{j.file_name}</span>
                   <span className={`badge shrink-0 gap-1 ${cls}`}>{j.status === 'running' && <Spinner className="h-3 w-3" />}{label}</span>
                 </div>
-                <div className="mt-1 flex justify-between text-xs text-muted">
+                <div className="mt-1 flex justify-between gap-2 text-xs text-muted">
                   <span>{KIND[j.kind]} · {j.units_done}/{j.units_total} · {dt(j.created_at)}</span>
-                  <span>{credit(j.cost_micro)} cr</span>
+                  <span className="shrink-0 whitespace-nowrap">{credit(j.cost_micro)} credit</span>
                 </div>
                 {j.status === 'running' && (
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">
@@ -138,7 +138,7 @@ export default function JobList({ userId }) {
                     : j.status === 'done' ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu bản dịch</Link>
                     // Dừng giữa chừng (hết credit, huỷ, lỗi): phần đã dịch vẫn tải được tới khi máy chủ xoá.
                     : j.units_done > 0 ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu phần đã dịch</Link> : <span />}
-                  <button type="button" onClick={() => removeJob(j)} disabled={busyIds.has(j.id)} className="inline-flex min-h-9 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
+                  <button type="button" onClick={() => removeJob(j)} disabled={busyIds.has(j.id)} className="inline-flex min-h-11 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
                     {busyIds.has(j.id) && <Spinner className="h-3 w-3" />}Xoá
                   </button>
                 </div>

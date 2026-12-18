@@ -46,7 +46,7 @@ async function checkDownload(r, f) {
   return b;
 }
 
-export default function JobView({ id }) {
+export default function JobView({ id, modelLabels = {} }) {
   const [data, setData] = useState(null);     // job + units đầy đủ
   const [live, setLive] = useState(null);     // tiến độ + chữ đang trả về (hỏi liên tục)
   const [err, setErr] = useState('');
@@ -363,7 +363,7 @@ export default function JobView({ id }) {
             <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={job.file_name}>{job.file_name}</h1>
             <p className="mt-1 text-sm text-muted">
               {KIND[job.kind]} · {job.source_lang === 'auto' ? 'Tự nhận diện' : job.source_lang} → {job.target_lang} · {MODE_LABEL[job.mode]}
-              <span className="hidden sm:inline"> · {job.model_id}</span>
+              <span className="hidden sm:inline"> · {modelLabels[job.model_id] || job.model_id}</span>
             </p>
           </div>
           <span className={`badge shrink-0 gap-1.5 px-3 py-1 text-sm ${cls}`}>
@@ -412,7 +412,7 @@ export default function JobView({ id }) {
           <Stat label="Token vào" value={num(job.input_tokens)} />
           <Stat label="Token ra" value={num(job.output_tokens)} />
           <Stat label="Đã trừ" value={`${credit(job.cost_micro)} credit`} accent />
-          <Stat label="Ước tính ban đầu" value={`~${credit(job.estimate_micro)}`} muted />
+          <Stat label="Ước tính ban đầu" value={`~${credit(job.estimate_micro)} credit`} muted />
         </dl>
         <p className="mt-2 text-xs text-muted">Đơn giá chốt lúc tạo: vào {usd(job.input_price_per_m)}, ra {usd(job.output_price_per_m)} / 1M token · Tạo lúc {dt(job.created_at)}</p>
 
@@ -481,7 +481,7 @@ export default function JobView({ id }) {
                 <span className="font-medium text-ink">{unitName} {shown.idx + 1}</span>
                 {shown.status === 'done' && <span>{num(shown.input_tokens)} vào · {num(shown.output_tokens)} ra · {credit(shown.cost_micro)} credit</span>}
                 {picked !== null && active && (
-                  <button onClick={() => setPicked(null)} className="text-accent-dark underline">Theo dõi {unitName.toLowerCase()} đang dịch</button>
+                  <button onClick={() => setPicked(null)} className="-my-2 min-h-10 text-accent-dark underline">Theo dõi {unitName.toLowerCase()} đang dịch</button>
                 )}
               </div>
               {shown.status === 'done' && (readingLocal

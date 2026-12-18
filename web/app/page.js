@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
 import { getSetting } from '@/server/db';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import { credit, usd, BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';

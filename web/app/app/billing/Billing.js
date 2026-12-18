@@ -61,6 +61,7 @@ export default function Billing({ vndPerCredit, promo }) {
 
   return (
     <main className="wrap py-6 sm:py-10">
+      <h1 className="sr-only">Credit và nạp tiền</h1>
       <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-6">

@@ -70,11 +70,11 @@ export default function InstallHint() {
             <p className="mt-1 text-muted">Mở nhanh như ứng dụng, toàn màn hình, không cần vào trình duyệt.</p>
           )}
           <div className="mt-3 flex gap-2">
-            {mode === 'prompt' && <button onClick={install} className="btn-accent min-h-9 px-4 py-1.5">Cài</button>}
-            <button onClick={close} className="btn-ghost min-h-9 px-4 py-1.5">{mode === 'ios' ? 'Đã hiểu' : 'Để sau'}</button>
+            {mode === 'prompt' && <button onClick={install} className="btn-accent px-4 py-1.5">Cài</button>}
+            <button onClick={close} className="btn-ghost px-4 py-1.5">{mode === 'ios' ? 'Đã hiểu' : 'Để sau'}</button>
           </div>
         </div>
-        <button onClick={close} className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-paper" aria-label="Đóng">✕</button>
+        <button onClick={close} className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-md text-muted hover:bg-paper" aria-label="Đóng">✕</button>
       </div>
     </div>
   );

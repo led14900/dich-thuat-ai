@@ -2,12 +2,18 @@ import Link from 'next/link';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 import { DICH_CABIN_FEATURES } from '@/components/dich-cabin/dich-cabin-app-logo-features-and-store-link';
+import { BRAND } from '@/components/format';
 
 // Trang giới thiệu app Android "Dịch Cabin" (công khai).
+const TITLE = 'Dịch Cabin – Ứng dụng phiên dịch AI trực tiếp trên Android';
+const DESCRIPTION = 'Dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và làm biên bản cuộc họp, camera dịch chữ Trung, Nhật, Hàn, Anh.';
 export const metadata = {
-  title: 'Dịch Cabin – Ứng dụng phiên dịch AI trực tiếp trên Android',
-  description: 'Dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và làm biên bản cuộc họp, camera dịch chữ Trung, Nhật, Hàn, Anh.',
+  title: TITLE,
+  description: DESCRIPTION,
   alternates: { canonical: '/dich-cabin' },
+  // Khai báo lại: openGraph/twitter của trang ghi đè cả khối của layout, không gộp.
+  openGraph: { type: 'website', locale: 'vi_VN', siteName: BRAND, url: '/dich-cabin', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
 };
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +22,7 @@ export default function DichCabinPage() {
   const apk = dichCabinApk();
   return (
     <main>
-      <DichCabinAppPromoBanner showLearnMore={false} apk={apk} apkUrl={DICH_CABIN_APK_URL} />
+      <DichCabinAppPromoBanner headingLevel={1} showLearnMore={false} apk={apk} apkUrl={DICH_CABIN_APK_URL} />
 
       <section className="border-b border-line bg-white">
         <div className="wrap flex flex-col items-start justify-between gap-4 py-8 sm:flex-row sm:items-center sm:py-10">

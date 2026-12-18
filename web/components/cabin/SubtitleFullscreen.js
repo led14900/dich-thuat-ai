@@ -159,7 +159,7 @@ export default function SubtitleFullscreen({
                 key={k}
                 type="button"
                 onClick={() => setFontSize(k)}
-                className={`min-h-8 rounded-md px-2.5 font-semibold ${fontSize === k ? 'bg-[#0e9f9a] text-white' : 'text-slate-300 hover:text-white'}`}
+                className={`min-h-10 rounded-md px-3 font-semibold ${fontSize === k ? 'bg-[#0e9f9a] text-white' : 'text-slate-300 hover:text-white'}`}
               >
                 {lbl}
               </button>
@@ -169,9 +169,10 @@ export default function SubtitleFullscreen({
           <button
             type="button"
             onClick={() => setShowSource((v) => !v)}
+            aria-pressed={showSource}
             className={`min-h-9 rounded-lg border px-3 text-xs font-medium ${showSource ? 'border-[#0e9f9a] bg-[#0e9f9a]/20 text-[#5eead4]' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
           >
-            {showSource ? 'Đang hiện câu gốc' : 'Ẩn câu gốc'}
+            Câu gốc
           </button>
 
           {supportsPip && (
@@ -199,7 +200,7 @@ export default function SubtitleFullscreen({
             onClick={onClose}
             className="min-h-9 rounded-lg border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
           >
-            Thoát
+            Đóng
           </button>
         </div>
       </div>

@@ -135,13 +135,13 @@ export default function TranscriptView({
             <EmptyState isActive={isActive} side="both" />
           ) : (
             <div className="space-y-2">
-              {pairs.map((p) => (
+              {pairs.map((p, idx) => (
                 <div key={p.seg} data-testid="cabin-pair" className="grid grid-cols-2 gap-3 rounded-xl border border-line/70 bg-white p-2">
                   <p
                     data-final={p.sourceFinal ? 'true' : 'false'}
                     className={`rounded-lg px-3 py-2 ${p.source ? (p.sourceFinal ? 'bg-paper/70 text-ink' : 'bg-paper/40 text-muted italic') : 'text-muted/60'}`}
                   >
-                    <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{p.seg}</span>
+                    <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{idx + 1}</span>
                     <span>{p.source || '…'}</span>
                   </p>
                   <p
@@ -167,7 +167,7 @@ export default function TranscriptView({
         {!hasContent ? (
           <EmptyState isActive={isActive} side="both" />
         ) : (
-          pairs.map((p) => {
+          pairs.map((p, idx) => {
             if (mobileTab === 'source') {
               if (!p.source) return null;
               return (
@@ -176,7 +176,7 @@ export default function TranscriptView({
                   data-final={p.sourceFinal ? 'true' : 'false'}
                   className={`rounded-lg px-3 py-2 ${p.sourceFinal ? 'bg-paper text-ink' : 'bg-paper/50 text-muted italic'}`}
                 >
-                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-muted">#{p.seg}</span>
+                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-muted">#{idx + 1}</span>
                   {p.source}
                 </p>
               );
@@ -189,7 +189,7 @@ export default function TranscriptView({
                   data-final={p.translatedFinal ? 'true' : 'false'}
                   className={`rounded-lg px-3 py-2 ${p.translatedFinal ? 'bg-accent/10 font-medium text-ink' : 'bg-accent/5 text-muted italic'}`}
                 >
-                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-accent-dark">#{p.seg}</span>
+                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-accent-dark">#{idx + 1}</span>
                   {p.translated}
                 </p>
               );
@@ -201,7 +201,7 @@ export default function TranscriptView({
                     data-final={p.sourceFinal ? 'true' : 'false'}
                     className={`text-sm ${p.sourceFinal ? 'text-muted' : 'text-muted/70 italic'}`}
                   >
-                    <span className="mr-1.5 text-xs font-semibold tabular-nums">#{p.seg}</span>
+                    <span className="mr-1.5 text-xs font-semibold tabular-nums">#{idx + 1}</span>
                     {p.source}
                   </p>
                 )}

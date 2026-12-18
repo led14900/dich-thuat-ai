@@ -1,4 +1,4 @@
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import MobileNavLinks from './MobileNavLinks';
 
 export default async function MobileNav() {

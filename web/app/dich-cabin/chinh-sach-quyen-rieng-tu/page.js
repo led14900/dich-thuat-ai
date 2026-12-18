@@ -1,10 +1,17 @@
 // Chính sách quyền riêng tư của app Android "Dịch Cabin" (đường dẫn khai báo trên Google Play).
-// Trang tĩnh, công khai; sau này trang /dich-cabin sẽ có banner giới thiệu app.
+// Trang tĩnh, công khai.
+import { BRAND } from '@/components/format';
 
+const TITLE = 'Chính sách quyền riêng tư – Dịch Cabin';
+const DESCRIPTION = 'Ứng dụng Dịch Cabin dùng dữ liệu nào, gửi đi đâu và lưu ở đâu.';
+const URL_PATH = '/dich-cabin/chinh-sach-quyen-rieng-tu';
 export const metadata = {
-  title: 'Chính sách quyền riêng tư – Dịch Cabin',
-  description: 'Ứng dụng Dịch Cabin dùng dữ liệu nào, gửi đi đâu và lưu ở đâu.',
-  alternates: { canonical: '/dich-cabin/chinh-sach-quyen-rieng-tu' },
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: { canonical: URL_PATH },
+  // Khai báo lại: openGraph/twitter của trang ghi đè cả khối của layout, không gộp.
+  openGraph: { type: 'website', locale: 'vi_VN', siteName: BRAND, url: URL_PATH, title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
 };
 
 function Section({ title, children }) {

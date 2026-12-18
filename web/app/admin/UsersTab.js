@@ -50,7 +50,7 @@ export default function UsersTab() {
         <div className="card overflow-hidden">
           <div className="border-b border-line p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <input className="input min-w-0 flex-1 sm:max-w-xs" type="search" aria-label="Tìm người dùng theo email hoặc tên" placeholder="Tìm email / tên…" value={q} onChange={e => setQ(e.target.value)} />
+              <input className="input min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-auto" type="search" aria-label="Tìm người dùng theo email hoặc tên" placeholder="Tìm email / tên…" value={q} onChange={e => setQ(e.target.value)} />
               <Chips label="Lọc người dùng" value={filter} onChange={setFilter} options={[
               ['all', 'Tất cả', t?.users], ['balance', 'Còn số dư', t?.with_balance], ['new', 'Mới 7 ngày', t?.week],
               ['negative', 'Âm credit', t?.negative], ['blocked', 'Bị khoá', t?.blocked],
@@ -66,7 +66,7 @@ export default function UsersTab() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase text-muted">
-                <tr><th className="px-4 py-2">Người dùng</th><th className="px-4 py-2 text-right">Số dư</th><th className="hidden px-4 py-2 text-right sm:table-cell">Đã tiêu</th><th className="hidden px-4 py-2 text-right md:table-cell">Job</th><th className="hidden px-4 py-2 lg:table-cell">Hoạt động</th></tr>
+                <tr><th className="px-4 py-2">Người dùng</th><th className="whitespace-nowrap px-4 py-2 text-right">Số dư</th><th className="hidden px-4 py-2 text-right sm:table-cell">Đã tiêu</th><th className="hidden px-4 py-2 text-right md:table-cell">Job</th><th className="hidden px-4 py-2 lg:table-cell">Hoạt động</th></tr>
               </thead>
               <tbody>
                 {!d && !err && Array.from({ length: 6 }, (_, k) => <tr key={k} className="border-t border-line"><td colSpan={5} className="px-4 py-3"><div className="skeleton h-4 w-2/3" /></td></tr>)}
@@ -124,7 +124,7 @@ function TopUsers({ onPick }) {
         <ul className="divide-y divide-line">
           {top?.filter(u => u.spent_micro > 0).map((u, k) => (
             <li key={u.id}>
-              <button type="button" onClick={() => onPick(u)} className="flex w-full items-center gap-3 py-2 text-left hover:bg-paper">
+              <button type="button" onClick={() => onPick(u)} className="flex min-h-11 w-full items-center gap-3 py-2 text-left hover:bg-paper">
                 <span className="w-4 text-xs text-muted">{k + 1}</span><Avatar email={u.email} className="h-8 w-8 text-xs" />
                 <span className="min-w-0 flex-1 truncate text-sm">{u.email}</span>
                 <span className="text-sm font-semibold tabular-nums">{credit(u.spent_micro, 2)}</span>

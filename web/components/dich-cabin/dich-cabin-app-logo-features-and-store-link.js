@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 // Thông tin dùng chung của app Android "Dịch Cabin": logo, link Google Play, danh sách tính năng.
 // Dùng ở banner trang chủ và trang giới thiệu /dich-cabin.
 
@@ -16,17 +18,19 @@ export const DICH_CABIN_FEATURES = [
 
 /** Logo Dịch Cabin: cùng hình với biểu tượng app (2 bong bóng thoại + sóng âm). */
 export function DichCabinLogo({ size = 64, className = '' }) {
+  // Logo hiện nhiều lần trên một trang (banner, thẻ hệ sinh thái): id gradient riêng cho mỗi bản.
+  const gradId = `dc-grad${useId().replace(/[^\w-]/g, '')}`;
   return (
     <svg width={size} height={size} viewBox="0 0 108 108" className={className} role="img" aria-label="Logo Dịch Cabin">
       <defs>
-        <linearGradient id="dc-grad" x1="24" y1="37" x2="70" y2="85" gradientUnits="userSpaceOnUse">
+        <linearGradient id={gradId} x1="24" y1="37" x2="70" y2="85" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#2563EB" /><stop offset="1" stopColor="#14B8A6" />
         </linearGradient>
       </defs>
       <rect width="108" height="108" rx="24" fill="#0B1220" />
       <g transform="translate(54 54) scale(0.82) translate(-54 -54)">
         <path d="M49,23 H75 A9,9 0 0 1 84,32 V66 L74,59 H49 A9,9 0 0 1 40,50 V32 A9,9 0 0 1 49,23 Z" fill="none" stroke="#60A5FA" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M34,37 H60 A10,10 0 0 1 70,47 V67 A10,10 0 0 1 60,77 H36 L24,85 V47 A10,10 0 0 1 34,37 Z" fill="url(#dc-grad)" />
+        <path d="M34,37 H60 A10,10 0 0 1 70,47 V67 A10,10 0 0 1 60,77 H36 L24,85 V47 A10,10 0 0 1 34,37 Z" fill={`url(#${gradId})`} />
         <path d="M37,52 V62 M47,46 V68 M57,50 V64" stroke="#fff" strokeWidth="6" strokeLinecap="round" fill="none" />
       </g>
     </svg>

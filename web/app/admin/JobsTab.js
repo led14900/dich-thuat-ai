@@ -79,7 +79,7 @@ export default function JobsTab() {
                       </td>
                       <td className="hidden px-4 py-2.5 text-xs lg:table-cell">
                         <div className="font-medium text-ink">{j.model_label || j.model_id}</div>
-                        <div className="text-muted">{MODE_LABEL[j.mode] || j.mode} · {j.source_lang === 'auto' ? 'tự nhận' : j.source_lang} → {j.target_lang}</div>
+                        <div className="text-muted">{MODE_LABEL[j.mode] || j.mode} · {j.source_lang === 'auto' ? 'tự nhận diện' : j.source_lang} → {j.target_lang}</div>
                       </td>
                       <td className="min-w-[7.5rem] px-4 py-2.5">
                         <div className="flex items-center justify-between gap-2"><span className={`badge whitespace-nowrap ${stCls}`}>{stLabel}</span><span className="text-xs tabular-nums text-muted">{j.units_done}/{j.units_total}</span></div>

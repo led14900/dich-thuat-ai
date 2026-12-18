@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import CabinClient from '@/components/cabin/CabinClient';
 
 export const dynamic = 'force-dynamic';

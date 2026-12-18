@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 /**
  * Nền trang chủ: mạng nút "AI" nối với nhau, dữ liệu chạy dọc các cạnh.
  * SVG tĩnh + CSS, không cần JavaScript; nằm dưới nội dung và mờ dần ra rìa.
@@ -14,11 +16,13 @@ const EDGES = [
 ];
 
 export default function NetworkBg({ className = '' }) {
+  // Trang chủ vẽ nền này 2 lần: mỗi bản một id gradient riêng (id trùng trong DOM là không hợp lệ).
+  const glowId = `net-glow${useId().replace(/[^\w-]/g, '')}`;
   return (
     <svg viewBox="0 0 1440 460" preserveAspectRatio="xMidYMid slice" aria-hidden
       className={`net-bg pointer-events-none absolute inset-0 h-full w-full ${className}`}>
       <defs>
-        <radialGradient id="net-glow"><stop offset="0" stopColor="#0e9f9a" stopOpacity=".5" /><stop offset="1" stopColor="#0e9f9a" stopOpacity="0" /></radialGradient>
+        <radialGradient id={glowId}><stop offset="0" stopColor="#0e9f9a" stopOpacity=".5" /><stop offset="1" stopColor="#0e9f9a" stopOpacity="0" /></radialGradient>
       </defs>
       <g stroke="#0b2545" strokeOpacity=".09" strokeWidth="1">
         {EDGES.map(([a, b], k) => <line key={k} x1={NODES[a][0]} y1={NODES[a][1]} x2={NODES[b][0]} y2={NODES[b][1]} />)}
@@ -32,7 +36,7 @@ export default function NetworkBg({ className = '' }) {
       </g>
       {NODES.map(([x, y], k) => (
         <g key={k}>
-          {k % 4 === 0 && <circle className="net-pulse" style={{ animationDelay: `${(k * 0.4) % 4}s` }} cx={x} cy={y} r="18" fill="url(#net-glow)" />}
+          {k % 4 === 0 && <circle className="net-pulse" style={{ animationDelay: `${(k * 0.4) % 4}s` }} cx={x} cy={y} r="18" fill={`url(#${glowId})`} />}
           <circle cx={x} cy={y} r={k % 4 === 0 ? 3.5 : 2.5} fill={k % 4 === 0 ? '#0e9f9a' : '#0b2545'} fillOpacity={k % 4 === 0 ? 0.7 : 0.18} />
         </g>
       ))}

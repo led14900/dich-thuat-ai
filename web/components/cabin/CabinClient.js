@@ -308,7 +308,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
                 onChange={(e) => setSourceLang(e.target.value)}
                 className="input disabled:bg-paper disabled:text-muted"
               >
-                <option value="auto">Tự nhận biết</option>
+                <option value="auto">Tự nhận diện</option>
                 {CABIN_LANGUAGES.map(([code, label]) => (
                   <option key={code} value={code}>{label}</option>
                 ))}
@@ -401,38 +401,38 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
 
         {/* Thanh thông số phiên & mức âm lượng */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-line pt-4 sm:grid-cols-4">
-          <div className="rounded-lg bg-paper px-3 py-2">
+          <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
             <div className="text-xs text-muted">Thời lượng phiên</div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink" data-testid="cabin-timer">
+            <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-ink" data-testid="cabin-timer">
               {formatDuration(cabin.seconds)}
             </div>
             <div className="text-[11px] text-muted">Tối đa {cabin.maxMinutes || config.max_minutes} phút/phiên</div>
           </div>
 
-          <div className="rounded-lg bg-paper px-3 py-2">
-            <div className="text-xs text-muted">Giá mỗi phút</div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink">
-              {effectivePrice > 0 ? `${credit(effectivePrice)} cr` : '—'}
+          <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
+            <div className="text-xs text-muted">Giá mỗi phút (credit)</div>
+            <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-ink">
+              {effectivePrice > 0 ? credit(effectivePrice) : '—'}
             </div>
-            <div className="text-[11px] text-muted">Đã tính: {credit(cabin.chargedMicro)} cr</div>
+            <div className="text-[11px] text-muted">Đã tính: {credit(cabin.chargedMicro)} credit</div>
           </div>
 
-          <div className="rounded-lg bg-paper px-3 py-2">
+          <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
             <div className="text-xs text-muted">Số dư của bạn</div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-accent-deep" data-testid="cabin-balance">
-              {credit(effectiveBalance, 2)} cr
+            <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-accent-deep" data-testid="cabin-balance">
+              {credit(effectiveBalance, 2)} credit
             </div>
             <Link href="/app/billing" className="text-[11px] font-medium text-accent-dark underline">Nạp thêm credit</Link>
           </div>
 
-          <div className="rounded-lg bg-paper px-3 py-2">
+          <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
             <div className="text-xs text-muted">Còn lại ước tính</div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-ink">
+            <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-ink">
               {estimatedMinutesLeft !== null ? `~${estimatedMinutesLeft} phút` : '—'}
             </div>
             {cabin.isActive ? (
-              <div className="mt-1 flex items-center gap-2">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200" aria-label="Mức âm thanh đầu vào">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="h-1.5 min-w-10 flex-1 overflow-hidden rounded-full bg-slate-200" aria-label="Mức âm thanh đầu vào">
                   <div
                     className="h-full rounded-full bg-accent-dark"
                     style={{ width: `${Math.round(cabin.inputLevel * 100)}%` }}
@@ -441,7 +441,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
                 <button
                   type="button"
                   onClick={cabin.toggleMicMuted}
-                  className="text-[11px] font-semibold text-ink underline"
+                  className="min-h-10 rounded-md border border-line bg-white px-2 text-xs font-semibold text-ink hover:bg-paper"
                 >
                   {source === 'tab' ? (cabin.micMuted ? 'Nghe lại tab' : 'Tạm ngừng nghe tab') : (cabin.micMuted ? 'Bật lại mic' : 'Tạm tắt mic')}
                 </button>

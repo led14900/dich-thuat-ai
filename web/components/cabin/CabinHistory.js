@@ -302,7 +302,7 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                         <div className="mt-1 text-xs text-muted tabular-nums">{dt(r.started_at)} · {formatDuration(r.seconds)}</div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="font-semibold tabular-nums text-ink">{credit(r.charged_micro)} cr</div>
+                        <div className="font-semibold tabular-nums text-ink">{credit(r.charged_micro)} credit</div>
                         <span className={`badge mt-1 whitespace-nowrap ${reasonCls}`}>{reasonText}</span>
                       </div>
                     </div>

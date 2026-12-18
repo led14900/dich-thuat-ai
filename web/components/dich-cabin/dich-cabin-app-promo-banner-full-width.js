@@ -9,8 +9,12 @@ const CHIPS = ['Dịch giọng nói', 'Hội thoại 2 chiều', 'Chép lời h�
  */
 const mb = (n) => `${(n / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
 
-/** apk: { size } khi máy chủ đã có file APK (server/apps.js) thì hiện nút tải trực tiếp. */
-export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = null, apkUrl = '' }) {
+/**
+ * apk: { size } khi máy chủ đã có file APK (server/apps.js) thì hiện nút tải trực tiếp.
+ * headingLevel: 1 khi banner là tiêu đề chính của trang (/dich-cabin), 2 khi nằm giữa trang chủ.
+ */
+export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = null, apkUrl = '', headingLevel = 2 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
   return (
     <section aria-labelledby="dich-cabin-banner" className="relative overflow-hidden bg-[#0B1220] text-white">
       <div className="pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-[#2563EB]/40 blur-3xl" aria-hidden />
@@ -19,10 +23,10 @@ export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = nu
         <DichCabinLogo size={150} className="shrink-0 rounded-[2rem] shadow-[0_20px_60px_rgba(37,99,235,.35)] ring-1 ring-white/10" />
         <div className="min-w-0 flex-1">
           <span className="badge bg-white/10 text-[#7dd3fc]">Ứng dụng Android mới</span>
-          <h2 id="dich-cabin-banner" className="mt-3 text-3xl font-bold sm:text-4xl">
+          <Heading id="dich-cabin-banner" className="mt-3 text-3xl font-bold sm:text-4xl">
             Dịch <span className="bg-gradient-to-r from-[#60A5FA] to-[#2DD4BF] bg-clip-text text-transparent">Cabin</span>
             <span className="mt-1 block text-lg font-medium text-slate-300 sm:text-xl">Phiên dịch AI trực tiếp trong túi bạn</span>
-          </h2>
+          </Heading>
           <ul className="mt-5 flex flex-wrap gap-2">
             {CHIPS.map(c => (
               <li key={c} className="rounded-full border border-[#60A5FA]/35 bg-[#60A5FA]/10 px-3 py-1 text-sm font-medium text-slate-100">{c}</li>

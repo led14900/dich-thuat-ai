@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import { devLoginEnabled } from '@/server/auth';
 import { getSetting } from '@/server/db';
 import { BRAND } from '@/components/format';
@@ -61,7 +61,7 @@ export default async function LoginPage({ searchParams }) {
   return (
     <main className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-16">
       <section className="order-2 md:order-1">
-        <h2 className="text-2xl font-bold">Dịch tài liệu bằng AI, giữ nguyên định dạng</h2>
+        <p className="text-2xl font-bold">Dịch tài liệu bằng AI, giữ nguyên định dạng</p>
         <ul className="mt-5 space-y-3 text-muted">
           {BENEFITS.map(b => (
             <li key={b} className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-accent" />{b}</li>

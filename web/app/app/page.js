@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import { listModels, estimateMicro } from '@/server/billing';
 import { LANGUAGES } from '@/server/ingest';
 import { templateOptions } from '@/server/templates';

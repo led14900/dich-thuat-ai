@@ -1,4 +1,5 @@
 'use client';
+import { parseUtc } from '@/components/format';
 /** Thành phần dùng chung cho các tab Quản trị: gọi API, ô số liệu, nút lọc, khung có tiêu đề. */
 
 export async function api(url, opts = {}) {
@@ -28,9 +29,9 @@ const TONE = {
 /** Ô số liệu lớn ở đầu tab. */
 export function Kpi({ label, value, sub, tone = 'default', icon }) {
   return (
-    <div className={`rounded-xl border border-line p-4 ${TONE[tone] || TONE.default}`}>
+    <div className={`min-w-0 rounded-xl border border-line p-4 ${TONE[tone] || TONE.default}`}>
       <div className="flex items-center gap-2 text-xs font-medium text-muted">{icon && <span aria-hidden>{icon}</span>}{label}</div>
-      <div className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">{value}</div>
+      <div className="mt-1 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{value}</div>
       {sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}
     </div>
   );
@@ -105,7 +106,7 @@ export function ErrorBox({ error, onRetry }) {
 /** "3 giờ trước" cho thời điểm gần, ngày giờ đầy đủ cho thời điểm xa. */
 export function ago(s) {
   if (!s) return '';
-  const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+  const t = parseUtc(s);
   if (!Number.isFinite(t)) return s;
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return 'vừa xong';

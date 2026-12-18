@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import { getSetting } from '@/server/db';
 import { cheapestModelPromo } from '@/server/billing';
 import Billing from './Billing';

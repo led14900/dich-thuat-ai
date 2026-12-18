@@ -183,6 +183,8 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
   .reveal, .price-bar, .h-bar { transition: none !important; }
   .icon-tile::after, .shine::after, .blob { display: none; }
   .scan-beam, .net-flow { display: none; }
+  /* Thanh tiến độ không xác định: đứng yên một đoạn mờ ở đầu thay vì chạy (hoặc trượt ra ngoài khung). */
+  .progress-indeterminate::after { animation: none; transform: none; width: 35%; opacity: .6; }
 }
 
 /* Thanh điều hướng dưới cùng trên điện thoại chừa chỗ vùng an toàn (iPhone có tai thỏ/thanh home). */

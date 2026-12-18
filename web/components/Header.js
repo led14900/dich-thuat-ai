@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { currentUser } from '@/server/session';
+import { currentUser } from '@/components/currentUser.server';
 import { BRAND, credit } from './format';
 import SignOutButton from './SignOutButton';
 import LogoMark from './LogoMark';
 import { IconWallet } from './Icons';
 import HeaderNavLinks from './HeaderNavLinks';
 
-export function Logo() {
+function Logo() {
   return (
     <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-bold text-ink" aria-label={`${BRAND}, trang chủ`}>
       <LogoMark size={32} />

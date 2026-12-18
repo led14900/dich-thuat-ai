@@ -61,10 +61,6 @@ export async function listCabinSessions(userId) {
   return (all || []).sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')));
 }
 
-export async function getCabinSession(userId, id) {
-  return runTx(userId, 'readonly', (s) => s.get(id));
-}
-
 export async function deleteCabinSession(userId, id) {
   return runTx(userId, 'readwrite', (s) => s.delete(id));
 }

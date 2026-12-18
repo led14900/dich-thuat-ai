@@ -18,7 +18,7 @@ function CopyButton({ text, label }) {
   }
   return (
     <button type="button" onClick={copy} aria-label={`Chép ${label}`} title={ok === false ? 'Trình duyệt chặn chép, hãy gõ tay' : undefined}
-      className="ml-2 inline-flex min-h-8 items-center rounded-md border border-line px-2 text-xs font-medium text-muted hover:text-ink">
+      className="ml-2 inline-flex min-h-10 items-center rounded-md border border-line px-2.5 text-xs font-medium text-muted hover:text-ink">
       <span aria-live="polite">{ok ? 'Đã chép' : ok === false ? 'Lỗi chép, gõ tay' : 'Chép'}</span>
     </button>
   );
@@ -167,8 +167,8 @@ export default function Topup({ onPaid, email }) {
               </button>
             ))}
           </div>
-          <div className="mt-3 flex items-center gap-2">
-            <input className="input min-w-0" inputMode="numeric" aria-label="Số tiền nạp (đồng)" value={amountText} placeholder="Nhập số tiền"
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input className="input min-w-0 flex-1 basis-40" inputMode="numeric" aria-label="Số tiền nạp (đồng)" value={amountText} placeholder="Nhập số tiền"
               onChange={e => setAmountText(e.target.value.replace(/\D/g, '').slice(0, 12))} />
             <span className="whitespace-nowrap text-sm text-muted">{amount.toLocaleString('vi-VN')}đ ≈ {toCredit(amount, 2)} credit</span>
           </div>
