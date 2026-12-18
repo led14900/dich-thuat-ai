@@ -268,4 +268,12 @@ Chỉ sửa các file trong danh sách của mình. Cần đổi file của bên
 
 _(Agent ghi vào đây, kèm tên agent và ngày. Opus quyết định.)_
 
-- Kết quả Giai đoạn 0: _chưa có_
+- **Kết quả Giai đoạn 0, phần 1 (Opus, 18/12/2026):** `GET /v1/live/models` với khoá thật.
+  - `google/gemini-4-live-translate`:
+    - kind `translate`, STABLE, **$0.0368/phút**;
+    - 70 giọng (trong `options.voices`);
+    - 78 mã ngôn ngữ (trong `options.languages`). Tiếng Trung là `zh-Hans` / `zh-Hant`, tiếng Bồ Đào Nha là `pt-BR` / `pt-PT`. Đã sửa `protocol.js` theo.
+  - `google/gemini-3.5-live-translate-preview`: $0.0368/phút, UNSTABLE, không có giọng.
+  - `google/gemini-transcribe-live-1`: $0.0065/phút (dùng cho giai đoạn 2, chế độ phụ đề).
+  - Hội thoại (`gemini-live-1`…): $0.0225/phút.
+  - Còn phải dò bằng phiên thật: các câu (a) cộng dồn hay từng mẩu, và (e) `media_end`.

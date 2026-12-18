@@ -22,14 +22,14 @@ const CABIN_SOURCES = ['mic', 'tab'];
 
 /**
  * Ngôn ngữ đích. [mã gửi lên Google (target_language_code), tên tiếng Việt].
- * Mã zh / zh-Hant cần xác nhận ở Giai đoạn 0 qua GET /v1/live/models (options của model dịch);
- * nếu khác, agent A báo lại để sửa đúng chỗ này.
+ * Mã đã đối chiếu với options.languages của google/gemini-4-live-translate (GET /v1/live/models,
+ * 18/12/2026: 78 mã). Relay vẫn phải kiểm tra lại với danh sách lấy lúc chạy.
  */
 const CABIN_LANGUAGES = [
-  ['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['zh', 'Tiếng Trung giản thể'], ['zh-Hant', 'Tiếng Trung phồn thể'],
+  ['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['zh-Hans', 'Tiếng Trung giản thể'], ['zh-Hant', 'Tiếng Trung phồn thể'],
   ['ja', 'Tiếng Nhật'], ['ko', 'Tiếng Hàn'], ['fr', 'Tiếng Pháp'], ['de', 'Tiếng Đức'], ['es', 'Tiếng Tây Ban Nha'],
   ['ru', 'Tiếng Nga'], ['th', 'Tiếng Thái'], ['id', 'Tiếng Indonesia'], ['lo', 'Tiếng Lào'], ['km', 'Tiếng Khmer'],
-  ['pt', 'Tiếng Bồ Đào Nha'], ['it', 'Tiếng Ý'], ['ar', 'Tiếng Ả Rập'], ['hi', 'Tiếng Hindi'],
+  ['pt-BR', 'Tiếng Bồ Đào Nha'], ['it', 'Tiếng Ý'], ['ar', 'Tiếng Ả Rập'], ['hi', 'Tiếng Hindi'],
 ];
 
 /** Âm thanh: client gửi PCM16 mono 16 kHz, mỗi khung 40–100 ms; relay trả PCM16 mono 24 kHz. */
