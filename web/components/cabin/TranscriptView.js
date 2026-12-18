@@ -56,36 +56,16 @@ export default function TranscriptView({
   return (
     <section className="card relative overflow-hidden" aria-label="Bản dịch trực tiếp">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2.5 sm:px-5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-ink">Nội dung phiên dịch</h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="whitespace-nowrap text-sm font-semibold text-ink">Nội dung phiên dịch</h2>
           {hasContent && (
-            <span className="badge bg-accent/10 text-accent-deep tabular-nums">
+            <span className="badge bg-accent/10 text-accent-deep tabular-nums max-sm:hidden">
               {pairs.length} đoạn
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Điện thoại: chuyển nhanh giữa Xếp chồng / Bản dịch / Câu gốc */}
-          <div className="inline-flex rounded-lg border border-line bg-white p-0.5 text-xs md:hidden" role="tablist" aria-label="Chế độ xem trên điện thoại">
-            {[
-              ['both', 'Cả hai'],
-              ['translated', 'Bản dịch'],
-              ['source', 'Câu gốc'],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={mobileTab === key}
-                onClick={() => setMobileTab(key)}
-                className={`min-h-9 rounded-md px-2.5 font-medium transition-colors ${mobileTab === key ? 'bg-ink text-white' : 'text-muted'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
+        <div className="ml-auto flex items-center gap-2">
           {isActive && onStop && (
             <button
               type="button"
@@ -95,7 +75,7 @@ export default function TranscriptView({
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
             >
               <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />
-              {stopping ? 'Đang dừng…' : 'Dừng phiên'}
+              {stopping ? 'Đang dừng…' : <><span className="sm:hidden">Dừng</span><span className="hidden sm:inline">Dừng phiên</span></>}
             </button>
           )}
 
@@ -103,17 +83,39 @@ export default function TranscriptView({
             <button
               type="button"
               onClick={onOpenFullscreen}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-paper"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition-colors hover:bg-paper"
               title="Mở chế độ phụ đề cỡ lớn toàn màn hình"
+              aria-label="Phụ đề toàn màn hình"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
                 <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
               </svg>
               <span className="hidden sm:inline">Phụ đề toàn màn hình</span>
-              <span className="sm:hidden">Chiếu</span>
+              {/* Đang chạy trên điện thoại hẹp: chỉ để biểu tượng, nhường chỗ cho nút Dừng */}
+              <span className={isActive ? 'hidden min-[400px]:inline sm:hidden' : 'sm:hidden'}>Chiếu</span>
             </button>
           )}
+        </div>
+
+        {/* Điện thoại: chuyển nhanh giữa Xếp chồng / Bản dịch / Câu gốc */}
+        <div className="order-last grid w-full grid-cols-3 rounded-lg border border-line bg-white p-0.5 text-xs md:hidden" role="tablist" aria-label="Chế độ xem trên điện thoại">
+          {[
+            ['both', 'Cả hai'],
+            ['translated', 'Bản dịch'],
+            ['source', 'Câu gốc'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === key}
+              onClick={() => setMobileTab(key)}
+              className={`min-h-9 rounded-md px-2.5 font-medium transition-colors ${mobileTab === key ? 'bg-ink text-white' : 'text-muted'}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
