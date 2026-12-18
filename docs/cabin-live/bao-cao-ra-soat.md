@@ -36,3 +36,12 @@ Gộp `cabin-backend` (GPT-6.3 Astra, xhigh, 44 lượt) và `cabin-frontend` (G
 - Chạy probe với ProxyAI thật để xác nhận kiểu chữ trả về, `finished` và `media_end`.
 - Thử một phiên thật bằng micro trên điện thoại và trên Chrome máy tính (âm thanh tab).
 - "Tạm tắt mic" quá `cabin_idle_seconds` (mặc định 120 giây) thì phiên tự dừng: đúng thiết kế để tránh tính tiền khi quên, nhưng chưa có dòng nhắc trên giao diện.
+
+## Cập nhật 18/12: chuyển sang phiên dịch theo câu
+
+- Bỏ model dịch đồng thời `gemini-4-live-translate` (ra từng cụm 2–3 giây; ứng dụng Android cũng đã bỏ). Mặc định mới: `google/gemini-live-1` (0,0225 USD/phút), database cũ đang chọn model `*-live-translate` được tự đổi khi khởi động.
+- Setup giống ứng dụng Android: `system_instruction` phiên dịch nối tiếp (chỉ dịch, không trả lời; im lặng nếu đã đúng ngôn ngữ đích, hoặc đọc lại khi bật "echo"), `automatic_activity_detection.silence_duration_ms=600`, `language_code` BCP-47 của ngôn ngữ đích (bỏ với Trung phồn thể, Lào, Khmer, Ả Rập), `thinking_level` thấp nhất model nhận (`minimal` cho live-1, `low` cho duplex, không gửi cho 3.8-live).
+- Quản trị chỉ cho chọn model Live loại hội thoại. Nhãn trạng thái đọc trường `stage` của ProxyAI.
+- Nối lại: ProxyAI báo phiên cũ vẫn đang mở (`session_in_use` / "already connected") thì mở phiên mới không dùng `session_token`.
+- Giao diện: sửa lỗi hàng điều khiển bị bóp (class `lg:col-span-*` dính liền biến nên Tailwind không sinh); bố cục 12 cột chuyển sang từ 1280 px, dưới đó 2 cột.
+- `scripts/probe-live.js` gửi đúng khung setup relay dùng (đổi model bằng `CABIN_PROBE_MODEL`).

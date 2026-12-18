@@ -29,7 +29,7 @@ const SETTING_FIELDS = [
 ];
 
 const KIND_LABEL = {
-  translate: 'Dịch trực tiếp',
+  translate: 'Dịch đồng thời (không dùng)',
   transcribe: 'Chép lời',
   conversation: 'Hội thoại',
 };
@@ -77,7 +77,7 @@ export default function CabinTab() {
       const st = d.settings || {};
       const nextForm = {
         cabin_enabled: String(st.cabin_enabled ?? '1') === '1' ? '1' : '0',
-        cabin_model: String(st.cabin_model || 'google/gemini-4-live-translate'),
+        cabin_model: String(st.cabin_model || 'google/gemini-live-1'),
         cabin_markup: String(st.cabin_markup ?? '1'),
         cabin_max_minutes: String(st.cabin_max_minutes ?? '60'),
         cabin_max_sessions: String(st.cabin_max_sessions ?? '3'),
@@ -109,7 +109,8 @@ export default function CabinTab() {
   }, [active.length, page, load]);
 
   const selectedModel = models.find((m) => m.id === (form?.cabin_model || data?.settings?.cabin_model));
-  const translateModels = models.filter((m) => m.kind === 'translate');
+  // Phiên dịch theo câu chạy trên model hội thoại.
+  const translateModels = models.filter((m) => m.kind === 'conversation');
   const markupVal = form ? parseDec(form.cabin_markup) : NaN;
   const pricePerMinMicro = selectedModel && Number.isFinite(markupVal) && markupVal > 0
     ? Math.round(Number(selectedModel.usd_per_minute || 0) * markupVal * 1e6)
@@ -204,7 +205,7 @@ export default function CabinTab() {
           {
             label: 'Model Live có sẵn',
             value: num(models.length),
-            sub: `${num(translateModels.length)} model dịch trực tiếp`,
+            sub: `${num(translateModels.length)} model phiên dịch`,
             icon: '🧠',
           },
           {
@@ -324,8 +325,8 @@ export default function CabinTab() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-xs font-semibold text-ink">{m.id}</span>
                             {isCurrent && <span className="badge bg-accent/15 text-accent-deep">đang chọn</span>}
-                            {m.status && m.status !== 'STABLE' && (
-                              <span className="badge bg-amber-50 text-amber-800">{m.status}</span>
+                            {(m.stage || m.status) && (m.stage || m.status) !== 'STABLE' && (
+                              <span className="badge bg-amber-50 text-amber-800">{(m.stage || m.status)}</span>
                             )}
                           </div>
                         </td>
@@ -428,7 +429,7 @@ export default function CabinTab() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${id}-model`} className="label">Model dịch trực tiếp</label>
+                  <label htmlFor={`${id}-model`} className="label">Model phiên dịch theo câu</label>
                   {translateModels.length > 0 ? (
                     <select
                       id={`${id}-model`}

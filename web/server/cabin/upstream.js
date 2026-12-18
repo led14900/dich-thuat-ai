@@ -92,7 +92,9 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
           break;
         case 'error':
           // ProxyAI gửi error trước mã đóng. Chờ mã thật (1011 có thể nối lại).
-          inUse = m.code === 'session_in_use';
+          // Nối lại bằng token có lúc báo phiên cũ vẫn đang mở: mở phiên mới, bỏ token.
+          inUse = m.code === 'session_in_use' || /already connected/i.test(String(m.error ?? m.message ?? ''));
+          if (inUse) token = null;
           errored = true;
           connected = false;
           clock.clearTimeout(timer);
@@ -110,7 +112,7 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
       // Không thử lại lỗi cấu hình, khoá hoặc kích thước khung với cùng setup.
       const permanent = [1007, 1008, 1009].includes(code) && !inUse;
       if (permanent || retries >= BACKOFF.length) return failed();
-      if (!goAway && code !== 1011 && !retries) return failed();
+      if (!goAway && !inUse && code !== 1011 && !retries) return failed();
       if (!goAway && !retries) reconnecting();
       timer = clock.setTimeout(guard(connect), BACKOFF[retries++]);
     }));

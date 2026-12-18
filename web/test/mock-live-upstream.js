@@ -3,12 +3,12 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const MODEL = 'google/gemini-4-live-translate';
+const MODEL = 'google/gemini-live-1';
 
 async function mockLive(port) {
   const mock = {
     models: [{
-      id: MODEL, kind: 'translate', usd_per_minute: 0.0368,
+      id: MODEL, kind: 'conversation', usd_per_minute: 0.0368, thinking_levels: ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'],
       options: { voices: ['Puck', 'Kore'], languages: ['vi', 'en', 'ja', 'zh-Hans'] },
     }],
     requests: 0, setups: [], connections: [], errors: 0, pauseSetup: false, overlapping: false,

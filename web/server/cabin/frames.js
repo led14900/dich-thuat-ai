@@ -10,14 +10,39 @@ function validStart(m) {
     (m.voice === undefined || typeof m.voice === 'string');
 }
 
+/** Tên tiếng Anh cho chỉ dẫn và mã giọng nói BCP-47 (chỉ những mã Live nhận). */
+const TARGET = {
+  vi: ['Vietnamese', 'vi-VN'], en: ['English', 'en-US'], 'zh-Hans': ['Simplified Chinese (Mandarin)', 'cmn-CN'],
+  'zh-Hant': ['Traditional Chinese (Mandarin)'], ja: ['Japanese', 'ja-JP'], ko: ['Korean', 'ko-KR'],
+  fr: ['French', 'fr-FR'], de: ['German', 'de-DE'], es: ['Spanish', 'es-ES'], ru: ['Russian', 'ru-RU'],
+  th: ['Thai', 'th-TH'], id: ['Indonesian', 'id-ID'], lo: ['Lao'], km: ['Khmer'],
+  'pt-BR': ['Brazilian Portuguese', 'pt-BR'], it: ['Italian', 'it-IT'], ar: ['Arabic'], hi: ['Hindi', 'hi-IN'],
+};
+
+function interpreter(language, echo) {
+  return [
+    `You are a professional consecutive interpreter. Translate everything you hear into ${language}.`,
+    'Wait until the speaker finishes a sentence, then speak only its translation, naturally and completely.',
+    'Never answer questions, give opinions, add explanations or talk to the speaker: you only translate.',
+    echo ? `If the speaker already speaks ${language}, repeat the sentence as it is.`
+      : `If the speaker already speaks ${language}, stay silent.`,
+    'Keep names, numbers and technical terms accurate.',
+  ].join(' ');
+}
+
 // Dựng mới hoàn toàn; không chuyển model, chỉ dẫn, glossary hay trường lạ của trình duyệt.
-function makeSetup(m, model, { voices, languages }) {
+function makeSetup(m, model, { voices, languages, thinking }) {
   if (!languages.some(([code]) => code === m.target_lang)) return null;
+  const [language, speech] = TARGET[m.target_lang] ?? [];
+  if (!language) return null;
   const setup = {
     type: 'setup', model, input_modalities: ['audio'], output_modalities: ['audio'],
-    translation: { target_language_code: m.target_lang, echo_target_language: m.echo === true },
+    system_instruction: interpreter(language, m.echo === true),
+    automatic_activity_detection: { silence_duration_ms: 600 },
     session_resumption: true,
   };
+  if (speech) setup.language_code = speech;
+  if (thinking) setup.thinking_level = thinking;
   if (m.voice && voices.length) {
     if (!voices.includes(m.voice)) return null;
     setup.voice = m.voice;

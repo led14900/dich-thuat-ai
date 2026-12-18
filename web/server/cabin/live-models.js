@@ -57,9 +57,13 @@ function options(list, key) {
   return list.map(o => typeof o === 'string' ? o : o?.[key]).filter(o => typeof o === 'string' && o);
 }
 
-/** Chốt cùng một đơn giá và tập lựa chọn cho /config và cho relay. */
+/**
+ * Chốt cùng một đơn giá và tập lựa chọn cho /config và cho relay.
+ * Cabin chạy kiểu phiên dịch theo câu bằng model hội thoại (như ứng dụng Android);
+ * model dịch đồng thời (kind translate) ra từng cụm 2–3 giây nên không dùng.
+ */
 function quote(models, settings) {
-  const model = models.find(m => m.id === settings.cabin_model && m.kind === 'translate');
+  const model = models.find(m => m.id === settings.cabin_model && m.kind === 'conversation');
   const usd = model?.usd_per_minute;
   if (typeof usd !== 'number' && typeof usd !== 'string') return null;
   const price = Math.round(Number(usd) * Number(settings.cabin_markup) * MICRO);
@@ -68,7 +72,10 @@ function quote(models, settings) {
   const codes = options(model.options?.languages, 'code');
   const languages = model.options?.languages == null ? CABIN_LANGUAGES :
     CABIN_LANGUAGES.filter(([code]) => codes.includes(code));
-  return { credit_micro_per_min: price, voices, languages };
+  const levels = options(model.thinking_levels, 'level').map(l => l.toLowerCase());
+  // Mức suy nghĩ thấp nhất model nhận; gemini-3.8-live không nhận trường này.
+  const thinking = ['minimal', 'low'].find(l => levels.includes(l)) ?? null;
+  return { credit_micro_per_min: price, voices, languages, thinking };
 }
 
 module.exports = { liveUrl, authHeaders, liveModels, quote };

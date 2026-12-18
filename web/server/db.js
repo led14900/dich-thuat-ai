@@ -145,7 +145,7 @@ const DEFAULT_SETTINGS = {
   // Giờ máy chủ giữ bản dịch chờ trình duyệt tải về (và giữ file gốc của job dừng giữa chừng).
   result_ttl_hours: '24',
   cabin_enabled: '1',
-  cabin_model: 'google/gemini-4-live-translate',
+  cabin_model: 'google/gemini-live-1',
   cabin_markup: '1',
   cabin_max_minutes: '60',
   cabin_max_sessions: '3',
@@ -297,6 +297,9 @@ function migrate(db) {
     db.prepare("UPDATE settings SET value = ? WHERE key = 'signup_bonus_micro' AND value = ?").run(String(5 * MICRO), String(Math.round(0.5 * MICRO)));
     db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('bonus_5_applied', '1')").run();
   }
+
+  // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.
+  db.prepare("UPDATE settings SET value = 'google/gemini-live-1' WHERE key = 'cabin_model' AND value IN ('google/gemini-4-live-translate', 'google/gemini-3.5-live-translate-preview')").run();
 }
 
 let db;

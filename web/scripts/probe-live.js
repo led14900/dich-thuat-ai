@@ -7,8 +7,10 @@
 require('../server/env').loadEnv();
 const fs = require('node:fs');
 const WebSocket = require('ws');
+const { quote } = require('../server/cabin/live-models');
+const { makeSetup } = require('../server/cabin/frames');
 
-const MODEL = 'google/gemini-4-live-translate';
+const MODEL = process.env.CABIN_PROBE_MODEL || 'google/gemini-live-1';
 const KEY = process.env.AI_API_KEY;
 let RATE = 16000;
 const SAMPLE = 'Xin chào các bạn. Hôm nay chúng ta bàn về kế hoạch kinh doanh quý một và ngân sách quảng cáo cho sản phẩm mới.';
@@ -65,9 +67,17 @@ async function main() {
   const res = await fetch(`${live}/models`, { headers, signal: AbortSignal.timeout(10000), redirect: 'error' });
   if (!res.ok) throw new Error();
   const body = await res.json();
-  for (const { id, kind, usd_per_minute, options } of body.data || body.models || body) {
-    print({ id, kind, usd_per_minute, options });
+  const models = body.data || body.models || body;
+  for (const { id, kind, usd_per_minute, stage } of models) print({ id, kind, usd_per_minute, stage });
+  // Đúng khung setup relay gửi: phiên dịch theo câu sang tiếng Anh.
+  const offer = quote(models, { cabin_model: MODEL, cabin_markup: '1' });
+  const setup = offer && makeSetup({ target_lang: 'en' }, MODEL, offer);
+  if (!setup) {
+    console.error('Không có model hội thoại', MODEL, 'trong /v1/live/models.');
+    process.exitCode = 1;
+    return;
   }
+  print(setup);
 
   const ws = new WebSocket(live.replace(/^http/, 'ws'), { headers, handshakeTimeout: 10000 });
   const send = frame => {
@@ -79,10 +89,7 @@ async function main() {
     console.error('Quá thời gian dò Live.');
     ws.terminate();
   }, 40000);
-  ws.on('open', () => send({
-    type: 'setup', model: MODEL, input_modalities: ['audio'], output_modalities: ['audio'],
-    translation: { target_language_code: 'en', echo_target_language: false }, session_resumption: true,
-  }));
+  ws.on('open', () => send(setup));
   ws.on('message', raw => {
     let frame;
     try {

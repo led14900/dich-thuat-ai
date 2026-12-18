@@ -164,8 +164,13 @@ test('Cabin: phiên đủ tiền, dựng setup an toàn, chỉ chuyển đúng a
   assert.equal(mock.connections[0].authorized, true);
   assert.deepEqual(mock.setups[0], {
     type: 'setup', model: MODEL, input_modalities: ['audio'], output_modalities: ['audio'],
-    translation: { target_language_code: 'en', echo_target_language: true }, session_resumption: true, voice: 'Puck',
+    system_instruction: mock.setups[0].system_instruction,
+    automatic_activity_detection: { silence_duration_ms: 600 },
+    session_resumption: true, language_code: 'en-US', thinking_level: 'minimal', voice: 'Puck',
   });
+  assert.match(mock.setups[0].system_instruction, /consecutive interpreter.*into English/);
+  assert.match(mock.setups[0].system_instruction, /repeat the sentence/);
+  assert.doesNotMatch(mock.setups[0].system_instruction, /bỏ qua/);
   c.send({ ...AUDIO, mime_type: 'sai', field: true });
   c.send({ type: 'media_end', field: true });
   const conn = mock.connections[0];
@@ -357,6 +362,24 @@ test('Cabin: gặp lỗi xác thực 1008 khi đang nối lại, không thử l�
   assert.equal(mock.setups.length, 2);
 });
 
+test('Cabin: nối lại bằng token báo phiên cũ còn mở thì mở phiên mới không token', async () => {
+  const c = await open();
+  mock.pauseSetup = true;
+  mock.connections[0].ws.close(1011);
+  await c.next('reconnecting');
+  await clock.advance(1000);
+  await until(() => mock.setups.length === 2);
+  assert.equal(mock.setups[1].session_token, 'token-mock');
+  mock.connections[1].send({ type: 'error', code: 'invalid_request', error: 'session is already connected' });
+  mock.connections[1].ws.close(1008);
+  mock.pauseSetup = false;
+  await until(() => clock.pending(2000));
+  await clock.advance(2000);
+  await until(() => mock.setups.length === 3);
+  assert.equal('session_token' in mock.setups[2], false);
+  await c.next('resumed');
+});
+
 test('Cabin: hết phút đã trả trong lúc nối lại, huỷ lần mở tiếp theo', async () => {
   setBalance(PRICE);
   const c = await open();
@@ -528,10 +551,16 @@ test('Cabin: cài đặt chỉ nhận khoá hợp lệ, model dịch có giá v�
     assert.deepEqual(cabinSettings(), before);
   }
   assert.equal(await updateSettings({ cabin_markup: 1.5 }), null);
-  const offer = quote([{ id: MODEL, kind: 'translate', usd_per_minute: 0.0368 }], cabinSettings());
+  const offer = quote([{ id: MODEL, kind: 'conversation', usd_per_minute: 0.0368 }], cabinSettings());
   assert.equal(offer.credit_micro_per_min, 55200);
-  assert.equal('voice' in makeSetup({ ...START, voice: 'Puck' }, MODEL, offer), false);
-  assert.equal(quote([{ id: MODEL, kind: 'translate' }], before), null);
+  const plain = makeSetup({ ...START, voice: 'Puck', target_lang: 'lo' }, MODEL, offer);
+  assert.equal('voice' in plain, false);
+  // Model không có thinking_levels (gemini-3.8-live) và ngôn ngữ Live không nhận language_code.
+  assert.equal('thinking_level' in plain, false);
+  assert.equal('language_code' in plain, false);
+  assert.match(plain.system_instruction, /into Lao.*stay silent/);
+  assert.equal(quote([{ id: MODEL, kind: 'conversation' }], before), null);
+  assert.equal(quote([{ id: MODEL, kind: 'translate', usd_per_minute: 1 }], before), null);
   assert.equal(quote([{ id: MODEL, kind: 'transcribe', usd_per_minute: 1 }], before), null);
   assert.equal(await updateSettings({ cabin_enabled: false }), null);
   const c = await client(port, auth);

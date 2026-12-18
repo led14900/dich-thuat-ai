@@ -35,7 +35,7 @@ async function updateSettings(body) {
   }
   return tx(() => {
     if (models && !quote(models, { ...cabinSettings(), ...changes })) {
-      return 'Cần chọn model dịch trực tiếp có giá và hệ số hợp lệ.';
+      return 'Cần chọn model Live hội thoại có giá và hệ số hợp lệ.';
     }
     for (const [key, value] of Object.entries(changes)) setSetting(key, value);
     return null;
