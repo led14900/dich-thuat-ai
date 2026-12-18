@@ -5,7 +5,7 @@ Gửi giọng nói qua WebSocket và nhận lại giọng nói hoặc chữ gầ
 **Base URL:** `https://par.airender.vn/v1`  
 Cập nhật: 18/12/2026
 
-> **Mới:** `gemini-live-1` và `gemini-live-duplex-1` (song công: vừa nghe vừa nói, như gọi điện). Hai model chỉ trả lời bằng giọng nói và không nhận `thinking_level`. Danh sách model khóa đang dùng được: `GET /v1/live/models`.
+> **Mới:** `gemini-live-1` và `gemini-live-duplex-1` (song công: vừa nghe vừa nói, như gọi điện). Hai model chỉ trả lời bằng giọng nói và nhận `thinking_level`; `gemini-live-duplex-1` chỉ nhận giọng nói (micro), không nhận chữ gõ. Danh sách model khóa đang dùng được: `GET /v1/live/models`.
 
 ## Mục lục
 - [Bắt đầu](#bắt-đầu)
@@ -48,7 +48,7 @@ Khóa: header `Authorization: Bearer par_…` (hoặc `x-goog-api-key`); trình 
 | Model | Loại | Vào | Ra | Cấu hình riêng |
 | --- | --- | --- | --- | --- |
 | `gemini-3.8-live, gemini-3.8-live-extended-thinking, gemini-3.1-flash-live-preview` | Hội thoại giọng nói (voice agent) | text · audio · image | audio | tools, google_search, voice, language_code, thinking_level (chỉ extended-thinking và 3.1 flash), VAD… |
-| `gemini-live-1, gemini-live-duplex-1` | Hội thoại giọng nói thế hệ mới; duplex: song công, vừa nghe vừa nói | text · audio · image | audio | tools, voice, system_instruction, VAD (cả thủ công), activity_handling, session_resumption; language_code, độ nhạy VAD, media_resolution được nhận nhưng không gửi lên Google; không có thinking_level, không trả lời bằng TEXT |
+| `gemini-live-1, gemini-live-duplex-1` | Hội thoại giọng nói thế hệ mới; duplex: song công, vừa nghe vừa nói, chỉ nhận giọng nói | text · audio · image | audio | tools, google_search, voice, system_instruction, thinking_level (live-1: minimal · low · medium · high; duplex: low · medium · high), VAD (cả thủ công), activity_handling, session_resumption; chỉ trả lời bằng giọng nói; duplex không nhận khung text |
 | `gemini-4-live-translate, gemini-3.5-live-translate-preview` | Dịch trực tiếp giọng nói → giọng nói | audio (text, image) | audio | translation (bắt buộc), voice, system_instruction, VAD, activity_handling, session_resumption |
 | `gemini-transcribe-live-1, gemini-3.5-transcribe-live` | Chép lời thời gian thực | audio (text, image) | text | transcription, VAD, activity_handling, session_resumption, context_window_compression |
 
@@ -265,7 +265,7 @@ asyncio.run(main())
 | `system_instruction` | "Trả lời ngắn gọn." | tất cả | Chỉ dẫn hệ thống. |
 | `voice` | "Zephyr", "Kore", "Puck"… | hội thoại, dịch | Giọng đọc; bỏ trống = giọng mặc định của model. |
 | `language_code` | "vi-VN" | hội thoại | Ngôn ngữ giọng nói (BCP-47). |
-| `thinking_level` | low · medium · high (extended-thinking); minimal · low · medium · high (3.1 flash) | gemini-3.8-live-extended-thinking, gemini-3.1-flash-live-preview | Mức suy nghĩ trước khi nói. gemini-3.8-live không nhận trường này (lỗi "Thinking level is not supported for this model"). Mức của từng model: thinking_levels trong GET /v1/live/models. |
+| `thinking_level` | low · medium · high (extended-thinking, live-duplex-1); minimal · low · medium · high (3.1 flash, live-1) | gemini-3.8-live-extended-thinking, gemini-3.1-flash-live-preview, gemini-live-1, gemini-live-duplex-1 | Mức suy nghĩ trước khi nói. gemini-3.8-live không nhận trường này (lỗi "Thinking level is not supported for this model"). Mức của từng model: thinking_levels trong GET /v1/live/models. |
 | `media_resolution` | low · medium · high | hội thoại | Độ phân giải ảnh / khung hình gửi vào (mặc định medium). Model chép lời bỏ qua trường này. |
 | `tools` | [{name, description, parameters, behavior?}] | hội thoại | Function calling; behavior "NON_BLOCKING" = chạy nền, model nói tiếp. |
 | `google_search` | true | hội thoại | Cho model tra Google. |
@@ -277,7 +277,7 @@ asyncio.run(main())
 | `interim_transcript_timestamp_enabled` | true | chép lời | Thêm mốc thời gian cho bản chép tạm. |
 | `session_resumption · session_token` | true · "<token>" | tất cả | Bật để nhận session_token; nối lại phiên bằng session_token ở setup mới, cùng khóa API đã mở phiên. |
 
-Trường không dùng được với loại model đó trả lỗi invalid_request (mã đóng 1007). Model dịch không nhận media_resolution, thinking_level, context_window_compression, tools, google_search và language_code; model chép lời không nhận voice, tools, thinking_level và language_code; gemini-3.8-live, gemini-live-1, gemini-live-duplex-1 không nhận thinking_level; gemini-live-1 và gemini-live-duplex-1 chỉ trả lời bằng giọng nói (response_modalities TEXT bị từ chối). Các model Live hiện có không nhận proactive_audio, proactive_video, enable_affective_dialog, turn_coverage. Lỗi cấu hình không tính tiền và không làm tài khoản bị nghỉ. Tên trường viết snake_case hoặc camelCase đều được, nhưng không gửi cùng một trường hai lần.
+Trường không dùng được với loại model đó trả lỗi invalid_request (mã đóng 1007). Model dịch không nhận media_resolution, thinking_level, context_window_compression, tools, google_search và language_code; model chép lời không nhận voice, tools, thinking_level và language_code; gemini-3.8-live không nhận thinking_level; gemini-live-1 và gemini-live-duplex-1 chỉ trả lời bằng giọng nói (output_modalities ["text"] bị từ chối); gemini-live-duplex-1 không nhận khung text (lỗi "Text and discrete content inputs are not supported for this model"). Các model Live hiện có không nhận proactive_audio, proactive_video, enable_affective_dialog, turn_coverage. Lỗi cấu hình không tính tiền và không làm tài khoản bị nghỉ. Tên trường viết snake_case hoặc camelCase đều được, nhưng không gửi cùng một trường hai lần.
 
 ### Chép lời: trường transcription
 
@@ -354,6 +354,7 @@ Trên /v1/live lỗi đến dưới dạng khung {"type": "error", "code", "erro
 | `... không hỗ trợ ...` / `invalid_request` | Trường không thuộc loại model (bảng Các model Live) | Bỏ trường đó |
 | `model_not_available` | Model đã bỏ (`gemini-4-live`, `genie-4`…) | Dùng `gemini-3.8-live` |
 | `response modalities` / `TEXT` với `gemini-live-1`, `gemini-live-duplex-1` | Hai model này chỉ trả lời bằng giọng nói | Đặt `output_modalities: ["audio"]` (SDK của Google: `response_modalities: ["AUDIO"]`) |
+| `Text and discrete content inputs are not supported for this model.` | Gửi khung `text` cho `gemini-live-duplex-1` | Model song công chỉ nhận giọng nói: gửi `audio`, đặt `input_modalities: ["audio"]` |
 | `session_in_use` / `session is already connected to an existing client` | Nối lại phiên bằng `session_token` khi kết nối cũ còn mở | Đóng hẳn WebSocket cũ (gửi `{"type":"close"}`) rồi mới nối lại; mỗi `session_token` chỉ dùng cho một kết nối |
 
 Sau lỗi, phiên đóng (mã đóng 1007 hoặc 1011). Sửa cấu hình rồi mở phiên mới; **đừng thử lại nguyên cấu hình cũ**.
