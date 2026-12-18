@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { credit, dt, LEDGER_KIND } from '@/components/format';
+import { balance, price, dt, LEDGER_KIND } from '@/components/format';
 import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
 import Pager from '@/components/Pager';
@@ -66,7 +66,7 @@ export default function Billing({ vndPerCredit, promo }) {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card p-6">
           <p className="text-sm text-muted">Số dư hiện tại</p>
-          <p className="mt-1 text-4xl font-bold text-accent-dark">{credit(d.user.balance_micro)}</p>
+          <p className="mt-1 text-4xl font-bold text-accent-dark">{balance(d.user.balance_micro, { unit: false })}</p>
           <p className="mt-1 text-sm text-muted">credit · 1 credit = 1 USD dùng dịch{vndPerCredit ? ` · nạp ${vndPerCredit.toLocaleString('vi-VN')}đ / credit` : ''}</p>
           <Link href="/app" className="btn-accent mt-5">Dịch tài liệu</Link>
         </div>
@@ -102,7 +102,7 @@ export default function Billing({ vndPerCredit, promo }) {
                   <div className="text-xs text-muted sm:hidden">{dt(r.created_at)}</div>
                 </td>
                 <td className={`whitespace-nowrap px-4 py-3 align-top sm:px-5 text-right font-semibold ${r.amount_micro < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                  {r.amount_micro > 0 ? '+' : ''}{credit(r.amount_micro)}
+                  {r.amount_micro > 0 ? '+' : ''}{price(r.amount_micro, { unit: false })}
                 </td>
               </tr>
             ))}

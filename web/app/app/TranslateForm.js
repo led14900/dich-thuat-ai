@@ -2,8 +2,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { credit, usd, MODE_LABEL } from '@/components/format';
+import { balance as fmtBalance, price, usd, MODE_LABEL } from '@/components/format';
 import { IconUpload, IconFile, IconChevron, Spinner } from '@/components/Icons';
+import { JOBS_CHANGED } from './JobList';
 
 const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
@@ -142,6 +143,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
         x.onabort = () => reject(new Error('Đã dừng tải lên.'));
         x.send(fd);
       });
+      window.dispatchEvent(new Event(JOBS_CHANGED));
       router.push(`/app/jobs/${data.jobId}`);
     } catch (err) {
       setError(err.message);
@@ -161,12 +163,12 @@ export default function TranslateForm({ models, languages, templates, balance, m
     <form onSubmit={submit} className="card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Dịch tài liệu</h1>
-        <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{credit(balance)} credit</b></span>
+        <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="tablist">
+      <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Cách nhập tài liệu">
         {[['file', 'Tải file lên'], ['text', 'Dán văn bản']].map(([k, l]) => (
-          <button type="button" key={k} onClick={() => { setTab(k); setError(''); }} role="tab" aria-selected={tab === k}
+          <button type="button" key={k} onClick={() => { setTab(k); setError(''); }} aria-pressed={tab === k}
             className={`min-h-10 rounded-md px-4 font-medium transition-colors ${tab === k ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
         ))}
       </div>
@@ -246,7 +248,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
             <label key={m.id} className={`flex items-start gap-3 rounded-lg border p-2.5 text-sm sm:p-3 transition ${!usable(m) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} disabled={!usable(m)} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
               <span className="flex-1">
-                <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{credit(m.page_micro)}/trang</span></span>
+                <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{price(m.page_micro)}/trang</span></span>
                 <span className="block text-xs text-muted">{m.description}{!usable(m) && ' (không đọc được PDF/ảnh)'}</span>
                 <span className="hidden text-xs text-muted sm:block">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
               </span>

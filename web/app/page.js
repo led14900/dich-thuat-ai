@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
 import { getSetting } from '@/server/db';
 import { currentUser } from '@/components/currentUser.server';
-import { credit, usd, BRAND } from '@/components/format';
+import { price, usd, BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';
 import LiveDemo from '@/components/home/LiveDemo';
@@ -199,7 +199,7 @@ export default async function Home() {
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.input_price_per_m)}</td>
                   <td className="hidden px-5 py-4 sm:table-cell">{usd(m.output_price_per_m)}</td>
                   <td className="whitespace-nowrap px-4 py-4 text-right sm:px-5 sm:text-left">
-                    <div className="font-semibold text-accent-dark">~{credit(page)} credit</div>
+                    <div className="font-semibold text-accent-dark">~{price(page)}</div>
                     <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-line sm:ml-0" aria-hidden>
                       <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.min(100, Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100)))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
                     </div>

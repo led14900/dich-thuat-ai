@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { currentUser } from '@/components/currentUser.server';
-import { BRAND, credit } from './format';
+import { BRAND, balance } from './format';
 import SignOutButton from './SignOutButton';
 import LogoMark from './LogoMark';
 import { IconWallet } from './Icons';
@@ -29,9 +29,9 @@ export default async function Header() {
               {/* Trên điện thoại các mục này nằm ở thanh tab dưới cùng (MobileNav). */}
               <HeaderNavLinks isAdmin={!!user.isAdmin} />
               <Link href="/app/billing" className="ml-1 inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-dark"
-                title="Số dư, bấm để nạp thêm" aria-label={`Số dư ${credit(user.balance_micro, 2)} credit, bấm để nạp thêm`}>
+                title="Số dư, bấm để nạp thêm" aria-label={`Số dư ${balance(user.balance_micro)}, bấm để nạp thêm`}>
                 <IconWallet width={16} height={16} />
-                {credit(user.balance_micro, 2)} credit
+                {balance(user.balance_micro)}
               </Link>
               <span className="hidden md:block"><SignOutButton /></span>
             </>

@@ -3,7 +3,7 @@ import { useId } from 'react';
 // Thông tin dùng chung của app Android "Dịch Cabin": logo, link Google Play, danh sách tính năng.
 // Dùng ở banner trang chủ và trang giới thiệu /dich-cabin.
 
-// Khi app đã lên Google Play: dán link vào đây, nút "Sắp có trên Google Play" tự thành "Tải trên Google Play".
+// Khi app đã lên Google Play: dán link vào đây, banner tự hiện nút "Tải trên Google Play" (chưa có link thì chỉ có dòng chữ nhỏ "Sắp có trên Google Play").
 // Ví dụ: 'https://play.google.com/store/apps/details?id=vn.dichcabin.app'
 export const DICH_CABIN_PLAY_URL = '';
 
@@ -37,21 +37,15 @@ export function DichCabinLogo({ size = 64, className = '' }) {
   );
 }
 
-/** Nút Google Play: có link thì mở trang Play, chưa có thì hiện "Sắp có" (không bấm được). */
+/** Nút Google Play: chỉ hiện khi đã có link (chưa có thì không render, tránh nút giả không bấm được). */
 export function DichCabinPlayButton({ className = '' }) {
   const icon = (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 2.8v18.4c0 .5.5.8 1 .6l15.6-9.2c.4-.3.4-.9 0-1.2L5 2.2c-.5-.2-1 .1-1 .6Z" /></svg>
   );
-  if (DICH_CABIN_PLAY_URL) {
-    return (
-      <a href={DICH_CABIN_PLAY_URL} target="_blank" rel="noopener" className={`btn bg-white px-5 py-3 text-base text-[#0B1220] hover:bg-slate-100 ${className}`}>
-        {icon}Tải trên Google Play
-      </a>
-    );
-  }
+  if (!DICH_CABIN_PLAY_URL) return null;
   return (
-    <span className={`btn cursor-default border border-white/25 bg-white/10 px-5 py-3 text-base text-white ${className}`} aria-disabled="true">
-      {icon}Sắp có trên Google Play
-    </span>
+    <a href={DICH_CABIN_PLAY_URL} target="_blank" rel="noopener" className={`btn bg-white px-5 py-3 text-base text-[#0B1220] hover:bg-slate-100 ${className}`}>
+      {icon}Tải trên Google Play
+    </a>
   );
 }

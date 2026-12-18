@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, useId } from 'react';
-import { credit, num } from '@/components/format';
+import { credit, balance, num } from '@/components/format';
 import { api, Dot, vnd } from './ui';
 import UsersTab from './UsersTab';
 import PaymentsTab from './PaymentsTab';
@@ -16,9 +16,9 @@ export default function AdminPanel() {
       <h1 className="text-2xl font-bold">Quản trị</h1>
       {/* Một dòng, không xuống chữ; màn hình hẹp thì vuốt ngang. */}
       <div className="-mx-3 mt-5 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-        <div className="inline-flex rounded-lg border border-line bg-white p-1 text-sm" role="tablist">
+        <div className="inline-flex rounded-lg border border-line bg-white p-1 text-sm" role="group" aria-label="Mục quản trị">
           {tabs.map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k}
+            <button type="button" key={k} onClick={() => setTab(k)} aria-pressed={tab === k}
               className={`min-h-10 shrink-0 whitespace-nowrap rounded-md px-3.5 font-medium sm:px-4 ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}>{l}</button>
           ))}
         </div>
@@ -196,7 +196,7 @@ function SystemOverview({ ov, err }) {
           <Stat label="Job đang chạy" value={num(ov.jobs.active)} sub={`${num(ov.jobs.today)} job hôm nay`} />
           <Stat label="Nạp 30 ngày" value={vnd(ov.payments.monthVnd)} sub={`${num(ov.payments.monthCount)} giao dịch${ov.payments.unmatched ? ` · ${ov.payments.unmatched} chờ gán` : ''}`} />
           <Stat label="Chi phí AI 30 ngày" value={`${credit(ov.jobs.monthCostMicro, 2)} cr`} sub={`${num(ov.jobs.monthUnits)} trang/phần · ${num(ov.jobs.month)} job`} />
-          <Stat label="Credit khách đang giữ" value={credit(ov.users.balanceMicro, 2)} />
+          <Stat label="Credit khách đang giữ" value={balance(ov.users.balanceMicro, { unit: false })} />
           <Stat label="Model đang bật" value={`${num(ov.models.enabled)} / ${num(ov.models.total)}`} sub={`${num(ov.models.vision)} model đọc được ảnh`} />
         </div>
       </section>

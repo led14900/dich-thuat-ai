@@ -2,10 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { credit, dt, STATUS, KIND } from '@/components/format';
+import { price, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 import { listDocIds, deleteDoc, clearDocs } from '@/components/localDocs';
 import Pager from '@/components/Pager';
+
+/** Sự kiện trên window báo danh sách tài liệu vừa đổi (VD vừa gửi tài liệu mới): JobList tải lại ngay. */
+export const JOBS_CHANGED = 'dichai:jobs-changed';
 
 export default function JobList({ userId }) {
   const [jobs, setJobs] = useState(null);
@@ -22,13 +25,17 @@ export default function JobList({ userId }) {
   const wasActive = useRef(false);
 
   useEffect(() => {
-    let alive = true, timer, fails = 0;
+    // Chỉ hỏi lại theo nhịp khi có tài liệu đang chờ/đang dịch (hoặc vừa lỗi mạng). Không có gì chạy thì dừng hẳn,
+    // tải lại khi quay lại tab (focus/visibilitychange) hoặc khi vừa gửi tài liệu mới (sự kiện JOBS_CHANGED).
+    let alive = true, timer, fails = 0, inflight = false, lastAt = 0, stopped = false;
     const load = async () => {
-      let next = 15000;
+      clearTimeout(timer); timer = undefined;
+      inflight = true; lastAt = Date.now();
+      let next = null;
       try {
         const r = await fetch(`/api/jobs?page=${page}&size=${SIZE}`, { cache: 'no-store' });
         // Hết phiên hoặc tài khoản bị khoá: hỏi lại cũng vô ích, nhắc đăng nhập lại.
-        if (r.status === 401 || r.status === 403) { if (alive) setExpired(true); return; }
+        if (r.status === 401 || r.status === 403) { stopped = true; if (alive) setExpired(true); return; }
         if (!r.ok) throw new Error(String(r.status));
         const { jobs, total, active, capped, viewer_id } = await r.json();
         if (!alive) return;
@@ -57,11 +64,27 @@ export default function JobList({ userId }) {
         fails++;
         next = Math.min(60000, 3000 * 2 ** fails);
         if (alive) setFailed(true);
+      } finally {
+        inflight = false;
       }
-      if (alive) timer = setTimeout(load, document.hidden ? Math.max(next, 15000) : next);
+      if (alive && next != null) timer = setTimeout(load, document.hidden ? Math.max(next, 15000) : next);
     };
+    const kick = () => {
+      if (!alive || stopped || inflight || document.hidden) return;
+      if (Date.now() - lastAt < 2000) return; // focus và visibilitychange thường bắn liền nhau
+      load();
+    };
+    const onVisible = () => { if (!document.hidden) kick(); };
     load();
-    return () => { alive = false; clearTimeout(timer); };
+    window.addEventListener('focus', kick);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(JOBS_CHANGED, load);
+    return () => {
+      alive = false; clearTimeout(timer);
+      window.removeEventListener('focus', kick);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(JOBS_CHANGED, load);
+    };
   }, [userId, page, tick, router]);
 
   // Xoá tài liệu khỏi danh sách: xoá nội dung còn trên máy chủ và bản lưu trong trình duyệt này.
@@ -121,7 +144,7 @@ export default function JobList({ userId }) {
                 </div>
                 <div className="mt-1 flex justify-between gap-2 text-xs text-muted">
                   <span>{KIND[j.kind]} · {j.units_done}/{j.units_total} · {dt(j.created_at)}</span>
-                  <span className="shrink-0 whitespace-nowrap">{credit(j.cost_micro)} credit</span>
+                  <span className="shrink-0 whitespace-nowrap">{price(j.cost_micro)}</span>
                 </div>
                 {j.status === 'running' && (
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper">

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { credit } from '@/components/format';
+import { balance } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 
 const PRESETS = [20_000, 50_000, 150_000, 300_000, 500_000];
@@ -154,7 +154,7 @@ export default function Topup({ onPaid, email }) {
       <h2 className="font-bold">Nạp credit bằng chuyển khoản</h2>
       <p className="mt-1 text-xs text-muted">1 credit = {rate.toLocaleString('vi-VN')}đ · Tự động cộng sau khoảng 1 phút</p>
 
-      {paid && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800" role="status">✓ Đã nhận tiền, cộng {credit(paid)} credit. Cảm ơn bạn!</p>}
+      {paid && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800" role="status">✓ Đã nhận tiền, cộng {balance(paid)}. Cảm ơn bạn!</p>}
 
       {!qr ? (
         <>
@@ -195,7 +195,7 @@ export default function Topup({ onPaid, email }) {
             <div><dt className="text-muted">Nội dung (bắt buộc)</dt><dd className="font-mono text-lg font-bold text-accent-dark">{qr.code}<CopyButton text={qr.code} label="nội dung chuyển khoản" /></dd></div>
           </dl>
           {other > 0 && !expired && (
-            <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800" role="status">Vừa nhận khoản nạp khác: +{credit(other)} credit (không đúng số tiền của mã này). Số dư đã cập nhật.</p>
+            <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800" role="status">Vừa nhận khoản nạp khác: +{balance(other)} (không đúng số tiền của mã này). Số dư đã cập nhật.</p>
           )}
           {expired ? (
             <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết nên không theo dõi được tiền về. Nếu đã chuyển khoản, đừng chuyển lần nữa: <a href="/login" className="font-medium underline">đăng nhập lại</a> để xem số dư.</p>

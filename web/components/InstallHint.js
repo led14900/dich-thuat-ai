@@ -11,14 +11,18 @@ const SNOOZE_DAYS = 30;
  *  - Android / máy tính (Chrome, Edge): trình duyệt báo "beforeinstallprompt" → hiện nút Cài, bấm là cài.
  *  - iPhone / iPad: iOS không có sự kiện đó, phải tự vào Chia sẻ → "Thêm vào MH chính"; hiện hướng dẫn.
  * Chỉ hiện trong khu vực đã đăng nhập (/app), chưa cài, và chưa bị đóng trong 30 ngày.
+ * Chỉ chặn (preventDefault) "beforeinstallprompt" ở trang có gợi ý; trang khác để trình duyệt tự hiện thanh cài đặt.
+ * Khi thông báo "Trang web vừa được cập nhật" đang hiện (html[data-update-notice]) thì tạm ẩn để không chồng lên nhau.
  */
 export default function InstallHint() {
   const path = usePathname() || '';
   const [mode, setMode] = useState(null); // 'prompt' | 'ios' | null
   const [iosKind, setIosKind] = useState('iphone'); // 'iphone' | 'ipad' | 'other' (Chrome/Firefox/Edge iOS) | 'inapp' (Facebook, Zalo...)
   const [evt, setEvt] = useState(null);
+  const onApp = path.startsWith('/app');
 
   useEffect(() => {
+    if (!onApp) return;
     const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     let until = 0;
     try { until = Number(localStorage.getItem(KEY) || 0); } catch { /* trình duyệt chặn lưu trữ */ }
@@ -39,9 +43,9 @@ export default function InstallHint() {
     const onInstalled = () => setMode(null);
     window.addEventListener('appinstalled', onInstalled);
     return () => { clearTimeout(t); window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled); };
-  }, []);
+  }, [onApp]);
 
-  if (!mode || !path.startsWith('/app')) return null;
+  if (!mode || !onApp) return null;
   const close = () => {
     try { localStorage.setItem(KEY, String(Date.now() + SNOOZE_DAYS * 864e5)); } catch { /* vẫn đóng */ }
     setMode(null);
@@ -53,7 +57,7 @@ export default function InstallHint() {
   };
 
   return (
-    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-40 mx-auto max-w-md md:top-auto rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
+    <div role="dialog" aria-label="Cài ứng dụng" className="fade-up fixed inset-x-3 [[data-update-notice]_&]:hidden top-[calc(env(safe-area-inset-top)+0.75rem)] z-40 mx-auto max-w-md md:top-auto rounded-xl border border-line bg-white p-4 text-sm shadow-xl md:bottom-6">
       <div className="flex items-start gap-3">
         <img src="/icon-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">

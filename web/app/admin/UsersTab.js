@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { credit, num, dt, LEDGER_KIND } from '@/components/format';
+import { credit, balance, num, dt, LEDGER_KIND } from '@/components/format';
 import Pager from '@/components/Pager';
 import { api, KpiRow, Chips, Panel, Avatar, ErrorBox, ago } from './ui';
 
@@ -41,7 +41,7 @@ export default function UsersTab() {
       <KpiRow loading={!t} items={t ? [
         { label: 'Người dùng', value: num(t.users), sub: `+${num(t.week)} trong 7 ngày`, icon: '👥', tone: 'accent' },
         { label: 'Đăng nhập 7 ngày', value: num(t.active_week), sub: t.users ? `${Math.round(t.active_week / t.users * 100)}% tổng số` : '', icon: '🟢' },
-        { label: 'Credit khách đang giữ', value: credit(t.balance_micro, 2), sub: `${num(t.with_balance)} người còn số dư`, icon: '💳' },
+        { label: 'Credit khách đang giữ', value: balance(t.balance_micro, { unit: false }), sub: `${num(t.with_balance)} người còn số dư`, icon: '💳' },
         { label: 'Đã tiêu (tất cả)', value: `${credit(t.spent_micro, 2)} cr`, sub: 'Chi phí AI đã trừ của khách', icon: '📈' },
         { label: 'Âm credit / bị khoá', value: `${num(t.negative)} / ${num(t.blocked)}`, sub: 'Cần xem lại', icon: '⚠️', tone: t.negative || t.blocked ? 'warn' : 'default' },
       ] : []} />
@@ -72,7 +72,7 @@ export default function UsersTab() {
                 {!d && !err && Array.from({ length: 6 }, (_, k) => <tr key={k} className="border-t border-line"><td colSpan={5} className="px-4 py-3"><div className="skeleton h-4 w-2/3" /></td></tr>)}
                 {d?.users.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted">Không có người dùng nào khớp.</td></tr>}
                 {d?.users.map(u => (
-                  <tr key={u.id} onClick={() => setSel(u)} tabIndex={0} aria-selected={sel?.id === u.id}
+                  <tr key={u.id} onClick={() => setSel(u)} tabIndex={0} aria-current={sel?.id === u.id ? 'true' : undefined}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(u); } }}
                     className={`cursor-pointer border-t border-line hover:bg-paper focus-visible:outline-2 focus-visible:outline-accent ${sel?.id === u.id ? 'bg-accent/5' : ''}`}>
                     <td className="px-4 py-2.5">
@@ -84,7 +84,7 @@ export default function UsersTab() {
                         </div>
                       </div>
                     </td>
-                    <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${u.balance_micro < 0 ? 'text-red-600' : ''}`}>{credit(u.balance_micro)}</td>
+                    <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${u.balance_micro < 0 ? 'text-red-600' : ''}`}>{balance(u.balance_micro, { unit: false })}</td>
                     <td className="hidden px-4 py-2.5 text-right text-muted tabular-nums sm:table-cell">{credit(u.spent_micro)}</td>
                     <td className="hidden px-4 py-2.5 text-right tabular-nums md:table-cell">{u.jobs}</td>
                     <td className="hidden px-4 py-2.5 text-xs text-muted lg:table-cell">{u.last_login_at ? `Đăng nhập ${ago(u.last_login_at)}` : 'Chưa đăng nhập lại'}{u.last_job_at && <div>Dịch {ago(u.last_job_at)}</div>}</td>
@@ -173,7 +173,7 @@ function UserDetail({ user, onChange, onClose }) {
       const r = await api(`/api/admin/users/${user.id}`, { method: 'POST', body: { action: 'adjust', credit: sign * v, note, opId: opRef.current.id } });
       opRef.current = null;
       setAmount(''); setNote('');
-      setMsg({ ok: true, text: `Đã ${sign > 0 ? 'cộng' : 'trừ'} ${v} credit. Số dư mới: ${credit(r.balance_micro)}.` });
+      setMsg({ ok: true, text: `Đã ${sign > 0 ? 'cộng' : 'trừ'} ${v} credit. Số dư mới: ${balance(r.balance_micro)}.` });
       onChange({ id: user.id, balance_micro: r.balance_micro });
       // Dòng vừa tạo nằm ở trang 1 của sổ cái.
       if (lpage !== 1) setLpage(1); else loadLedger();
@@ -203,7 +203,7 @@ function UserDetail({ user, onChange, onClose }) {
         <button type="button" onClick={onClose} aria-label="Đóng" className="grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-white">✕</button>
       </div>
       <div className="p-5">
-        <div className={`text-3xl font-bold tabular-nums ${user.balance_micro < 0 ? 'text-red-600' : 'text-accent-dark'}`}>{credit(user.balance_micro)} <span className="text-sm font-normal text-muted">credit</span></div>
+        <div className={`text-3xl font-bold tabular-nums ${user.balance_micro < 0 ? 'text-red-600' : 'text-accent-dark'}`}>{balance(user.balance_micro, { unit: false })} <span className="text-sm font-normal text-muted">credit</span></div>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-lg bg-paper p-2.5"><dt className="text-muted">Đã tiêu</dt><dd className="mt-0.5 font-semibold tabular-nums">{credit(user.spent_micro, 2)} cr</dd></div>
           <div className="rounded-lg bg-paper p-2.5"><dt className="text-muted">Tài liệu đã dịch</dt><dd className="mt-0.5 font-semibold">{num(user.jobs)}</dd></div>

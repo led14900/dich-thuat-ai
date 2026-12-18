@@ -121,7 +121,7 @@ export default function LiveDemo() {
   const where = /\.(jpe?g|png|webp)$/i.test(s.file) ? 'Ảnh 1/1' : /\.docx$/i.test(s.file) ? `Phần ${(i % 3) + 2}/6` : `Trang ${(i % 4) + 3}/12`;
 
   return (
-    <div ref={box} className="card relative overflow-hidden shadow-xl shadow-ink/5" aria-label="Minh hoạ dịch tài liệu">
+    <div ref={box} className="card relative overflow-hidden shadow-xl shadow-ink/5" role="figure" aria-label="Minh hoạ dịch tài liệu">
       <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]/70" />
         <span key={s.file} className="fade-up ml-2 truncate text-xs text-muted">{s.file} → {s.to} · Song ngữ 2 cột</span>

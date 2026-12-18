@@ -30,6 +30,12 @@ export default function UpdateNotice() {
     window.addEventListener('focus', check);
     return stop;
   }, []);
+  // Báo cho gợi ý cài ứng dụng (InstallHint) tạm ẩn: hai khung cùng vị trí, không để chồng lên nhau.
+  useEffect(() => {
+    if (!stale) return;
+    document.documentElement.dataset.updateNotice = '1';
+    return () => { delete document.documentElement.dataset.updateNotice; };
+  }, [stale]);
   if (!stale) return null;
   return (
     <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 mx-auto md:top-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg md:bottom-6">

@@ -8,7 +8,7 @@ import { knownDone, mergeUnits, liveHave, mergeLive } from '@/components/jobDelt
 import { Spinner, IconDownload, IconFile, IconBack } from '@/components/Icons';
 import { getDoc, putDocIfNewer, deleteDoc, askPersist, saveBlob } from '@/components/localDocs';
 import { isCompleteDoc } from '@/components/docRank';
-import { credit, num, dt, usd, parseUtc, STATUS, KIND, MODE_LABEL } from '@/components/format';
+import { price, num, dt, usd, parseUtc, STATUS, KIND, MODE_LABEL } from '@/components/format';
 
 const isActive = (s) => s === 'queued' || s === 'running';
 const LIVE_MS = 700;
@@ -391,7 +391,7 @@ export default function JobView({ id, modelLabels = {} }) {
             </svg>
             <div>
               <p className="font-semibold">Dịch xong {job.units_total} {unitName.toLowerCase()}!</p>
-              <p className="text-sm">Đã trừ {credit(job.cost_micro)} credit. Tải bản dịch ở bên dưới.</p>
+              <p className="text-sm">Đã trừ {price(job.cost_micro)}. Tải bản dịch ở bên dưới.</p>
             </div>
           </div>
         )}
@@ -411,8 +411,8 @@ export default function JobView({ id, modelLabels = {} }) {
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
           <Stat label="Token vào" value={num(job.input_tokens)} />
           <Stat label="Token ra" value={num(job.output_tokens)} />
-          <Stat label="Đã trừ" value={`${credit(job.cost_micro)} credit`} accent />
-          <Stat label="Ước tính ban đầu" value={`~${credit(job.estimate_micro)} credit`} muted />
+          <Stat label="Đã trừ" value={price(job.cost_micro)} accent />
+          <Stat label="Ước tính ban đầu" value={`~${price(job.estimate_micro)}`} muted />
         </dl>
         <p className="mt-2 text-xs text-muted">Đơn giá chốt lúc tạo: vào {usd(job.input_price_per_m)}, ra {usd(job.output_price_per_m)} / 1M token · Tạo lúc {dt(job.created_at)}</p>
 
@@ -479,7 +479,7 @@ export default function JobView({ id, modelLabels = {} }) {
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span className="font-medium text-ink">{unitName} {shown.idx + 1}</span>
-                {shown.status === 'done' && <span>{num(shown.input_tokens)} vào · {num(shown.output_tokens)} ra · {credit(shown.cost_micro)} credit</span>}
+                {shown.status === 'done' && <span>{num(shown.input_tokens)} vào · {num(shown.output_tokens)} ra · {price(shown.cost_micro)}</span>}
                 {picked !== null && active && (
                   <button onClick={() => setPicked(null)} className="-my-2 min-h-10 text-accent-dark underline">Theo dõi {unitName.toLowerCase()} đang dịch</button>
                 )}
@@ -549,16 +549,16 @@ function Stat({ label, value, accent, muted }) {
 }
 
 function UnitIcon({ status }) {
-  if (status === 'running') return <Spinner className="h-4 w-4 text-accent" />;
+  if (status === 'running') return <span role="img" aria-label="đang dịch" className="inline-flex"><Spinner className="h-4 w-4 text-accent" /></span>;
   if (status === 'done') {
     return (
-      <svg viewBox="0 0 24 24" className="pop-in h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-label="xong">
+      <svg viewBox="0 0 24 24" className="pop-in h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="xong">
         <path d="M5 12.5l4.5 4.5L19 7.5" />
       </svg>
     );
   }
-  if (status === 'failed') return <span className="text-xs font-bold text-red-600" aria-label="lỗi">✕</span>;
-  return <span className="h-2 w-2 rounded-full bg-line" aria-label="chưa dịch" />;
+  if (status === 'failed') return <span className="text-xs font-bold text-red-600" role="img" aria-label="lỗi">✕</span>;
+  return <span className="h-2 w-2 rounded-full bg-line" role="img" aria-label="chưa dịch" />;
 }
 
 /** Biểu tượng tài liệu có tia quét chạy lên xuống: "đang đọc/dịch". */

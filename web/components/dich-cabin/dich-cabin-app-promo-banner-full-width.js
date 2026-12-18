@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { DichCabinLogo, DichCabinPlayButton } from './dich-cabin-app-logo-features-and-store-link';
+import { DichCabinLogo, DichCabinPlayButton, DICH_CABIN_PLAY_URL } from './dich-cabin-app-logo-features-and-store-link';
 
 const CHIPS = ['Dịch giọng nói', 'Hội thoại 2 chiều', 'Chép lời họp', 'Biên bản họp', 'Camera dịch chữ'];
 
@@ -12,6 +12,7 @@ const mb = (n) => `${(n / 1048576).toLocaleString('vi-VN', { maximumFractionDigi
 /**
  * apk: { size } khi máy chủ đã có file APK (server/apps.js) thì hiện nút tải trực tiếp.
  * headingLevel: 1 khi banner là tiêu đề chính của trang (/dich-cabin), 2 khi nằm giữa trang chủ.
+ * Nút "Dùng ngay trên web" mở Dịch Cabin bản web (/app/cabin), không cần cài app.
  */
 export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = null, apkUrl = '', headingLevel = 2 }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
@@ -39,9 +40,11 @@ export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = nu
                 Tải APK<span className="font-normal text-slate-500">· {mb(apk.size)}</span>
               </a>
             )}
+            <Link href="/app/cabin" className="btn bg-[#2563EB] px-5 py-3 text-base text-white hover:bg-[#1d4ed8]">Dùng ngay trên web</Link>
             <DichCabinPlayButton />
             {showLearnMore && <Link href="/dich-cabin" className="btn border border-white/25 px-5 py-3 text-base text-white hover:bg-white/10">Tìm hiểu thêm</Link>}
           </div>
+          {!DICH_CABIN_PLAY_URL && <p className="mt-3 text-sm text-slate-400">Sắp có trên Google Play.</p>}
         </div>
         {/* Sóng âm trang trí */}
         <div className="hidden items-center gap-2 self-end opacity-40 lg:flex" aria-hidden>

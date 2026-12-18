@@ -10,6 +10,22 @@ export function credit(micro, digits = 4) {
   return v.toLocaleString('vi-VN', { minimumFractionDigits: Math.min(2, max), maximumFractionDigits: max });
 }
 
+/*
+ * Cách hiện credit thống nhất trên giao diện khách:
+ * - Số dư (và tổng tiền lớn như số nạp): 2 số lẻ → balance(micro) = "1,23 credit".
+ * - Giá/phí (mỗi trang, mỗi phút, phí một job, một dòng sổ cái): 4 số lẻ → price(micro) = "0,0123 credit".
+ * Luôn viết chữ "credit" (không "cr"). Truyền { unit: false } khi chỗ hiện đã có chữ "credit" riêng.
+ */
+export function balance(micro, { unit = true } = {}) {
+  const s = credit(micro, 2);
+  return unit ? `${s} credit` : s;
+}
+
+export function price(micro, { unit = true } = {}) {
+  const s = credit(micro, 4);
+  return unit ? `${s} credit` : s;
+}
+
 export function usd(n) {
   return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
 }

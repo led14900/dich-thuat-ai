@@ -1,7 +1,17 @@
 'use client';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Marked } from 'marked';
-import temml from 'temml';
+
+// temml (~70 kB) chỉ tải khi tài liệu thật sự có công thức. Trong lúc chờ, công thức hiện dạng LaTeX thô.
+let temml = null;
+let temmlLoading = null;
+function loadTemml() {
+  if (!temmlLoading) {
+    temmlLoading = import('temml').then((m) => { temml = m.default || m; return temml; });
+    temmlLoading.catch(() => { temmlLoading = null; }); // lỗi mạng: lần sau thử tải lại
+  }
+  return temmlLoading;
+}
 
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Chỉ cho liên kết http(s), mailto, neo "#" và đường dẫn tương đối; chặn javascript:, data:, vbscript:...
@@ -61,6 +71,7 @@ function extractMath(src) {
 
 /** MathML do temml dựng; công thức sai cú pháp hiện chữ đỏ thay vì làm vỡ trang. */
 function mathHtml({ latex, display }) {
+  if (!temml) return `<code>${esc(latex)}</code>`; // chưa tải xong temml: hiện LaTeX thô
   try {
     return temml.renderToString(latex, { displayMode: display, throwOnError: false });
   } catch {
@@ -82,16 +93,24 @@ function render(text) {
     })).join('');
   }
   // Bảng nhiều cột cuộn ngang trong khung riêng thay vì bị cắt mất.
-  return html.replace(/<table>/g, '<div class="doc-table"><table>').replace(/<\/table>/g, '</table></div>');
+  html = html.replace(/<table>/g, '<div class="doc-table"><table>').replace(/<\/table>/g, '</table></div>');
+  return { html, hasMath: maths.length > 0 };
 }
 
 /**
  * Hiển thị Markdown thành định dạng thật (tiêu đề, bảng, in đậm, danh sách, công thức).
  * Thẻ HTML do model trả về hiện thành chữ (renderer html ở trên), liên kết chỉ nhận
  * http(s)/mailto, ảnh ngoài không tự tải: không bao giờ chạy HTML/script lạ.
- * Công thức được tách ra trước khi parse rồi thay bằng MathML do temml sinh.
+ * Công thức được tách ra trước khi parse rồi thay bằng MathML do temml sinh (temml tải động khi cần).
  */
 export default function Markdown({ text, className = '' }) {
-  const html = useMemo(() => render(text), [text]);
+  const [mathReady, setMathReady] = useState(() => !!temml);
+  const { html, hasMath } = useMemo(() => render(text), [text, mathReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!hasMath || mathReady) return;
+    let alive = true;
+    loadTemml().then(() => { if (alive) setMathReady(true); }, () => {});
+    return () => { alive = false; };
+  }, [hasMath, mathReady]);
   return <div className={`doc ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
