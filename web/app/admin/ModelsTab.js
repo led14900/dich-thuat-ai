@@ -44,7 +44,7 @@ export default function ModelsTab() {
     try {
       const d = await api('/api/admin/models/sync', { method: 'POST' });
       await reload();
-      const unpriced = d.added - d.priced;
+      const unpriced = Number(d.addedUnpriced) || 0;
       setMsg({ ok: true, text: `Đã thêm ${d.added} model mới (tổng ${d.total} model chat).`
         + (unpriced > 0 ? ` ${unpriced} model chưa có giá: bấm Sửa, nhập giá rồi mới bật được.` : '')
         + keySummary(d.key) });

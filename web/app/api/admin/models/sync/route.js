@@ -1,6 +1,5 @@
 import { handler, requireAdmin, json } from '@/server/session';
 import { getDb, tx } from '@/server/db';
-import { listModels } from '@/server/billing';
 import { pickUsage } from '@/server/admin';
 
 export const dynamic = 'force-dynamic';
@@ -71,17 +70,21 @@ export const POST = handler(async () => {
      WHERE id = ? AND enabled = 0 AND input_price_per_m = 0 AND output_price_per_m = 0`
   );
   const byId = Object.fromEntries(list.map(m => [m.id, m]));
-  let added = 0, priced = 0;
+  let added = 0, priced = 0, addedUnpriced = 0;
   // Một transaction: lỗi giữa chừng không để lại danh sách thêm dở.
   tx(() => {
     for (const id of chatIds) {
-      added += Number(ins.run(id, id.split('/')[1]).changes);
+      const isNew = Number(ins.run(id, id.split('/')[1]).changes) > 0;
       const p = priceOf(byId[id]);
-      if (p) priced += Number(setPrice.run(p.input, p.output, id).changes);
+      const gotPrice = p ? Number(setPrice.run(p.input, p.output, id).changes) > 0 : false;
+      if (isNew) added++;
+      if (gotPrice) priced++;
+      // Đếm riêng model MỚI chưa có giá: priced còn tính cả model cũ đang tắt vừa được điền giá.
+      if (isNew && !gotPrice) addedUnpriced++;
     }
   });
   // Chỉ trả các con số hạn mức / đã dùng, không trả nguyên phản hồi /key của proxy về trình duyệt.
   let key = null;
   if (kr && kr.ok) key = pickUsage(await kr.json().catch(() => null));
-  return json({ ok: true, added, priced, total: chatIds.length, key, models: listModels() });
+  return json({ ok: true, added, priced, addedUnpriced, total: chatIds.length, key });
 });
