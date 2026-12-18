@@ -77,15 +77,17 @@ function createTopupRequest(userId, amountVnd) {
 }
 
 /**
- * Yêu cầu nạp còn hạn khớp ĐÚNG số tiền của giao dịch (mới nhất trước). Mã chuyển khoản cố định theo
+ * Yêu cầu nạp còn hạn khớp ĐÚNG số tiền của giao dịch. Mã chuyển khoản cố định theo
  * tài khoản nên số tiền là dấu hiệu duy nhất nối giao dịch với một mã QR; khác số tiền thì không đoán.
+ * Nhiều mã QR cùng số tiền nhưng khác tỷ giá: không biết khách quét mã nào, nên chọn mã có lợi
+ * cho khách (ít đồng / credit nhất), cùng tỷ giá thì mã mới nhất.
  * before: chỉ nhận yêu cầu tạo trước thời điểm nhận tiền (admin gán muộn không khớp với QR tạo sau đó).
  */
 function findOpenRequest(d, userId, amountVnd, before) {
   return d.prepare(
     `SELECT * FROM topup_requests WHERE user_id = ? AND amount_vnd = ? AND payment_id IS NULL
        AND created_at >= datetime(?, '-${QUOTE_DAYS} days') AND created_at <= ?
-     ORDER BY id DESC LIMIT 1`
+     ORDER BY vnd_per_credit ASC, id DESC LIMIT 1`
   ).get(userId, amountVnd, before, before);
 }
 

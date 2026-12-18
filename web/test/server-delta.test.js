@@ -56,6 +56,27 @@ test('nạp tiền: chốt tỷ giá theo mã QR, khoản khác số tiền dùn
   }
 });
 
+test('nạp tiền: hai mã QR cùng số tiền khác tỷ giá thì chọn mã có lợi cho khách, theo cả hai thứ tự tạo', () => {
+  process.env.SEPAY_WEBHOOK_KEY = 'k';
+  process.env.SEPAY_ACCOUNT_NUMBER = '111';
+  const pay = require('../server/payments');
+  try {
+    for (const [i, rates] of [[1500, 3000], [3000, 1500]].entries()) {
+      const u = billing.upsertUserOnLogin({ email: `two-qr-${i}@gmail.com` });
+      const qs = rates.map((r) => { setSetting('vnd_per_credit', String(r)); return pay.createTopupRequest(u.id, 30000); });
+      assert.notStrictEqual(qs[0].id, qs[1].id);
+      const res = pay.handleSepayWebhook({ id: `two-qr-${i}`, transferType: 'in', transferAmount: 30000, content: pay.paymentCode(u.id), accountNumber: '111' });
+      assert.strictEqual(res.creditMicro, 20_000_000); // 30.000đ / 1.500đ
+      const cheap = qs[rates.indexOf(1500)], dear = qs[rates.indexOf(3000)];
+      assert.strictEqual(pay.topupStatus(u.id, cheap.id).status, 'paid');
+      assert.strictEqual(pay.topupStatus(u.id, dear.id).status, 'pending');
+    }
+  } finally {
+    setSetting('vnd_per_credit', '1500');
+    delete process.env.SEPAY_ACCOUNT_NUMBER;
+  }
+});
+
 test('tạo job: cùng mã yêu cầu không tạo job thứ hai', async () => {
   const { createJob } = require('../server/ingest');
   billing.saveModel({ id: 'google/t', label: 'T', input_price_per_m: 1, output_price_per_m: 1, vision: 1, enabled: 1 });

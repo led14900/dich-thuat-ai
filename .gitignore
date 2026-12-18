@@ -23,3 +23,5 @@ service-account*.json
 
 # Ảnh banner 4K tạo bằng marketing/facebook/render.js (nặng, không lưu trong Git)
 marketing/facebook/*.png
+# Ảnh banner Hệ sinh thái tạo bằng marketing/he-sinh-thai/render.js
+marketing/he-sinh-thai/*.png

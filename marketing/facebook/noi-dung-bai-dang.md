@@ -127,11 +127,11 @@ Trên điện thoại đã mở trang dùng được luôn, thêm ra màn hình 
 
 Đi kèm bộ ảnh `banner-ai-*.png` (tạo bằng `node marketing/facebook/render-ai.js`): lõi AI ở giữa, lời chào nhiều thứ tiếng chảy vào, ra "Xin chào!" tiếng Việt. Banner không nhắc chuyện dư token, chuyện đó chỉ kể trong bài.
 
-Web hiện dịch bằng model GPT và Gemini. Claude chỉ có trong câu mở đầu (quota dư của bản thân), không có trong danh sách model trên web, nên đừng ghi "dịch bằng Claude".
+Web hiện dịch bằng model GPT và Gemini. Không nhắc Claude trong bài (web không có model Claude), không ghi "dịch bằng Claude".
 
 **Bản đầy đủ:**
 
-Do dư token GPT và Gemini, cùng thừa quota Claude, ứng dụng dịch thuật AI lần trước mình share được anh em quan tâm khá nhiều. Nên nay mình build hẳn một website để chia sẻ anh em dùng, khỏi phải cài đặt gì.
+Do dư token GPT và Gemini, ứng dụng dịch thuật AI lần trước mình share được anh em quan tâm khá nhiều. Nên nay mình build hẳn một website để chia sẻ anh em dùng, khỏi phải cài đặt gì.
 
 Đặc biệt: website này được host ngay trên máy tính tại nhà mình 🏠 Anh em thử truy cập xem tốc độ thế nào nhé!
 
@@ -153,7 +153,7 @@ Vì chạy trên máy nhà nên có lúc mạng nhà mình chập chờn hoặc 
 
 **Bản ngắn (đăng nhóm):**
 
-Dư token GPT, Gemini và quota Claude, mình build web dịch tài liệu AI chia sẻ anh em. Web chạy trên máy tính tại nhà mình, anh em vào thử xem tốc độ thế nào nhé!
+Dư token GPT và Gemini, mình build web dịch tài liệu AI chia sẻ anh em. Web chạy trên máy tính tại nhà mình, anh em vào thử xem tốc độ thế nào nhé!
 PDF, Word, ảnh scan ra file Word giữ nguyên bảng, công thức. 18 ngôn ngữ. Tài khoản Google mới tặng 5 credit dịch thử.
 👉 https://dich.airender.vn
 

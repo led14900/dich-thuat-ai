@@ -5,18 +5,13 @@
  */
 import { CABIN_WS_PATH, CABIN_LANGUAGES } from '@/server/cabin/protocol';
 
-const RAW_API_BASE = (process.env.NEXT_PUBLIC_CABIN_API_BASE || '').trim().replace(/\/+$/, '');
-const RAW_WS_URL = (process.env.NEXT_PUBLIC_CABIN_WS_URL || '').trim();
-
-/** Trả URL đầy đủ cho API Cabin; mặc định cùng origin nếu không đặt NEXT_PUBLIC_CABIN_API_BASE. */
+/** Đường dẫn API Cabin (cùng origin). */
 export function cabinApiUrl(path) {
-  const p = path.startsWith('/') ? path : `/${path}`;
-  return RAW_API_BASE ? `${RAW_API_BASE}${p}` : p;
+  return path.startsWith('/') ? path : `/${path}`;
 }
 
-/** URL WebSocket của Dịch Cabin: ưu tiên NEXT_PUBLIC_CABIN_WS_URL (khi chạy mock), mặc định cùng origin. */
+/** URL WebSocket của Dịch Cabin (cùng origin). */
 export function cabinWsUrl() {
-  if (RAW_WS_URL) return RAW_WS_URL;
   if (typeof window === 'undefined') return CABIN_WS_PATH;
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}${CABIN_WS_PATH}`;

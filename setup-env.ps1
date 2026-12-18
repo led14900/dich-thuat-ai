@@ -33,7 +33,6 @@ function Has-Key([string]$key) {
 # Chi them khi CHUA CO dong do: dong co nhung de trong (VD chu dong xoa quyen admin) thi giu nguyen.
 $defaults = [ordered]@{
   'NEXTAUTH_URL' = 'https://dich.airender.vn'
-  'ADMIN_EMAILS' = 'led14900@gmail.com,mrhuy.kanall@gmail.com'
   'AI_BASE_URL'  = 'https://par.airender.vn/v1'
 }
 foreach ($k in $defaults.Keys) {
@@ -71,6 +70,13 @@ Write-Host '== Dang nhap Google ==' -ForegroundColor Cyan
 Ask 'GOOGLE_CLIENT_ID' 'GOOGLE_CLIENT_ID'
 Ask 'GOOGLE_CLIENT_SECRET' 'GOOGLE_CLIENT_SECRET' -Secret
 
+# Chi hoi email quan tri khi ADMIN_EMAILS dang trong; Enter = de trong (khong ai vao duoc /admin).
+if (-not (Get-Value 'ADMIN_EMAILS')) {
+  Write-Host ''
+  Write-Host '== Quan tri ==' -ForegroundColor Cyan
+  Ask 'ADMIN_EMAILS' 'ADMIN_EMAILS (email quan tri, cach nhau dau phay)'
+}
+
 Write-Host ''
 Write-Host '== Proxy AI ==' -ForegroundColor Cyan
 Ask 'AI_API_KEY' 'AI_API_KEY (par_...)' -Secret
@@ -91,7 +97,7 @@ if ($sepay -match '^[yYcC]') {
 Write-Host ''
 Write-Host "Da luu $envFile" -ForegroundColor Green
 $secrets = 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY'
-foreach ($k in 'NEXTAUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY', 'SEPAY_BANK', 'SEPAY_ACCOUNT_NUMBER', 'SEPAY_ACCOUNT_NAME') {
+foreach ($k in 'NEXTAUTH_URL', 'ADMIN_EMAILS', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY', 'SEPAY_WEBHOOK_KEY', 'SEPAY_BANK', 'SEPAY_ACCOUNT_NUMBER', 'SEPAY_ACCOUNT_NAME') {
   $v = Get-Value $k
   $color = if ($v) { 'Gray' } else { 'Yellow' }
   $shown = if (-not $v) { '(trong)' } elseif ($secrets -contains $k) { Mask $v } else { $v }
