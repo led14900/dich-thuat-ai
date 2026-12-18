@@ -591,6 +591,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       }
       wsRef.current = null;
       releaseWakeLock();
+      emitFinished('user');
     };
     const onVisibility = () => {
       // Xin lại Wake Lock khi người dùng quay lại tab trên di động.
@@ -609,7 +610,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [acquireWakeLock, isActive, releaseWakeLock, stop]);
+  }, [acquireWakeLock, emitFinished, isActive, releaseWakeLock, stop]);
 
   // Dọn tài nguyên khi rời component.
   useEffect(() => {
@@ -617,11 +618,16 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       const ws = wsRef.current;
       wsRef.current = null;
       if (ws) {
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(JSON.stringify({ type: C2S.STOP })); } catch {}
+        }
         try { ws.close(); } catch {}
       }
       cleanupMedia();
+      // Rời trang bằng menu (điều hướng phía client) giữa phiên: vẫn lưu bản ghi đã có vào lịch sử.
+      emitFinished('user');
     };
-  }, [cleanupMedia]);
+  }, [cleanupMedia, emitFinished]);
 
   const pairs = useMemo(
     () => mergeTranscriptPairs(sourceSegs, translatedSegs),
