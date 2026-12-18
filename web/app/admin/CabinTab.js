@@ -29,8 +29,6 @@ const SETTING_FIELDS = [
 ];
 
 const KIND_LABEL = {
-  translate: 'Dịch đồng thời (không dùng)',
-  transcribe: 'Chép lời',
   conversation: 'Hội thoại',
 };
 
@@ -203,9 +201,9 @@ export default function CabinTab() {
             icon: '🏷️',
           },
           {
-            label: 'Model Live có sẵn',
+            label: 'Model phiên dịch',
             value: num(models.length),
-            sub: `${num(translateModels.length)} model phiên dịch`,
+            sub: 'Model Live hội thoại dùng được',
             icon: '🧠',
           },
           {
@@ -287,7 +285,7 @@ export default function CabinTab() {
           <section className="card overflow-hidden" aria-label="Danh sách model Live">
             <div className="border-b border-line px-5 py-3.5">
               <h2 className="font-semibold text-ink">Model Live và giá nhà cung cấp</h2>
-              <p className="text-xs text-muted">Lấy trực tiếp từ GET /v1/live/models (cache 10 phút). Giá khách trả = USD/phút × hệ số giá.</p>
+              <p className="text-xs text-muted">Model Live hội thoại dùng được cho Cabin, lấy từ ProxyAI (cache 10 phút). Giá khách trả = USD/phút × hệ số giá.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -317,8 +315,7 @@ export default function CabinTab() {
                     const customerMicro = Number.isFinite(markupVal) && markupVal > 0
                       ? Math.round(usdMin * markupVal * 1e6)
                       : Math.round(usdMin * 1e6);
-                    const voicesCount = m.options?.voices?.length || 0;
-                    const langsCount = m.options?.languages?.length || 0;
+                    const voicesCount = m.voices || 0;
                     return (
                       <tr key={m.id} className={`border-t border-line ${isCurrent ? 'bg-accent/5' : ''}`}>
                         <td className="px-4 py-2.5">
@@ -334,7 +331,7 @@ export default function CabinTab() {
                         <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{usdMin > 0 ? usd(usdMin) : 'chưa có giá'}</td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{usdMin > 0 ? credit(customerMicro) : '—'}</td>
                         <td className="hidden whitespace-nowrap px-4 py-2.5 text-right text-xs text-muted sm:table-cell">
-                          {voicesCount ? `${voicesCount} giọng` : '—'}{langsCount ? ` · ${langsCount} ngôn ngữ` : ''}
+                          {voicesCount ? `${voicesCount} giọng` : '—'}
                         </td>
                       </tr>
                     );
@@ -429,7 +426,7 @@ export default function CabinTab() {
                 </div>
 
                 <div>
-                  <label htmlFor={`${id}-model`} className="label">Model phiên dịch theo câu</label>
+                  <label htmlFor={`${id}-model`} className="label">Model phiên dịch (micro và tab)</label>
                   {translateModels.length > 0 ? (
                     <select
                       id={`${id}-model`}

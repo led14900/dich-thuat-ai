@@ -9,7 +9,12 @@ export const dynamic = 'force-dynamic';
 export const GET = handler(async req => {
   await requireAdmin();
   // Không chặn xem/dừng phiên nếu ProxyAI đang mất kết nối.
-  const models = await liveModels().catch(() => []);
+  // Chỉ model Cabin dùng được (hội thoại, làm phiên dịch); bỏ model dịch đồng thời và chép lời.
+  const models = (await liveModels().catch(() => []))
+    .filter(m => m.kind === 'conversation')
+    .map(({ id, kind, usd_per_minute, stage, thinking_levels, options }) => ({
+      id, kind, usd_per_minute, stage, thinking_levels, voices: options?.voices?.length || 0,
+    }));
   return json({
     settings: cabinSettings(), models, active: activeSessions(), recent: history(pageArgs(req)),
   });
