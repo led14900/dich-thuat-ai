@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dịch AI — Các mục cần bạn duyệt (18/12/2026)</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--muted:#5d6676;--line:#e2e5ea;--accent:#2457c5;
+--nen:#1a7f45;--nen-bg:#e6f5ec;--tuy:#8a5a00;--tuy-bg:#fff3d6;--khong:#b42318;--khong-bg:#fde8e6}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--ink:#e6e8ec;--muted:#a3abb8;--line:#2e333c;--accent:#7aa2ff;
+--nen:#6fd59b;--nen-bg:#15301f;--tuy:#f0c060;--tuy-bg:#33290f;--khong:#ff8b80;--khong-bg:#3a1714}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:16px 14px 96px}
+h1{font-size:1.5rem;margin:.4em 0 .2em} h2{font-size:1.2rem;margin:1.6em 0 .6em;padding-bottom:.3em;border-bottom:2px solid var(--line)}
+h2 small{color:var(--muted);font-weight:400;font-size:.85rem}
+a{color:var(--accent)}
+.meta{color:var(--muted);font-size:.95rem}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.box h2{margin-top:0;border:0;padding:0}
+table{width:100%;border-collapse:collapse;font-size:.95rem} th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+th:not(:first-child),td:not(:first-child){text-align:center;width:14%} .tot td{font-weight:700}
+ol li{margin:.35em 0}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0} nav.toc a{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;text-decoration:none;font-size:.9rem}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+.hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-right:86px}
+.id{font-weight:700;font-family:ui-monospace,Menlo,Consolas,monospace}
+.sev,.rec{font-size:.78rem;border-radius:999px;padding:1px 9px;border:1px solid var(--line)}
+.s-cao{color:var(--khong)} .s-vua{color:var(--tuy)} .s-thap,.s-y{color:var(--muted)}
+.r-nen{background:var(--nen-bg);color:var(--nen);border-color:transparent;font-weight:600}
+.r-tuy{background:var(--tuy-bg);color:var(--tuy);border-color:transparent;font-weight:600}
+.r-khong{background:var(--khong-bg);color:var(--khong);border-color:transparent;font-weight:600}
+.card h3{font-size:1.02rem;margin:.4em 0 .3em}
+dl{margin:0} dt{font-size:.8rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.02em;margin-top:.5em} dd{margin:.1em 0 0}
+.pick{position:absolute;top:10px;right:12px;display:flex;align-items:center;gap:6px;font-size:.9rem;cursor:pointer;min-height:36px}
+.pick input{width:22px;height:22px;accent-color:var(--accent)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bar button{font:inherit;border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--accent);color:#fff;cursor:pointer}
+.bar button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+#count{color:var(--muted);font-size:.9rem}
+.empty{color:var(--muted);font-style:italic}
+.fixed{margin:0;padding-left:20px;line-height:1.6}.fixed li{margin:3px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Dịch AI — Các mục cần bạn duyệt</h1>
+<p class="meta">Ngày 18/12/2026 · Báo cáo rà soát ứng dụng web Dịch AI</p>
+<div class="box">
+<p><b>Mục đích:</b> gom các đề xuất sửa cần bạn quyết định (đổi quy tắc tiền, đổi prompt/chi phí, đổi giao thức, xoá file, nội dung marketing) để bạn đánh dấu duyệt nhanh.</p>
+<p><b>Cách làm:</b> Codex Astra rà soát mã nguồn; Opus rà soát thêm (prompt, giao diện, tài liệu, file thừa) và kiểm chứng lại từng phát hiện bằng script tái hiện và test. Neon không ra báo cáo. App desktop Electron cũ không được rà theo yêu cầu.</p>
+<p><b>Những mục “an toàn sửa ngay”</b> (không đổi kết quả cho khách) đã được sửa và liệt kê ở phần <a href="#da-sua">Đã sửa</a>. Nhiều thẻ dưới đây chỉ là phần “cần duyệt” còn lại của một mục mà phần an toàn đã được sửa.</p>
+<p><b>Cách dùng:</b> tích ô “Duyệt” ở các mục bạn đồng ý (lưu trên máy này), rồi bấm “Sao chép danh sách đã chọn” để gửi lại.</p>
+</div>
+</header>
+
+<section class="box" id="tom-tat">
+<h2>Tóm tắt</h2>
+<table><thead><tr><th>Nhóm</th><th>Số mục</th><th>Nên làm</th><th>Tuỳ bạn</th><th>Không nên</th></tr></thead><tbody><tr><td><a href="#g-tien">Tiền &amp; tài khoản</a></td><td>5</td><td>1</td><td>4</td><td>0</td></tr><tr><td><a href="#g-tai-lieu">Dịch tài liệu &amp; prompt / chi phí token</a></td><td>19</td><td>10</td><td>8</td><td>1</td></tr><tr><td><a href="#g-cabin">Dịch Cabin</a></td><td>9</td><td>6</td><td>3</td><td>0</td></tr><tr><td><a href="#g-giao-dien">Giao diện &amp; SEO</a></td><td>17</td><td>10</td><td>7</td><td>0</td></tr><tr><td><a href="#g-tai-lieu-mkt">Tài liệu, marketing &amp; file thừa</a></td><td>9</td><td>7</td><td>2</td><td>0</td></tr><tr class="tot"><td>Tổng</td><td>59</td><td>34</td><td>24</td><td>1</td></tr></tbody></table>
+<h2 style="margin-top:1em">Đề xuất ưu tiên</h2>
+<ol><li><a href="#A14"><b>A14</b></a> — Song ngữ bỏ sót khối mà vẫn thu phí và xoá file gốc: khách trả tiền cho trang trống. Làm cùng A15.</li><li><a href="#M05"><b>M05 + M04</b></a> — Hạ trần token ra (65535 → 16384) và thử mức suy nghĩ minimal: giảm rủi ro chi phí trực tiếp cho khách.</li><li><a href="#A25"><b>A25</b></a> — Phụ đề Cabin có thể giữ số sai (fifteen thay vì fifty) dù bản cuối đã sửa.</li><li><a href="#A24"><b>A24</b></a> — Giá Cabin lúc bắt đầu có thể khác giá đã hiển thị, trừ tiền trước khi báo.</li><li><a href="#A01"><b>A01</b></a> — Hai QR cùng số tiền khác tỷ giá bị khớp nhầm: sai tiền nạp của khách.</li><li><a href="#M01"><b>M01 + M02</b></a> — Chuyên ngành và quy ước dịch trong prompt dịch: cải thiện chất lượng rõ nhất với ít token.</li><li><a href="#U21"><b>U21</b></a> — Trang tài liệu nặng 190 kB vì thư viện công thức luôn tải.</li><li><a href="#M20"><b>M20</b></a> — Gỡ 7,5 MB ảnh banner sinh tự động khỏi git.</li></ol>
+</section>
+
+<nav class="toc"><a href="#g-tien">Tiền &amp; tài khoản</a><a href="#g-tai-lieu">Dịch tài liệu &amp; prompt / chi phí token</a><a href="#g-cabin">Dịch Cabin</a><a href="#g-giao-dien">Giao diện &amp; SEO</a><a href="#g-tai-lieu-mkt">Tài liệu, marketing &amp; file thừa</a><a href="#da-sua">Đã sửa</a></nav>
+
+<h2 style="border:0;margin-bottom:0">Cần bạn duyệt</h2>
+<section class="grp" id="g-tien"><h2>Tiền &amp; tài khoản <small>(5 mục)</small></h2><article class="card" id="A01">
+<label class="pick"><input type="checkbox" data-id="A01"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A01</span><span class="sev s-cao">cao</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Hai mã QR cùng số tiền nhưng khác tỷ giá bị khớp nhầm</h3>
+<dl><dt>Vấn đề</dt><dd>Nếu tỷ giá đổi giữa hai lần tạo QR cùng số tiền (trong 7 ngày), tiền khách chuyển theo QR đầu lại được ghi theo QR sau, khách nhận ít credit hơn đã thấy. Hiếm nhưng đã tái hiện được.</dd><dt>Đề xuất của Opus</dt><dd>Thêm mã tham chiếu riêng cho từng yêu cầu vào nội dung chuyển khoản (vd. DICH000012R45), khớp theo mã trước rồi mới theo số tiền. Tạm thời: khi có nhiều yêu cầu mở cùng số tiền mà khác tỷ giá thì chọn tỷ giá có lợi cho khách hoặc chuyển sang “chưa khớp” để admin gán.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi định dạng nội dung chuyển khoản; khách chuyển theo nội dung cũ vẫn cần được khớp theo số tiền như hiện nay.</dd></dl>
+</article><article class="card" id="A06">
+<label class="pick"><input type="checkbox" data-id="A06"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A06</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Tách API nạp tiền thành POST (tạo) và GET (xem)</h3>
+<dl><dt>Vấn đề</dt><dd>Hiện một lệnh GET vừa xem vừa tạo yêu cầu nạp. Phần báo nhầm “có tiền về” đã được sửa riêng; phần còn lại chỉ là chuyện kiểu API.</dd><dt>Đề xuất của Opus</dt><dd>Tách POST tạo yêu cầu, GET chỉ đọc trạng thái.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Ảnh hưởng thấp; làm khi tiện chỉnh khu vực nạp tiền.</dd></dl>
+</article><article class="card" id="A13">
+<label class="pick"><input type="checkbox" data-id="A13"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A13</span><span class="sev s-cao">cao</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Cơ chế giữ chỗ số dư cho job dịch và Cabin</h3>
+<dl><dt>Vấn đề</dt><dd>Giữ chỗ dựa trên chi phí trung bình mỗi trang. Khi số dư vừa đủ, 3 lane dịch song song cùng chạy và trang đắt hơn ước tính làm số dư âm vài trang; Cabin trừ cùng số dư cùng lúc. (Câu chữ tài liệu hứa “âm tối đa một trang” đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Hạn mức giữ chỗ theo người dùng, dùng chung giữa dịch tài liệu và Cabin; mức giữ theo trần token thật (trần token ra × giá ra × 2 lượt).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Chặn âm chặt hơn nhưng khách có số dư sát mức sẽ bị từ chối sớm hơn. Mức âm hiện nay nhỏ (vài trang).</dd></dl>
+</article><article class="card" id="A16">
+<label class="pick"><input type="checkbox" data-id="A16"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A16</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Đánh dấu chi phí “ước tính” trong lịch sử</h3>
+<dl><dt>Vấn đề</dt><dd>Khi proxy không trả số token, hệ thống tự ước tính chi phí; lịch sử gộp làm mất ghi chú “(ước tính)” và giao diện vẫn ghi “token thật”. (Cách ước tính đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Thêm cờ “ước tính” trên job/sổ cái, hiển thị ở lịch sử và sửa câu “token thật”.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Cần thêm cột dữ liệu; chỉ gặp trong ca hiếm proxy thiếu usage.</dd></dl>
+</article><article class="card" id="A53">
+<label class="pick"><input type="checkbox" data-id="A53"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A53</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>File mẫu cấu hình điền sẵn email admin cá nhân</h3>
+<dl><dt>Vấn đề</dt><dd>web/.env.example và setup-env.ps1 đặt sẵn hai email cá nhân vào ADMIN_EMAILS, script tự thêm nếu thiếu. Chỉ là rủi ro khi dùng lại repo cho site khác.</dd><dt>Đề xuất của Opus</dt><dd>Để trống ADMIN_EMAILS trong file mẫu; script hỏi email admin khi thiếu thay vì tự điền.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Triển khai hiện tại chỉ có một chủ nên không gấp; lần cài mới phải tự nhập email.</dd></dl>
+</article></section><section class="grp" id="g-tai-lieu"><h2>Dịch tài liệu &amp; prompt / chi phí token <small>(19 mục)</small></h2><article class="card" id="A14">
+<label class="pick"><input type="checkbox" data-id="A14"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A14</span><span class="sev s-cao">cao</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Song ngữ bỏ sót khối vẫn bị tính tiền như đã xong</h3>
+<dl><dt>Vấn đề</dt><dd>Khi model chỉ trả bản dịch cho một phần các khối, các khối còn lại để trống nhưng job vẫn báo xong, khách vẫn bị trừ tiền và file gốc trên máy chủ bị xoá nên không dịch tiếp được.</dd><dt>Đề xuất của Opus</dt><dd>Đếm khối có bản dịch rỗng; nếu có thì coi trang là lỗi/dở dang, giữ file gốc và cho “Dịch tiếp” chỉ dịch lại phần thiếu. Cần chốt quy tắc tính phí cho token đã tiêu.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Một số job hiện báo “xong” sẽ chuyển thành “còn phần chưa dịch”; bạn cần quyết có thu phí lượt gọi bị thiếu hay không.</dd></dl>
+</article><article class="card" id="A15">
+<label class="pick"><input type="checkbox" data-id="A15"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A15</span><span class="sev s-cao">cao</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Trang bị cắt/lỗi phân tích phải được đánh dấu dở dang</h3>
+<dl><dt>Vấn đề</dt><dd>Cảnh báo “bản dịch bị cắt” đang bị bỏ qua ở worker; ở bước đọc ảnh, câu cảnh báo tiếng Việt còn bị nối vào văn bản rồi đem đi dịch. (Lỗi bỏ sót cảnh báo đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Worker lưu cờ “dở dang” cho trang thay vì trộn cảnh báo vào văn bản; thống nhất quy tắc phí và thử lại cùng với A14.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đụng thư viện dùng chung với app desktop; nên làm cùng đợt A14.</dd></dl>
+</article><article class="card" id="A12">
+<label class="pick"><input type="checkbox" data-id="A12"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A12</span><span class="sev s-cao">cao</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Tách “số phần thành công” và “số phần đã xử lý”</h3>
+<dl><dt>Vấn đề</dt><dd>Số phần đã xử lý đang tính cả phần lỗi, nên bản lỗi có thể đè bản hoàn chỉnh khi mở nhiều tab. (Bản vá phía trình duyệt đang được làm riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Tách thành hai cột riêng và gắn phiên bản cho file xuất.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi schema dữ liệu; bản vá client đã chặn phần lớn rủi ro.</dd></dl>
+</article><article class="card" id="A11">
+<label class="pick"><input type="checkbox" data-id="A11"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A11</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Giới hạn bộ nhớ khi nhận file lớn và DOCX nén</h3>
+<dl><dt>Vấn đề</dt><dd>File 50 MB tốn 2–3 lần bộ nhớ khi tải lên; DOCX có thể là “bom nén” (giải nén ra rất lớn), chưa đo. (Kiểm hạn mức 10 job sớm đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Ghi file tải lên thẳng ra đĩa; đọc tổng dung lượng giải nén của DOCX trước khi chuyển đổi; chạy chuyển đổi trong tiến trình con có giới hạn.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Phần giới hạn giải nén DOCX rẻ và đáng làm trước; các phần khác là thay đổi kiến trúc nhận file.</dd></dl>
+</article><article class="card" id="A18">
+<label class="pick"><input type="checkbox" data-id="A18"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A18</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Huỷ job ngắt ngay lệnh AI đang chạy</h3>
+<dl><dt>Vấn đề</dt><dd>Bấm huỷ không ngắt lệnh AI đang chạy, nên trang cuối vẫn hoàn tất sau khi huỷ. (Bước kiểm dừng trước khi đọc ảnh đang được thêm riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Truyền tín hiệu huỷ theo job cho cả hai lệnh stream, kèm quy tắc tính phí phần bị ngắt.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Tiết kiệm token khi huỷ; cần quyết tính phí phần đã chạy dở.</dd></dl>
+</article><article class="card" id="A35">
+<label class="pick"><input type="checkbox" data-id="A35"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A35</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Thứ tự hàng đợi theo thời điểm vào hàng</h3>
+<dl><dt>Vấn đề</dt><dd>Hàng đợi sắp theo id, nên job cũ được “Dịch tiếp” chen trước job mới của người khác. (Kiểm hạn mức khi dịch tiếp đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Thêm cột queued_at (cần migration), ghi mỗi lần vào hàng, sắp theo queued_at.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Công bằng hơn khi đông người; cần chạy migration trên database thật.</dd></dl>
+</article><article class="card" id="A37">
+<label class="pick"><input type="checkbox" data-id="A37"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A37</span><span class="sev s-vua">vừa</span><span class="rec r-khong">Không nên</span></div>
+<h3>Model mới đồng bộ mặc định “không đọc ảnh”</h3>
+<dl><dt>Vấn đề</dt><dd>Model mới đồng bộ về được gắn mặc định “đọc được ảnh”. Model mới luôn ở trạng thái tắt và admin thấy nhãn “ảnh” trước khi bật. (Phần đọc cờ chặt chẽ đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Có thể đổi mặc định sang 0.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đa số model Google/Codex hiện đều đọc được ảnh, đổi mặc định sẽ bắt admin bật tay nhiều hơn.</dd></dl>
+</article><article class="card" id="A43">
+<label class="pick"><input type="checkbox" data-id="A43"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A43</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Cú pháp thẻ XML của bản dịch đụng thẻ thật trong tài liệu</h3>
+<dl><dt>Vấn đề</dt><dd>Tài liệu kỹ thuật/HTML có thẻ như &lt;section&gt; hay &lt;/translation&gt; làm mất thẻ thật và mất cả phần đuôi bản dịch dù model trả đủ.</dd><dt>Đề xuất của Opus</dt><dd>Tối thiểu: bỏ qua thẻ nằm trong code; lấy thẻ đóng cuối cùng trước khối kế tiếp thay vì thẻ đầu tiên. Làm triệt để: đổi giao thức (ký hiệu riêng hoặc JSON).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi cách đọc phản hồi của mọi bản dịch; cần test lại bằng tài liệu XML/HTML.</dd></dl>
+</article><article class="card" id="A44">
+<label class="pick"><input type="checkbox" data-id="A44"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A44</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Báo cần đối chiếu khi cấu trúc song ngữ bị lệch</h3>
+<dl><dt>Vấn đề</dt><dd>Khi bản dịch song ngữ phải ghép theo cách dự phòng, khối có thể bị ghép lệch mà khách không biết. (Ba lỗi tách khối/rào code đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Khi số khối gốc và dịch lệch nhau thì gắn nhãn “cần đối chiếu” cho trang.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm một trạng thái/nhãn mới trên giao diện.</dd></dl>
+</article><article class="card" id="A47">
+<label class="pick"><input type="checkbox" data-id="A47"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A47</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>File Word của tài liệu không phải PDF: bố cục liền mạch</h3>
+<dl><dt>Vấn đề</dt><dd>Với Word/TXT/văn bản dán, mỗi khối ~4000 ký tự bị đặt sang trang mới kèm chân trang “Trang gốc N”, dù đó không phải trang thật. (Đổi nhãn Trang/Phần đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Với tài liệu không phải PDF/ảnh: dùng section liền mạch (không ngắt trang) và bỏ chân trang theo phần.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi bố cục file Word khách nhận; PDF/ảnh giữ nguyên.</dd></dl>
+</article><article class="card" id="M01">
+<label class="pick"><input type="checkbox" data-id="M01"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M01</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>“Chuyên ngành” chưa áp dụng cho bước dịch</h3>
+<dl><dt>Vấn đề</dt><dd>Chọn chuyên ngành (pháp lý, y khoa, tài chính…) chỉ ảnh hưởng bước đọc ảnh, còn bước dịch dùng prompt chung nên thuật ngữ chuyên ngành dễ sai (vd. “consideration” trong hợp đồng).</dd><dt>Đề xuất của Opus</dt><dd>Thêm một dòng ngắn (15–25 token) cho mỗi chuyên ngành vào prompt dịch; bật chuyên ngành cho cả Word/TXT/văn bản dán. Thử A/B 10–20 trang mẫu.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm vài token mỗi trang; đổi chất lượng bản dịch nên cần thử trước.</dd></dl>
+</article><article class="card" id="M02">
+<label class="pick"><input type="checkbox" data-id="M02"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M02</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Prompt dịch thiếu quy ước dịch chuyên nghiệp</h3>
+<dl><dt>Vấn đề</dt><dd>Prompt không nói cách xử lý số/ngày/đơn vị, tên riêng và văn phong, nên mỗi trang model tự chọn một kiểu (vd. bảng tài chính lệch định dạng số giữa các trang).</dd><dt>Đề xuất của Opus</dt><dd>Thêm ~60 token: giữ nguyên số, ngày, mã, đơn vị; giữ tên người/công ty/nhãn hiệu; thuật ngữ thống nhất, văn viết trang trọng tự nhiên.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm token mỗi trang; cần thử trên tài liệu mẫu.</dd></dl>
+</article><article class="card" id="M03">
+<label class="pick"><input type="checkbox" data-id="M03"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M03</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Gộp các câu lặp trong prompt dịch</h3>
+<dl><dt>Vấn đề</dt><dd>Ba dòng cùng một ý “chỉ trả bản dịch, không ghi chú”, tốn thêm ~30–35 token đầu vào mỗi trang.</dd><dt>Đề xuất của Opus</dt><dd>Gộp thành một dòng duy nhất; chạy lại test lib.test.js.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Rủi ro thấp; tiết kiệm nhỏ nhưng nhân theo số trang.</dd></dl>
+</article><article class="card" id="M04">
+<label class="pick"><input type="checkbox" data-id="M04"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M04</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Mức suy nghĩ mặc định “low” cho đọc ảnh và dịch</h3>
+<dl><dt>Vấn đề</dt><dd>Token suy nghĩ tính như token ra (đắt gấp ~5 lần token vào) và khách trả, trong khi chép chữ và dịch từng trang hầu như không cần suy luận. Ba chỗ trong app đang dùng ba mức khác nhau.</dd><dt>Đề xuất của Opus</dt><dd>Thử AI_REASONING_EFFORT=minimal trên 20 trang mẫu (bảng, công thức, scan), so token và chất lượng; đạt thì đổi mặc định. Có thể tách: đọc ảnh minimal, dịch low.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Giảm chi phí và độ trễ; cần đo để chắc chất lượng không giảm.</dd></dl>
+</article><article class="card" id="M05">
+<label class="pick"><input type="checkbox" data-id="M05"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M05</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Trần token ra mặc định 65535 quá cao</h3>
+<dl><dt>Vấn đề</dt><dd>Khi model rơi vào vòng lặp, một trang có thể tốn ~2,6 credit với model đắt, khách chịu. Trang dày nhất thực tế chỉ khoảng 3–5k token.</dd><dt>Đề xuất của Opus</dt><dd>Đặt mặc định WORKER_MAX_OUTPUT_TOKENS=16384 (vẫn đổi được bằng biến môi trường). Đã có cảnh báo khi trang chạm trần.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Chặn rủi ro chi phí lớn; nên làm cùng lúc sửa A41 (đang sửa riêng) để trần không bị bỏ khi gặp lỗi ngữ cảnh.</dd></dl>
+</article><article class="card" id="M06">
+<label class="pick"><input type="checkbox" data-id="M06"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M06</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Gộp đọc ảnh và dịch thành một lượt (chế độ “chỉ bản dịch”)</h3>
+<dl><dt>Vấn đề</dt><dd>PDF/ảnh ở chế độ chỉ bản dịch vẫn đọc ra bản gốc rồi gửi lại để dịch, tức 2 lượt gọi.</dd><dt>Đề xuất của Opus</dt><dd>Chỉ thử A/B, sau khi xong M01–M04. Có thể tiết kiệm ~30–40% chi phí mỗi trang ở chế độ này.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Mất bản gốc để “Dịch tiếp” không phải đọc ảnh lại; chất lượng một lượt chưa kiểm chứng.</dd></dl>
+</article><article class="card" id="M07">
+<label class="pick"><input type="checkbox" data-id="M07"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M07</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Bỏ header/footer/số trang lặp lại</h3>
+<dl><dt>Vấn đề</dt><dd>Tiêu đề chạy, chân trang và số trang được chép, dịch và tính tiền ở mọi trang, lặp lại trong file Word ghép.</dd><dt>Đề xuất của Opus</dt><dd>Đổi quy tắc mặc định: bỏ phần lặp ở mọi trang, giữ chú thích cuối trang; giữ nguyên cho chuyên ngành cần (vd. pháp lý).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Cần thử trên tài liệu thật; có tài liệu khách muốn giữ số trang.</dd></dl>
+</article><article class="card" id="M08">
+<label class="pick"><input type="checkbox" data-id="M08"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M08</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Quy tắc thứ tự đọc cho trang nhiều cột</h3>
+<dl><dt>Vấn đề</dt><dd>Bài báo hai cột, catalogue hay bị đọc ngang qua hai cột, trộn câu.</dd><dt>Đề xuất của Opus</dt><dd>Thêm một quy tắc (~30 token): đọc từng cột từ trên xuống, cột trái trước; chú thích đặt sau nội dung chính.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm token mỗi trang; cần thử trên tài liệu nhiều cột.</dd></dl>
+</article><article class="card" id="M09">
+<label class="pick"><input type="checkbox" data-id="M09"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M09</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Nhãn giữ chỗ và cảnh báo theo ngôn ngữ đích</h3>
+<dl><dt>Vấn đề</dt><dd>Dịch Việt → Anh mà file Word vẫn có “[Trang trắng]”, “[Hình ảnh: …]” và cảnh báo tiếng Việt; nhãn [IMAGE: …] lúc giữ, lúc bị dịch thành “HÌNH ẢNH”.</dd><dt>Đề xuất của Opus</dt><dd>Thêm vào prompt dịch câu hướng dẫn dịch mô tả trong [IMAGE: …] và giữ dấu ngoặc; truyền ngôn ngữ đích cho bộ tạo Word để nhãn theo ngôn ngữ đích (hoặc nhãn trung lập).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi nhỏ, có thêm vài token prompt.</dd></dl>
+</article></section><section class="grp" id="g-cabin"><h2>Dịch Cabin <small>(9 mục)</small></h2><article class="card" id="A24">
+<label class="pick"><input type="checkbox" data-id="A24"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A24</span><span class="sev s-cao">cao</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Giá/kiểu dịch lúc bấm Bắt đầu có thể khác giá đã hiển thị</h3>
+<dl><dt>Vấn đề</dt><dd>Máy chủ tính lại giá khi bắt đầu và trừ phút đầu trước khi báo lại; nếu giá phụ đề không lấy được thì tab tự chạy kiểu giọng đọc với giá khác.</dd><dt>Đề xuất của Opus</dt><dd>Trình duyệt gửi kèm giá/phút và kiểu dịch đã thấy; máy chủ so trước khi trừ tiền, khác thì báo “giá đã đổi” kèm giá mới và không trừ. Mất giá phụ đề thì báo lỗi thay vì tự đổi kiểu.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi giao thức Cabin (cả máy chủ và trình duyệt); khách thỉnh thoảng phải bấm lại khi giá đổi.</dd></dl>
+</article><article class="card" id="A25">
+<label class="pick"><input type="checkbox" data-id="A25"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A25</span><span class="sev s-cao">cao</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Phụ đề chốt theo bản tạm, bỏ qua bản cuối đã sửa</h3>
+<dl><dt>Vấn đề</dt><dd>Câu tạm “The price is fifteen” rồi bản cuối sửa thành “fifty” nhưng bản dịch vẫn là “fifteen”; khi bản cuối thêm/bớt từ thì có thể lặp hoặc mất từ. Đây là đánh đổi để giảm trễ.</dd><dt>Đề xuất của Opus</dt><dd>Khi nhận bản cuối, so khớp nội dung (theo từ) với phần đã chốt thay vì đếm số từ; nếu phần đã chốt sai (số, phủ định) thì gửi bản sửa cho cùng đoạn và dịch lại.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Sai số liệu là rủi ro lớn khi phiên dịch; đổi lại có thể hiện bản sửa và tốn thêm lượt dịch ngắn.</dd></dl>
+</article><article class="card" id="A29">
+<label class="pick"><input type="checkbox" data-id="A29"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A29</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Giọng đọc có thể đọc câu sau trước câu trước</h3>
+<dl><dt>Vấn đề</dt><dd>Phụ đề hiển thị đúng thứ tự, nhưng giọng đọc phát ngay khi bản dịch nào về trước, nên có lúc đọc đảo câu.</dd><dt>Đề xuất của Opus</dt><dd>Đệm theo số thứ tự đoạn, đọc lần lượt; đoạn chờ quá ~3 giây thì bỏ qua. Bản tối thiểu: không bao giờ đọc ngược (đoạn về muộn bị bỏ).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Có thể bỏ đọc một đoạn đến quá muộn (phụ đề vẫn hiện).</dd></dl>
+</article><article class="card" id="A30">
+<label class="pick"><input type="checkbox" data-id="A30"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A30</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Kéo dài thời gian chờ bản dịch cuối khi bấm Dừng</h3>
+<dl><dt>Vấn đề</dt><dd>Bấm Dừng chỉ chờ 1,5 giây cho bản dịch đang chạy, trong khi mỗi câu mất 2–2,6 giây, nên đoạn cuối thường bị mất. (Gắn nhãn “chưa dịch” cho đoạn bị cắt đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Tăng thời gian chờ máy chủ lên ~3,5 giây, trình duyệt ~5 giây, hiện “Đang hoàn tất bản dịch cuối…”.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Không ảnh hưởng tiền (đã chốt tiền trước); khách chờ thêm vài giây khi dừng.</dd></dl>
+</article><article class="card" id="A36">
+<label class="pick"><input type="checkbox" data-id="A36"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A36</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ghi rõ phiên Cabin kết thúc do máy chủ khởi động lại</h3>
+<dl><dt>Vấn đề</dt><dd>Phiên bị đóng do máy chủ khởi động lại hiện vĩnh viễn “Thời lượng 0 giây” kèm phí đủ phút, không phân biệt với ngắt kết nối thường. (Nhãn “đang chạy” đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Ghi lý do kết thúc riêng “server_restart” và ghi chú “Kết thúc bất thường, không xác định thời lượng”.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm giá trị mới vào giao thức; phải sửa một test.</dd></dl>
+</article><article class="card" id="A23">
+<label class="pick"><input type="checkbox" data-id="A23"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A23</span><span class="sev s-cao">cao</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Lưu mốc thời lượng Cabin định kỳ để hoàn tiền sau sự cố</h3>
+<dl><dt>Vấn đề</dt><dd>Nếu máy chủ khởi động lại giữa phiên, phiên bị đóng mà không hoàn phần chưa dùng (tối đa một phút trả trước). (Thử lại khi quyết toán lỗi đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Lưu mốc giây định kỳ để bước dọn phiên mồ côi hoàn tiền theo mốc.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thiệt hại mỗi lần nhỏ (≤ 1 phút); thêm ghi database định kỳ.</dd></dl>
+</article><article class="card" id="A27">
+<label class="pick"><input type="checkbox" data-id="A27"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A27</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Giới hạn token cho bộ dịch phụ đề Cabin</h3>
+<dl><dt>Vấn đề</dt><dd>Bộ dịch phụ đề không đặt trần token ra và ngân sách không tính request đang chạy, chỉ ảnh hưởng thời điểm ngừng dịch và chi phí chủ site. (Chuẩn hoá số token đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Đặt max_tokens cho bộ dịch; giữ ngân sách cho request đang chạy.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Trần quá thấp có thể cắt câu dài.</dd></dl>
+</article><article class="card" id="A28">
+<label class="pick"><input type="checkbox" data-id="A28"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A28</span><span class="sev s-vua">vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Bản nháp phụ đề làm vượt số lệnh song song</h3>
+<dl><dt>Vấn đề</dt><dd>Bản dịch nháp không được tính vào giới hạn song song (có thể 4 lệnh thay vì 3); nháp về muộn bị bỏ nhưng vẫn tốn token.</dd><dt>Đề xuất của Opus</dt><dd>Tính bản nháp vào giới hạn, huỷ nháp khi đoạn đã chốt, dùng lại nháp nếu trùng bản chốt.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi độ trễ hoặc chất lượng, cần thử A/B trước.</dd></dl>
+</article><article class="card" id="U02">
+<label class="pick"><input type="checkbox" data-id="U02"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U02</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Hỏi lại khi rời trang Cabin lúc đang dịch</h3>
+<dl><dt>Vấn đề</dt><dd>Bấm thanh tab dưới khi đang dịch sẽ rời trang ngay, không hỏi. (Tự lưu bản ghi khi rời trang đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Khi phiên đang chạy, chặn hoặc hỏi xác nhận khi bấm link điều hướng; nếu vẫn rời thì hiện “Phiên đã dừng và được lưu” ở trang đích (ý tưởng UX số 1).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm một bước bấm; thanh tab ngay dưới ngón cái nên chạm nhầm là chuyện thường.</dd></dl>
+</article></section><section class="grp" id="g-giao-dien"><h2>Giao diện &amp; SEO <small>(17 mục)</small></h2><article class="card" id="U21">
+<label class="pick"><input type="checkbox" data-id="U21"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U21</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Trang tài liệu nặng 190 kB vì luôn tải thư viện công thức</h3>
+<dl><dt>Vấn đề</dt><dd>Trang xem tài liệu là route lớn nhất (84 kB riêng trang) vì thư viện hiển thị công thức luôn được tải, dù đa số tài liệu không có công thức.</dd><dt>Đề xuất của Opus</dt><dd>Chỉ tải thư viện công thức khi trang có công thức (hiện tạm công thức thô rồi thay), hoặc tải động cả khối Markdown. Đo lại sau khi build.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Trang mở nhanh hơn trên 4G; công thức hiện chậm một nhịp.</dd></dl>
+</article><article class="card" id="U20">
+<label class="pick"><input type="checkbox" data-id="U20"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U20</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Trang Cabin vẽ lại 8 lần/giây khi đang dịch</h3>
+<dl><dt>Vấn đề</dt><dd>Mỗi lần mức âm lượng hay đồng hồ đổi, cả trang (2 danh sách lời thoại, lịch sử, phụ đề toàn màn hình) vẽ lại; phiên dài dễ giật và tốn pin điện thoại.</dd><dt>Đề xuất của Opus</dt><dd>Tách thanh mức âm và đồng hồ thành component riêng; memo các danh sách; chỉ render một bố cục theo kích thước màn hình.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Tái cấu trúc nhỏ trong trang Cabin.</dd></dl>
+</article><article class="card" id="U23">
+<label class="pick"><input type="checkbox" data-id="U23"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U23</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Danh sách tài liệu hỏi máy chủ mỗi 15 giây mãi mãi</h3>
+<dl><dt>Vấn đề</dt><dd>Kể cả khi không có job nào chạy và tab đang ẩn, trang /app vẫn gửi ~4 request/phút/người.</dd><dt>Đề xuất của Opus</dt><dd>Không có job chạy thì dừng hỏi; chỉ tải lại khi quay lại tab/focus hoặc sau khi gửi job.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Giảm tải máy chủ; gần như không ảnh hưởng người dùng.</dd></dl>
+</article><article class="card" id="U22">
+<label class="pick"><input type="checkbox" data-id="U22"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U22</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Trang tài liệu hỏi tiến độ mỗi 0,7 giây và vẽ lại cả danh sách trang</h3>
+<dl><dt>Vấn đề</dt><dd>Tài liệu 300 trang là 300 nút được vẽ lại mỗi nhịp.</dd><dt>Đề xuất của Opus</dt><dd>Tách dải trang thành component có memo; có thể giãn nhịp lên ~1–1,5 giây ở bước đọc ảnh.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Tiến độ cập nhật chậm hơn một chút.</dd></dl>
+</article><article class="card" id="U14">
+<label class="pick"><input type="checkbox" data-id="U14"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U14</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Số dư hiện số lẻ khác nhau giữa các nơi</h3>
+<dl><dt>Vấn đề</dt><dd>Cùng số dư có thể hiện “1,23 credit” trên đầu trang và “1,2346 credit” ngay bên dưới.</dd><dt>Đề xuất của Opus</dt><dd>Số dư dùng 2 số lẻ ở mọi nơi; giá/phí mỗi trang giữ 4 (xem ý tưởng UX số 4).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Không ảnh hưởng tiền, chỉ cách hiển thị.</dd></dl>
+</article><article class="card" id="U15">
+<label class="pick"><input type="checkbox" data-id="U15"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U15</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Trang chính sách quyền riêng tư lệch phong cách và domain</h3>
+<dl><dt>Vấn đề</dt><dd>Trang viết “xóa/khóa” (cả site viết “xoá/khoá”), màu khác, trỏ tới congcuseoai.com và cổng par.airender.vn, trong khi trang chủ ghi ProxyAI là proxyai.mailpilot.vn.</dd><dt>Đề xuất của Opus</dt><dd>Đồng bộ chính tả và màu; bạn xác nhận domain liên hệ và tên cổng AI đúng.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Nội dung pháp lý: cần bạn xác nhận thông tin trước khi sửa.</dd></dl>
+</article><article class="card" id="U19">
+<label class="pick"><input type="checkbox" data-id="U19"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U19</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Thanh chuyển tab thiếu hành vi chuẩn cho trình đọc màn hình</h3>
+<dl><dt>Vấn đề</dt><dd>Các thanh tab có role=&quot;tab&quot; nhưng thiếu liên kết với nội dung và không chuyển được bằng phím mũi tên; vài nhãn aria đặt trên phần tử không có role.</dd><dt>Đề xuất của Opus</dt><dd>Hoặc làm đủ mẫu tablist, hoặc đơn giản đổi sang nút có aria-pressed; thêm role=&quot;img&quot; cho biểu tượng trạng thái.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Chủ yếu lợi cho người dùng trình đọc màn hình.</dd></dl>
+</article><article class="card" id="U25">
+<label class="pick"><input type="checkbox" data-id="U25"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U25</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Mọi trang công khai đều render động vì header đọc phiên đăng nhập</h3>
+<dl><dt>Vấn đề</dt><dd>Header ở layout gốc đọc cookie nên cả trang chính sách (hoàn toàn tĩnh) cũng phải render trên máy chủ mỗi lượt.</dd><dt>Đề xuất của Opus</dt><dd>Header lấy phần tài khoản phía trình duyệt, hoặc tách layout công khai/riêng tư (ý tưởng UX số 3).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi lớn về cấu trúc; lợi ích chính là tốc độ trang công khai.</dd></dl>
+</article><article class="card" id="U28">
+<label class="pick"><input type="checkbox" data-id="U28"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U28</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Nút giả “Sắp có trên Google Play” luôn hiện</h3>
+<dl><dt>Vấn đề</dt><dd>Trang chủ và /dich-cabin luôn có một nút không bấm được cạnh nút Tải APK.</dd><dt>Đề xuất của Opus</dt><dd>Ẩn cho tới khi có link, hoặc đổi thành một dòng chữ nhỏ.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi nhỏ về giao diện.</dd></dl>
+</article><article class="card" id="U29">
+<label class="pick"><input type="checkbox" data-id="U29"><span>Duyệt</span></label>
+<div class="hd"><span class="id">U29</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Gợi ý cài app chặn mini-infobar của Chrome ở mọi trang</h3>
+<dl><dt>Vấn đề</dt><dd>InstallHint chặn lời mời cài đặt của Chrome ở mọi trang, kể cả trang chủ nơi gợi ý riêng không hiện.</dd><dt>Đề xuất của Opus</dt><dd>Chỉ chặn ở các trang có hiện gợi ý cài đặt.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Ảnh hưởng nhỏ; tuỳ bạn có muốn Chrome tự mời cài ở trang chủ hay không.</dd></dl>
+</article><article class="card" id="X1">
+<label class="pick"><input type="checkbox" data-id="X1"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X1</span><span class="sev s-y">ý tưởng</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ý tưởng: bảo vệ phiên Cabin khi rời trang</h3>
+<dl><dt>Vấn đề</dt><dd>Rời trang khi đang dịch hiện không được hỏi lại.</dd><dt>Đề xuất của Opus</dt><dd>Chặn/hỏi lại khi bấm thanh tab dưới; nếu vẫn rời thì tự lưu và thông báo “Phiên đã dừng và được lưu” (gộp với U02).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Như U02.</dd></dl>
+</article><article class="card" id="X2">
+<label class="pick"><input type="checkbox" data-id="X2"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X2</span><span class="sev s-y">ý tưởng</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ý tưởng: giới thiệu Dịch Cabin bản web trên trang chủ</h3>
+<dl><dt>Vấn đề</dt><dd>Banner trang chủ chỉ nói về app Android, nút Play “Sắp có”.</dd><dt>Đề xuất của Opus</dt><dd>Thêm nút “Dùng ngay trên web” trỏ tới /app/cabin ngay trên banner.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi nội dung trang chủ.</dd></dl>
+</article><article class="card" id="X3">
+<label class="pick"><input type="checkbox" data-id="X3"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X3</span><span class="sev s-y">ý tưởng</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Ý tưởng: tách layout công khai và riêng tư</h3>
+<dl><dt>Vấn đề</dt><dd>Trang công khai không cache được (U25).</dd><dt>Đề xuất của Opus</dt><dd>Trang công khai tĩnh/cache được, header tài khoản lấy phía trình duyệt.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>TTFB tốt hơn cho người dùng 4G; việc lớn.</dd></dl>
+</article><article class="card" id="X4">
+<label class="pick"><input type="checkbox" data-id="X4"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X4</span><span class="sev s-y">ý tưởng</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ý tưởng: thống nhất cách hiển thị credit</h3>
+<dl><dt>Vấn đề</dt><dd>Số lẻ và chữ “cr”/“credit” không đồng nhất.</dd><dt>Đề xuất của Opus</dt><dd>Một hàm hiển thị số dư (2 số lẻ) và một hàm giá (4 số lẻ), luôn ghi “credit”, dùng cho Header/Form/Billing/Cabin/JobList (gộp với U14).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi hiển thị, không đổi tiền.</dd></dl>
+</article><article class="card" id="X5">
+<label class="pick"><input type="checkbox" data-id="X5"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X5</span><span class="sev s-y">ý tưởng</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ý tưởng: trang 404/lỗi tiếng Việt có gợi ý</h3>
+<dl><dt>Vấn đề</dt><dd>Trang 404 tiếng Việt đang được thêm riêng (U04).</dd><dt>Đề xuất của Opus</dt><dd>Thêm gợi ý “Tài liệu này có thể đã bị xoá khỏi máy chủ, xem mục Bản dịch”.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thay đổi nhỏ.</dd></dl>
+</article><article class="card" id="X6">
+<label class="pick"><input type="checkbox" data-id="X6"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X6</span><span class="sev s-y">ý tưởng</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Ý tưởng: thanh điều khiển Cabin dính đáy trên điện thoại</h3>
+<dl><dt>Vấn đề</dt><dd>Khung lời thoại có chiều cao cố định 380px.</dd><dt>Đề xuất của Opus</dt><dd>Ghim thanh mỏng gồm đồng hồ, mức âm, nút Tạm tắt mic và Dừng ngay trên thanh tab dưới; khung lời thoại dùng hết chiều cao còn lại.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Đổi bố cục trang Cabin trên điện thoại.</dd></dl>
+</article><article class="card" id="X7">
+<label class="pick"><input type="checkbox" data-id="X7"><span>Duyệt</span></label>
+<div class="hd"><span class="id">X7</span><span class="sev s-y">ý tưởng</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Ý tưởng: lưới thẻ thay bảng trên điện thoại</h3>
+<dl><dt>Vấn đề</dt><dd>Bảng lịch sử credit và quản trị người dùng/job khó đọc trên màn nhỏ.</dd><dt>Đề xuất của Opus</dt><dd>Dùng lưới thẻ trên điện thoại, giống “Đối soát phí” của Cabin.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Thêm một bố cục cần bảo trì.</dd></dl>
+</article></section><section class="grp" id="g-tai-lieu-mkt"><h2>Tài liệu, marketing &amp; file thừa <small>(9 mục)</small></h2><article class="card" id="M20">
+<label class="pick"><input type="checkbox" data-id="M20"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M20</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Ảnh banner 7,5 MB nằm trong git</h3>
+<dl><dt>Vấn đề</dt><dd>Ba ảnh banner “Hệ sinh thái” sinh ra từ banner.html + render.js nhưng vẫn được commit, trái quy ước của repo; mỗi lần render lại thêm vài MB vào lịch sử.</dd><dt>Đề xuất của Opus</dt><dd>git rm --cached các ảnh banner và thêm marketing/**/banner*.png vào .gitignore. Giữ ảnh nguồn trong marketing/facebook/ket-qua/.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Ảnh vẫn còn trong lịch sử git; cần chạy render.js để tạo lại khi dùng.</dd></dl>
+</article><article class="card" id="M19">
+<label class="pick"><input type="checkbox" data-id="M19"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M19</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Xoá báo cáo review cũ review/bao-cao-review.html (932 KB)</h3>
+<dl><dt>Vấn đề</dt><dd>Báo cáo ngày 16/12 đã hết tác dụng (các mục đã sửa), không file nào trỏ tới, dễ làm agent sau tưởng việc còn mở.</dd><dt>Đề xuất của Opus</dt><dd>Xoá file bao-cao-review.html (lịch sử git vẫn giữ). Lưu ý: báo cáo này nằm trong review/ra-soat-2026-12/, nên chỉ xoá file cũ, giữ thư mục review/ và dòng review trong .dockerignore.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Không ảnh hưởng sản phẩm.</dd></dl>
+</article><article class="card" id="M17">
+<label class="pick"><input type="checkbox" data-id="M17"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M17</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Lưu trữ tài liệu kế hoạch Cabin đã cũ</h3>
+<dl><dt>Vấn đề</dt><dd>KE-HOACH.md còn ghi model đã bỏ và “chế độ phụ đề chưa làm”; PROMPT-A/B và bao-cao-A/B là tài liệu một lần đã xong. (Dòng ghi chú “tài liệu lịch sử” đang được thêm riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Xoá PROMPT-A/B, bao-cao-A/B hoặc chuyển vào docs/cabin-live/archive/; giữ proxyai-live-api.md và bao-cao-ra-soat.md.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Lịch sử git vẫn giữ; tránh agent làm theo thông tin cũ.</dd></dl>
+</article><article class="card" id="M18">
+<label class="pick"><input type="checkbox" data-id="M18"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M18</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>PROMPT-A/B không dùng lại được</h3>
+<dl><dt>Vấn đề</dt><dd>Hai prompt ghi cứng số test, tên model, nhánh cũ và chỉ dẫn đã lỗi thời (“KHÔNG sửa protocol.js”).</dd><dt>Đề xuất của Opus</dt><dd>Chuyển các ràng buộc lâu dài sang AGENTS.md (đang được thêm) rồi xoá hai prompt (cùng M17).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Không ảnh hưởng sản phẩm.</dd></dl>
+</article><article class="card" id="A56">
+<label class="pick"><input type="checkbox" data-id="A56"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A56</span><span class="sev s-vua">vừa</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Mock Cabin cũ scripts/mock-cabin-ws.js (cùng M21)</h3>
+<dl><dt>Vấn đề</dt><dd>Mock 756 dòng viết lại cả REST lẫn WS của Cabin theo hợp đồng cũ (sai tên trường, thiếu chế độ tab), trùng với mock-live-upstream.js, và còn bị đóng vào image Docker.</dd><dt>Đề xuất của Opus</dt><dd>Chạy thử cabin-e2e.js; nếu đã lệch thì xoá mock-cabin-ws.js, cabin-e2e.js và hai biến NEXT_PUBLIC_CABIN_*, dùng mock-live-upstream.js + relay thật. Nếu còn dùng thì cập nhật và chuyển vào web/test/.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Xoá file; cần cập nhật docs/cabin-live/bao-cao-B.md nếu còn giữ.</dd></dl>
+</article><article class="card" id="M22">
+<label class="pick"><input type="checkbox" data-id="M22"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M22</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Marketing hứa “chọn chuyên ngành” cho mọi loại file</h3>
+<dl><dt>Vấn đề</dt><dd>Bài 4, Bài 5 nói chọn chuyên ngành như áp dụng cho bản dịch, nhưng hiện chỉ áp dụng PDF/ảnh ở bước đọc.</dd><dt>Đề xuất của Opus</dt><dd>Làm M01 rồi giữ câu chữ, hoặc thêm “(với PDF và ảnh scan)”.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Tránh hứa quá khả năng sản phẩm.</dd></dl>
+</article><article class="card" id="M24">
+<label class="pick"><input type="checkbox" data-id="M24"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M24</span><span class="sev s-thap">thấp</span><span class="rec r-nen">Nên làm</span></div>
+<h3>Bài 6 nhắc “quota Claude”</h3>
+<dl><dt>Vấn đề</dt><dd>Câu “cùng thừa quota Claude” khiến người đọc hiểu web dịch bằng Claude, trái với dặn dò ngay trong file; web không có model Claude.</dd><dt>Đề xuất của Opus</dt><dd>Bỏ “cùng thừa quota Claude” / “và quota Claude” ở hai câu.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Sửa nội dung bài đăng.</dd></dl>
+</article><article class="card" id="M23">
+<label class="pick"><input type="checkbox" data-id="M23"><span>Duyệt</span></label>
+<div class="hd"><span class="id">M23</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Banner ghi Dịch Cabin là app Android có “biên bản họp”</h3>
+<dl><dt>Vấn đề</dt><dd>Dịch Cabin nay có cả bản web, và bản web chưa có biên bản họp.</dd><dt>Đề xuất của Opus</dt><dd>Đổi nền tảng thành “Web · Android”, mô tả “Phiên dịch giọng nói trực tiếp, phụ đề song ngữ” (hoặc giữ “biên bản họp” nếu app Android có thật).</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Cần bạn xác nhận app Android có biên bản họp hay không.</dd></dl>
+</article><article class="card" id="A57">
+<label class="pick"><input type="checkbox" data-id="A57"><span>Duyệt</span></label>
+<div class="hd"><span class="id">A57</span><span class="sev s-thap">thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<h3>Test Cabin dùng cổng động</h3>
+<dl><dt>Vấn đề</dt><dd>Test Cabin cố định cổng 3221/3222 nên không chạy song song hai lần. (Khai báo jszip, bỏ unzip đã được sửa riêng.)</dd><dt>Đề xuất của Opus</dt><dd>Dùng cổng 0 (hệ thống tự chọn) cho mock/server và truyền URL thật vào env.</dd><dt>Ảnh hưởng / đánh đổi</dt><dd>Ưu tiên thấp; chỉ lợi cho người chạy test.</dd></dl>
+</article></section>
+
+<section class="grp" id="da-sua">
+<h2>Đã sửa (an toàn sửa ngay)</h2>
+<p>Đã kiểm bằng <code>npm test</code> (129/129 đạt), <code>npm run build</code>, và chạy thử phiên Cabin thật với mock trên trình duyệt.</p>
+<h3 style="margin:18px 0 6px">Tiền, tài khoản & quản trị</h3><ul class="fixed">
+<li><b>A20</b> — Chặn lỗ DoS: tham số <code>?known=</code> dài từng giữ máy chủ 7 giây mỗi lần gọi; nay giới hạn theo số trang của tài liệu.</li>
+<li><b>A02</b> — Điều chỉnh credit của admin chỉ nhận số hợp lệ, chặn số không an toàn.</li>
+<li><b>A22</b> — Gửi lại cùng mã thao tác trả số dư hiện tại; mã sai định dạng bị từ chối.</li>
+<li><b>A03</b> — “Đã tiêu” trong tab Người dùng cộng cả phí Dịch Cabin.</li>
+<li><b>A04</b> — “Hôm nay” trong trang quản trị tính theo giờ Việt Nam (trước bắt đầu lúc 7h sáng).</li>
+<li><b>A05</b> — Tìm kiếm quản trị không phân biệt hoa/thường với chữ có dấu (ĐẶNG = đặng).</li>
+<li><b>A06</b> — Mở lại mã QR không còn báo khoản đã về từ trước như tiền mới.</li>
+<li><b>A07</b> — Bỏ truy vấn DB thừa trong mỗi lần đọc phiên đăng nhập.</li>
+<li><b>A08</b> — Đồng bộ model không còn trả nguyên phản hồi khoá API về trình duyệt; kiểm định dạng danh sách.</li>
+<li><b>A12</b> — Bản lưu “lỗi” trong trình duyệt không còn đè bản “hoàn tất”; chỉ bản hoàn tất mới cho xoá ở máy chủ.</li>
+<li><b>A21</b> — Tên file tải về có emoji/ký tự đặc biệt không còn gây lỗi 500.</li>
+<li><b>A35</b> — “Dịch tiếp” cũng áp giới hạn 10 tài liệu đang chờ/đang dịch.</li>
+<li><b>A37</b> — Cờ bật/đọc ảnh của model được đọc chặt chẽ.</li>
+<li><b>A38</b> — Đồng bộ model báo đúng số model mới chưa có giá.</li>
+<li><b>A39</b> — <code>/api/me</code> bỏ 100 dòng lịch sử không ai dùng.</li>
+</ul>
+<h3 style="margin:18px 0 6px">Dịch tài liệu (worker, lib)</h3><ul class="fixed">
+<li><b>A09</b> — Khối code/bảng quá dài được cắt theo dòng; bảng lặp lại tiêu đề ở mỗi phần.</li>
+<li><b>A10</b> — Văn bản dán có ký tự NUL bị từ chối (trước bị cắt mất nửa sau âm thầm); DOCX bỏ NUL.</li>
+<li><b>A11</b> — Kiểm hạn mức 10 tài liệu trước khi đọc file.</li>
+<li><b>A15</b> — Có gói lỗi cú pháp mà không có finish_reason vẫn ra cảnh báo.</li>
+<li><b>A16</b> — Ước tính token khi proxy không trả usage sát thực tế hơn (không thu thừa ở song ngữ).</li>
+<li><b>A17</b> — Nhãn “trang trắng” chỉ áp cho PDF/ảnh.</li>
+<li><b>A18</b> — Bấm huỷ thì dừng trước bước đọc ảnh tiếp theo (chưa ngắt giữa chừng — xem mục cần duyệt).</li>
+<li><b>A19</b> — Phục hồi job kẹt và dọn thư mục tạm cả khi thiếu khoá AI.</li>
+<li><b>A40</b> — Máy chủ chặn dịch cùng ngôn ngữ; form báo ảnh &gt; 4 MB ngay (máy chủ vốn đã giới hạn 4 MB).</li>
+<li><b>A41</b> — Đã đặt trần token ra thì khi lỗi vượt context không bỏ trần.</li>
+<li><b>A42</b> — Đọc thân lỗi 400 có hạn giờ và giới hạn độ dài.</li>
+<li><b>A44</b> — Rào code đóng dài hơn rào mở được nhận đúng; dự phòng song ngữ tách khối như prompt.</li>
+<li><b>A45</b> — Giữ chỉ số trên/dưới (10<sup>-3</sup>) khi đọc Word.</li>
+<li><b>A46</b> — Bảng Word có ô gộp không còn lệch cột.</li>
+<li><b>A47</b> — File Word kết quả ghi “Phần” thay vì “Trang” với DOCX/TXT/văn bản dán.</li>
+<li><b>A48</b> — Bảng GFM không có viền ngoài được tách khỏi bảng hai cột.</li>
+<li><b>A51</b> — Chỉ chạy pdfinfo một lần mỗi tài liệu.</li>
+<li><b>A52</b> — Biến môi trường số sai thì worker dừng với thông báo rõ.</li>
+<li><b>A54</b> — Đăng nhập thử (DEV_LOGIN, chỉ localhost) chỉ nghe loopback; mock nghe 127.0.0.1.</li>
+<li><b>A55, A57</b> — Tài liệu chạy thử trỏ đúng mock; khai báo jszip, test không cần lệnh unzip.</li>
+<li><b>M10</b> — Worker không nạp các provider thừa chỉ để lấy một hằng số.</li>
+<li><b>M12</b> — parseInline hết chậm O(n²) với dãy dấu * dài (80k ký tự: 44 ms) — test đo tốc độ hết chập chờn.</li>
+</ul>
+<h3 style="margin:18px 0 6px">Dịch Cabin</h3><ul class="fixed">
+<li><b>A26</b> — Bản dịch phụ đề rỗng/bị từ chối không còn hiện và đọc lại <b>câu gốc</b> như bản dịch — ghi “(chưa dịch được đoạn này)”.</li>
+<li><b>A23</b> — Chốt tiền cuối phiên lỗi thì thử lại (1/5/30 giây), không hoàn trùng.</li>
+<li><b>A27</b> — Đọc đúng cả hai kiểu số token trả về.</li>
+<li><b>A30</b> — Hết giờ chờ khi dừng thì các đoạn còn dở ghi “chưa dịch được” thay vì trống.</li>
+<li><b>A31, U01</b> — Bấm Dừng/rời trang lúc trình duyệt đang xin quyền micro/tab thì không mở phiên (trước vẫn ghi âm và tính tiền).</li>
+<li><b>A32</b> — Đổi tài khoản ở tab khác thì trang Cabin tải lại, bản ghi lưu đúng tài khoản đã trả tiền.</li>
+<li><b>A33</b> — Câu dịch gửi lại không chiếm số cặp mới; không chèn dấu cách trước dấu câu (“Hello, world!”).</li>
+<li><b>A34</b> — Số phút còn lại chỉ dùng số của máy chủ khi đang chạy phiên.</li>
+<li><b>A36</b> — Lịch sử credit ghi “Đang chạy” cho phiên chưa kết thúc.</li>
+<li><b>U02</b> — Rời trang bằng thanh menu giữa phiên vẫn lưu bản ghi vào lịch sử (phần hỏi xác nhận: cần duyệt).</li>
+<li><b>M11</b> — Lỗi 429/5xx khi dịch chữ: chờ 400 ms rồi mới thử lại.</li>
+</ul>
+<h3 style="margin:18px 0 6px">Giao diện & SEO</h3><ul class="fixed">
+<li><b>U03</b> — /dich-cabin và trang chính sách có tiêu đề/ảnh chia sẻ riêng (trước dùng của trang chủ).</li>
+<li><b>U04</b> — Trang 404 và trang lỗi tiếng Việt.</li>
+<li><b>U05</b> — Mỗi trang có đúng một h1.</li>
+<li><b>U06</b> — Bật giảm chuyển động vẫn thấy thanh tiến độ.</li>
+<li><b>U07–U10</b> — Admin Người dùng, “Khách sẽ thấy”, ô nạp tiền, ô số liệu không còn bị bóp chữ/tràn trên điện thoại.</li>
+<li><b>U11</b> — Nút bấm nhỏ được nới cho dễ chạm (≥ 40–44 px).</li>
+<li><b>U12, U13, U16–U18</b> — Thống nhất chữ: “Tự nhận diện”, “credit” thay “cr”, “Đóng”, số đoạn bắt đầu từ 1, tên model dễ đọc.</li>
+<li><b>U24</b> — Mỗi trang chỉ đọc người dùng một lần (trước 3 lần).</li>
+<li><b>U27, U29</b> — Bỏ mã chết; id gradient SVG không trùng; vài sửa nhỏ.</li>
+</ul>
+<h3 style="margin:18px 0 6px">Tài liệu & AGENTS.md</h3><ul class="fixed">
+<li><b>M25</b> — Thêm <code>AGENTS.md</code> (ngắn gọn, không chứa email/khoá) và <code>CLAUDE.md</code> trỏ tới nó. Repo không có skill riêng nào.</li>
+<li><b>M13</b> — Tài liệu ProxyAI Live: model duplex không nhận cài đặt VAD.</li>
+<li><b>M14–M16</b> — DEPLOY.md mô tả Cabin phụ đề tab; .env.example đủ biến tuỳ chọn; README có phần phát triển web.</li>
+<li><b>M17</b> — Đánh dấu tài liệu kế hoạch/prompt Cabin cũ là “tài liệu lịch sử”.</li>
+<li><b>A13</b> — Sửa mô tả mức âm credit tối đa cho đúng cơ chế giữ chỗ.</li>
+<li><b>A56</b> — Mock AI trả song ngữ đúng định dạng hiện tại.</li>
+</ul>
+</section>
+</main>
+
+<div class="bar">
+<span id="count">Chưa chọn mục nào</span>
+<button type="button" id="copy">Sao chép danh sách đã chọn</button>
+<button type="button" class="ghost" id="clear">Bỏ chọn hết</button>
+</div>
+
+<script>
+(function(){
+  var KEY='dichai-can-duyet-2026-12';
+  var boxes=[].slice.call(document.querySelectorAll('.pick input'));
+  var saved={};
+  try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){}
+  function ids(){return boxes.filter(function(b){return b.checked}).map(function(b){return b.dataset.id});}
+  function sync(){
+    var s={};boxes.forEach(function(b){if(b.checked)s[b.dataset.id]=1;b.closest('.card').classList.toggle('on',b.checked);});
+    try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}
+    var n=ids().length;document.getElementById('count').textContent=n?('Đã chọn '+n+' mục'):'Chưa chọn mục nào';
+  }
+  boxes.forEach(function(b){b.checked=!!saved[b.dataset.id];b.addEventListener('change',sync);});
+  sync();
+  function done(msg){var c=document.getElementById('count');c.textContent=msg;setTimeout(sync,2500);}
+  document.getElementById('copy').addEventListener('click',function(){
+    var list=ids();if(!list.length){done('Bạn chưa chọn mục nào');return;}
+    var text='Duyệt: '+list.join(', ');
+    function fallback(){var t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();
+      var ok=false;try{ok=document.execCommand('copy');}catch(e){}document.body.removeChild(t);
+      if(ok)done('Đã sao chép: '+text);else window.prompt('Sao chép dòng này:',text);}
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(function(){done('Đã sao chép: '+text);},fallback);}else fallback();
+  });
+  document.getElementById('clear').addEventListener('click',function(){boxes.forEach(function(b){b.checked=false;});sync();});
+})();
+</script>
+</body>
+</html>
