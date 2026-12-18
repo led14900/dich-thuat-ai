@@ -349,6 +349,24 @@ test('Cabin: gặp lỗi xác thực 1008 khi đang nối lại, không thử l�
   assert.equal(mock.setups.length, 2);
 });
 
+test('Cabin: hết phút đã trả trong lúc nối lại, huỷ lần mở tiếp theo', async () => {
+  setBalance(PRICE);
+  const c = await open();
+  await clock.advance(59500);
+  mock.connections[0].ws.close(1011);
+  await c.next('reconnecting');
+  c.send(AUDIO);
+  c.send({ type: 'ping' });
+  await c.next('pong');
+  await clock.advance(500);
+  const bill = await error(c, 'insufficient_credit');
+  assert.equal(bill.seconds, 60);
+  assert.equal(bill.charged_micro, PRICE);
+  await clock.advance(1000);
+  assert.equal(mock.setups.length, 1);
+  assert.equal(ledger(c.id).length, 1);
+});
+
 test('Cabin: bỏ qua tình trạng nối lại nếu người dùng dừng trong lúc chờ', async () => {
   const c = await open();
   mock.connections[0].ws.close(1011);
@@ -367,6 +385,24 @@ test('Cabin: origin sai, thiếu cookie, cookie hỏng, user không tồn tại 
   getDb().prepare('UPDATE users SET is_blocked = 1 WHERE id = ?').run(user.id);
   await error(await client(port, auth), 'unauthorized');
   assert.equal(mock.setups.length, 0);
+});
+
+test('Cabin: origin HTTPS dùng cookie __Secure- của NextAuth, kể cả khi chia phần', async t => {
+  const original = process.env.NEXTAUTH_URL;
+  process.env.NEXTAUTH_URL = 'https://dich.airender.vn';
+  t.after(() => { process.env.NEXTAUTH_URL = original; });
+  const name = '__Secure-next-auth.session-token';
+  const token = auth.slice(auth.indexOf('=') + 1);
+  await error(await client(port, auth), 'unauthorized');
+  await error(await client(port, `__Secure-${auth}`, 'http://localhost:3100'), 'unauthorized');
+  for (const header of [`__Secure-${auth}`, `${name}.1=${token.slice(60)}; ${name}.0=${token.slice(0, 60)}`]) {
+    const c = await client(port, header);
+    c.send(START);
+    assert.equal((await c.next('ready')).credit_micro_per_min, PRICE);
+    c.send({ type: 'stop' });
+    assert.equal((await c.next('ended')).reason, 'user');
+    assert.equal(await c.closed, 1000);
+  }
 });
 
 test('Cabin: không có start trong 10 giây, ping không gia hạn', async () => {
@@ -430,6 +466,23 @@ test('Cabin: đếm cả phiên chờ setup, giới hạn riêng từng user và
   await error(first, 'admin_ended');
   assert.equal(stopSession(id), false);
   assert.equal(activeSessions().length, 0);
+});
+
+test('Cabin: upstream gửi JSON hỏng chỉ kết thúc phiên tương ứng', async () => {
+  setSetting('cabin_max_sessions_per_user', 2);
+  const first = await open();
+  const second = await open();
+  mock.connections[0].ws.send('{');
+  await error(first, 'upstream');
+  assert.deepEqual(activeSessions().map(s => s.id), [second.id]);
+  second.send(AUDIO);
+  await until(() => mock.connections[1].frames.at(-1).type === 'audio');
+  mock.connections[1].send({ type: 'output_transcription', transcription: { text: 'OK', finished: true } });
+  assert.equal((await second.next('translated')).text, 'OK');
+  second.send({ type: 'stop' });
+  assert.equal((await second.next('ended')).reason, 'user');
+  assert.equal(ledger(first.id).length, 2);
+  assert.equal(ledger(second.id).length, 2);
 });
 
 test('Cabin: idle kể từ audio cuối và làm tròn khối 10 giây', async () => {
