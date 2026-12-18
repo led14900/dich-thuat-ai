@@ -189,12 +189,12 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                 const targetName = s.target_lang_label || langLabel(s.target_lang, languages);
                 return (
                   <li key={s.id} className="px-4 py-3.5 sm:px-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 sm:flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-ink">{targetName}</span>
-                          <span className="badge bg-paper text-muted">{sourceLabel(s.source)}</span>
-                          <span className={`badge ${reasonCls}`}>{reasonText}</span>
+                          <span className="badge whitespace-nowrap bg-paper text-muted">{sourceLabel(s.source)}</span>
+                          <span className={`badge whitespace-nowrap ${reasonCls}`}>{reasonText}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                           <span>{dt(s.started_at)}</span>
@@ -204,7 +204,7 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                         <button
                           type="button"
                           onClick={() => setExpandedId(isOpen ? null : s.id)}
@@ -288,7 +288,31 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
             <p className="p-6 text-center text-sm text-muted">Chưa có phiên nào được ghi nhận trên máy chủ.</p>
           )}
           {serverData && serverData.rows.length > 0 && (
-            <div className="overflow-x-auto">
+            <ul className="divide-y divide-line sm:hidden" data-testid="cabin-server-cards">
+              {serverData.rows.map((r) => {
+                const [reasonText, reasonCls] = endReasonInfo(r.end_reason);
+                return (
+                  <li key={r.id} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-ink">{langLabel(r.target_lang, languages)}</span>
+                          <span className="badge whitespace-nowrap bg-paper text-muted">{sourceLabel(r.source)}</span>
+                        </div>
+                        <div className="mt-1 text-xs text-muted tabular-nums">{dt(r.started_at)} · {formatDuration(r.seconds)}</div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-semibold tabular-nums text-ink">{credit(r.charged_micro)} cr</div>
+                        <span className={`badge mt-1 whitespace-nowrap ${reasonCls}`}>{reasonText}</span>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {serverData && serverData.rows.length > 0 && (
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-sm">
                 <thead className="bg-paper text-left text-xs uppercase text-muted">
                   <tr>
@@ -306,8 +330,8 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                       <tr key={r.id} className="border-t border-line">
                         <td className="whitespace-nowrap px-4 py-2.5 text-xs text-muted">{dt(r.started_at)}</td>
                         <td className="px-4 py-2.5">
-                          <span className="font-medium text-ink">{langLabel(r.target_lang, languages)}</span>
-                          <span className="ml-2 text-xs text-muted">{sourceLabel(r.source)}</span>
+                          <span className="whitespace-nowrap font-medium text-ink">{langLabel(r.target_lang, languages)}</span>
+                          <span className="ml-2 whitespace-nowrap text-xs text-muted">{sourceLabel(r.source)}</span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{formatDuration(r.seconds)}</td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{credit(r.charged_micro)}</td>
