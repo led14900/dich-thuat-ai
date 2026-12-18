@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "jszip": "^3.10.2",
     "tailwindcss": "^4.3.5"
   }
 }

@@ -93,6 +93,8 @@ export default function TranslateForm({ models, languages, templates, balance, m
     if (!ACCEPT_RE.test(f.name)) return setError('Định dạng chưa hỗ trợ. Hãy chọn PDF, Word .docx, ảnh JPG/PNG/WEBP, TXT hoặc Markdown .md.');
     if (!f.size) return setError('File rỗng, hãy chọn file khác.');
     if (maxMb > 0 && f.size > maxMb * 1024 * 1024) return setError(`File quá lớn (tối đa ${maxMb} MB).`);
+    // Ảnh có giới hạn riêng 4 MB (server/ingest.js MAX_IMAGE_BYTES): báo ngay, khỏi tải lên rồi mới bị từ chối.
+    if (/\.(jpe?g|png|webp)$/i.test(f.name) && f.size > 4 * 1024 * 1024) return setError('Ảnh quá lớn (tối đa 4 MB). Hãy giảm kích thước ảnh.');
     setFile(f);
   }
 

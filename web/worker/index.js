@@ -24,26 +24,37 @@ const { chargeUnit } = require('../server/billing');
 
 const LIB = path.join(__dirname, '..', '..', 'lib');
 const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-compatible'));
-const { DEFAULT_EXTRACT_PROMPT } = require(path.join(LIB, 'ai-translate-engine'));
+// Lấy hằng số từ extract-prompt (không qua ai-translate-engine): khỏi nạp provider Vertex/Gemini web không dùng.
+const { DEFAULT_EXTRACT_PROMPT, isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
-const { isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
-const { withMathRule } = require(path.join(LIB, 'providers', 'translate-utils'));
+const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt } = require(path.join(LIB, 'providers', 'translate-utils'));
 const { buildMarkdown } = require('../server/markdown-export');
 
 const execFileP = promisify(execFile);
 
 const BASE_URL = process.env.AI_BASE_URL;
 const API_KEY = process.env.AI_API_KEY;
-const JOB_CONCURRENCY = Number(process.env.WORKER_JOB_CONCURRENCY) || 2;
-const UNIT_CONCURRENCY = Number(process.env.WORKER_UNIT_CONCURRENCY) || 3;
+/** Biến môi trường số nguyên trong [min, max]; trống thì mặc định, sai thì dừng worker với thông báo rõ. */
+function intEnv(name, def, min, max) {
+  const raw = process.env[name];
+  if (raw == null || String(raw).trim() === '') return def;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < min || n > max) {
+    console.error(`[worker] ${name}=${raw} không hợp lệ (cần số nguyên ${min}–${max}).`);
+    process.exit(1);
+  }
+  return n;
+}
+const JOB_CONCURRENCY = intEnv('WORKER_JOB_CONCURRENCY', 2, 1, 32);
+const UNIT_CONCURRENCY = intEnv('WORKER_UNIT_CONCURRENCY', 3, 1, 32);
 // Trần token ra cho mỗi lượt gọi AI (tuỳ chọn). Không đặt thì dùng mặc định của lib (65535, đủ cho trang dày nhất).
 // Đặt thấp hơn để giới hạn chi phí tối đa của một trang, qua đó giới hạn mức âm khi khách hết credit giữa chừng.
-const MAX_OUTPUT_TOKENS = Number(process.env.WORKER_MAX_OUTPUT_TOKENS) || 0;
+const MAX_OUTPUT_TOKENS = intEnv('WORKER_MAX_OUTPUT_TOKENS', 0, 0, 1_000_000);
 // "omit": không gửi tham số (proxy/model không nhận reasoning_effort). Giá trị khác, kể cả "none"
 // (tắt suy nghĩ ở Gemini 2.5/3), gửi nguyên: bỏ trường đi thì model lại suy nghĩ ở mức mặc định, tốn hơn.
 const REASONING_EFFORT = (process.env.AI_REASONING_EFFORT || 'low').trim().toLowerCase();
-const RENDER_DPI = Number(process.env.PDF_RENDER_DPI) || 150;
+const RENDER_DPI = intEnv('PDF_RENDER_DPI', 150, 72, 600);
 const POLL_MS = 2000;
 // Đặt khi nhận SIGTERM/SIGINT: các lane ngừng nhận trang mới, job dở quay về hàng đợi.
 let stopping = false;
@@ -188,20 +199,31 @@ async function shrinkImage(buf) {
   }
 }
 
-/** Cạnh dài (pt) của một trang PDF, hoặc 0 nếu không đọc được. */
-async function pageLongSidePt(pdfPath, pageNum) {
+/**
+ * Cạnh dài (pt) của mọi trang PDF: Map số trang → pt. Chạy pdfinfo MỘT lần cho cả file
+ * thay vì một tiến trình mỗi trang. Lỗi thì Map rỗng (renderPdfPage sẽ luôn thu về 2000px).
+ */
+async function pageSizes(pdfPath, first, last) {
+  const sizes = new Map();
   try {
-    const { stdout } = await execFileP('pdfinfo', ['-f', String(pageNum), '-l', String(pageNum), pdfPath], { timeout: 30_000 });
-    const m = stdout.match(/Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)/);
-    return m ? Math.max(Number(m[1]), Number(m[2])) : 0;
-  } catch { return 0; }
+    const { stdout } = await execFileP('pdfinfo', ['-f', String(first), '-l', String(Math.max(first, last || first)), pdfPath],
+      { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 });
+    for (const m of stdout.matchAll(/Page\s+(\d+)\s+size:\s+([\d.]+)\s+x\s+([\d.]+)/g)) {
+      sizes.set(Number(m[1]), Math.max(Number(m[2]), Number(m[3])));
+    }
+  } catch { /* không đọc được kích thước: dùng nhánh thu nhỏ an toàn */ }
+  return sizes;
 }
 
-async function renderPdfPage(pdfPath, pageNum, outDir) {
+/**
+ * @param {Promise<Map>|Map} [sizes] kết quả pageSizes() của job (dùng chung giữa các trang);
+ *   không truyền thì đọc riêng trang này.
+ */
+async function renderPdfPage(pdfPath, pageNum, outDir, sizes) {
   const prefix = path.join(outDir, `p${pageNum}`);
   // Render đúng PDF_RENDER_DPI; chỉ thu nhỏ về 2000px khi trang to (A3, bản vẽ). Trước đây luôn ép cạnh dài
   // 2000px nên trang A4 ở 150 DPI (1754px) bị phóng to vô ích, tốn thêm token ảnh mà không thêm chi tiết.
-  const longPt = await pageLongSidePt(pdfPath, pageNum);
+  const longPt = (await (sizes || pageSizes(pdfPath, pageNum, pageNum))).get(pageNum) || 0;
   const cap = !longPt || (longPt / 72) * RENDER_DPI > MAX_RENDER_PX;
   await execFileP('pdftoppm', [
     '-f', String(pageNum), '-l', String(pageNum), '-r', String(RENDER_DPI),
@@ -273,8 +295,11 @@ async function withLive(jobId, idx, stage, fn) {
   try { return await fn(live); } finally { live.close(); }
 }
 
-/** Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi. */
-async function translateUnit(job, unit, provider, srcFile, tmpDir) {
+/**
+ * Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi.
+ * ctx.pdfSizes(): Promise<Map> kích thước các trang PDF, đọc một lần cho cả job.
+ */
+async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
   const bilingual = job.mode !== 'clean';
   let usage = { inputTokens: 0, outputTokens: 0 };
   let sourceMd = unit.source_text;
@@ -289,13 +314,16 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
     let img;
     try {
       img = job.kind === 'pdf'
-        ? await renderPdfPage(srcFile, unit.idx + 1, tmpDir)
+        ? await renderPdfPage(srcFile, unit.idx + 1, tmpDir, ctx.pdfSizes?.())
         : await shrinkImage(fs.readFileSync(srcFile));
     } catch (e) {
       // Lỗi của pdftoppm có đường dẫn trên máy chủ: ghi log, chỉ báo khách câu ngắn.
       log(`job #${job.id} phần ${unit.idx + 1} không render được: ${e.message}`);
       throw unitError(job.kind === 'pdf' ? 'Không đọc được trang PDF này.' : 'Không đọc được file ảnh.');
     }
+    // Render trang có thể mất vài giây: khách vừa huỷ / hết credit / worker đang dừng thì không gọi AI đọc ảnh.
+    const before = stopCheck(job.id);
+    if (before) throw Object.assign(new Error('dừng trước bước đọc ảnh'), { stopReason: before });
     const prompt = extractPromptFor(job.template_id);
     const r = await withLive(job.id, unit.idx, 'extract', live => provider.processImageStream(img, prompt, live));
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
@@ -312,13 +340,23 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir) {
   // Trang trắng hoặc chỉ có khoảng trắng: không gọi AI dịch (tốn token cho nội dung rỗng).
   // Nhãn trang trắng của bước đọc trang là tiếng Anh trung lập ([BLANK PAGE]); nhận cả nhãn cũ [Trang trắng]
   // của bản trích xuất đã lưu, và hiện ra cho khách bằng nhãn tiếng Việt như trước.
-  if (!sourceMd || !sourceMd.trim() || isBlankPageMarker(sourceMd)) {
+  // Chỉ PDF/ảnh mới có nhãn trang trắng; văn bản dán/DOCX đúng bằng chữ "[BLANK PAGE]" vẫn là nội dung cần dịch.
+  const blankMarker = (job.kind === 'pdf' || job.kind === 'image') && isBlankPageMarker(sourceMd);
+  if (!sourceMd || !sourceMd.trim() || blankMarker) {
     return { markdown: sourceMd && sourceMd.trim() ? BLANK_PAGE_DISPLAY : '', sections: null, usage };
   }
 
   const r = await withLive(job.id, unit.idx, 'translate',
     live => provider.translateTextStream(sourceMd, job.target_lang, job.source_lang, bilingual, live));
-  usage = addUsage(usage, usageOf(r.usageStats, sourceMd.length + 900, r.text, 0));
+  // Ước tính khi proxy không trả usage: theo đúng prompt đã gửi, và token ra chỉ gồm phần dịch
+  // (r.text song ngữ có cả nguyên văn do app tự ghép, model không sinh ra phần đó).
+  const promptChars = (bilingual
+    ? buildBilingualTranslatePrompt(sourceMd, job.target_lang, job.source_lang)
+    : buildTranslatePrompt(sourceMd, job.target_lang, job.source_lang)).length;
+  const outText = r.bilingualSections
+    ? r.bilingualSections.map(s => s.translation || '').join('\n\n')
+    : r.text;
+  usage = addUsage(usage, usageOf(r.usageStats, promptChars, outText, 0));
   // Trang có chữ mà AI trả về rỗng: coi là lỗi (không tính tiền, Dịch tiếp thử lại), không đánh dấu xong.
   if (!String(r.text || '').trim() && !(r.bilingualSections && r.bilingualSections.length)) {
     throw unitError('AI trả về bản dịch rỗng cho phần này. Bấm "Dịch tiếp" để thử lại.');
@@ -373,6 +411,8 @@ async function buildOutputs(job) {
     outputFont: 'Times New Roman',
     outputFontSize: 12,
     pageSize: 'A4',
+    // Mỗi unit của DOCX/TXT/văn bản dán là một khối ~4000 ký tự chứ không phải trang gốc.
+    unitLabel: job.kind === 'pdf' || job.kind === 'image' ? 'Trang' : 'Phần',
   };
   // Ghi ra tên tạm rồi đổi tên: người tải về không bao giờ nhận file đang ghi dở.
   // Markdown trước (gần như không lỗi): dựng Word lỗi thì khách vẫn còn bản .md.
@@ -415,6 +455,9 @@ async function runJob(job) {
       ? fs.readdirSync(dir).map(f => path.join(dir, f)).find(f => path.basename(f).startsWith('source'))
       : undefined;
     tmpDir = fs.mkdtempSync(path.join(require('os').tmpdir(), `job${job.id}-`));
+    // Kích thước trang PDF: đọc một lần (lần đầu cần), dùng chung cho mọi trang của lượt chạy này.
+    let sizes = null;
+    const ctx = { pdfSizes: () => (sizes ||= pageSizes(srcFile, 1, job.units_total)) };
 
     const pending = getDb().prepare(
       "SELECT * FROM job_units WHERE job_id = ? AND status IN ('pending', 'running') ORDER BY idx"
@@ -442,7 +485,7 @@ async function runJob(job) {
           stmt("UPDATE job_units SET status = 'running' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
           let r;
           try {
-            r = await translateUnit(job, unit, provider, srcFile, tmpDir);
+            r = await translateUnit(job, unit, provider, srcFile, tmpDir, ctx);
           } catch (err) {
             clearLive(job.id, unit.idx);
             const backToPending = () => stmt("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
@@ -582,16 +625,17 @@ async function main() {
   // Dọn tài liệu quá hạn trên máy chủ: lúc khởi động và mỗi 10 phút. Chạy cả khi thiếu cấu hình AI:
   // cam kết xoá tài liệu không được phụ thuộc vào việc dịch có chạy hay không.
   const sweep = () => { try { const n = retention.sweep(); if (n) log(`đã xoá nội dung ${n} job quá hạn`); } catch (e) { log('dọn dẹp lỗi:', e.message); } };
+  // Worker chết giữa chừng: job đang chạy quay về hàng đợi, trang đã xong giữ nguyên. Làm cả khi thiếu khoá AI:
+  // job kẹt "running" bị sweep bỏ qua, và ảnh trang render dở trong thư mục tạm phải được dọn.
+  getDb().prepare("UPDATE jobs SET status = 'queued' WHERE status = 'running'").run();
+  getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE status = 'running'").run();
+  cleanupTmp();
   if (!BASE_URL || !API_KEY) {
     console.error('Thiếu AI_BASE_URL hoặc AI_API_KEY trong .env: worker chỉ dọn tài liệu quá hạn, không dịch.');
     sweep();
     setInterval(sweep, 10 * 60 * 1000);
     return;
   }
-  // Worker chết giữa chừng: job đang chạy quay về hàng đợi, trang đã xong giữ nguyên.
-  getDb().prepare("UPDATE jobs SET status = 'queued' WHERE status = 'running'").run();
-  getDb().prepare("UPDATE job_units SET status = 'pending', live_text = NULL, live_stage = NULL WHERE status = 'running'").run();
-  cleanupTmp();
   log(`worker sẵn sàng — ${BASE_URL}, ${JOB_CONCURRENCY} job × ${UNIT_CONCURRENCY} phần song song`);
 
   let running = 0;
@@ -631,4 +675,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter };
+module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter, translateUnit };

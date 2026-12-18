@@ -752,7 +752,7 @@ wss.on('connection', (ws, _req, url) => {
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`[mock-cabin-ws] đang chạy tại http://localhost:${PORT} (WS: ws://localhost:${PORT}${CABIN_WS_PATH}, scenario=${state.scenario})`);
 });
 

@@ -37,17 +37,7 @@ function authSecret() {
   }
 }
 
-/** Đăng nhập thử bằng email — chỉ khi DEV_LOGIN=1 VÀ site chạy ở localhost. */
-function devLoginEnabled() {
-  if (process.env.DEV_LOGIN !== '1') return false;
-  // So đúng tên máy sau khi phân tích URL: "http://localhost.evil.com" không được tính là localhost.
-  try {
-    const u = new URL(process.env.NEXTAUTH_URL || '');
-    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-  } catch {
-    return false;
-  }
-}
+const { devLoginEnabled } = require('./dev-login');
 
 const providers = [];
 if (process.env.GOOGLE_CLIENT_ID) {

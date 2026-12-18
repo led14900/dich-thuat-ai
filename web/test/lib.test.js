@@ -90,19 +90,21 @@ test('song ngữ dựng lại: CRLF, dòng trống có khoảng trắng, đườ
 
 test('file Word: bảng lệch cột được đệm, trang kết thúc bằng bảng vẫn hợp lệ, chân trang không "undefined"', async () => {
   const DocxGenerator = require(path.join(LIB, 'docx-generator'));
-  const { execFileSync } = require('child_process');
+  // JSZip thay cho lệnh unzip: chạy được cả trên Windows và image Docker tối giản.
+  const JSZip = require('jszip');
   const dir = tmpDir();
   const out = path.join(dir, 'a.docx');
   fs.writeFileSync(out, 'bản cũ');
   await new DocxGenerator({ translateMode: 'clean', translateLanguage: 'Tiếng Việt' })
     .generate([{ markdown: '| A | B | C |\n|---|---|---|\n| 1 |' }], out);
-  const xml = execFileSync('unzip', ['-p', out, 'word/document.xml']).toString();
+  const zip = await JSZip.loadAsync(fs.readFileSync(out));
+  const xml = await zip.file('word/document.xml').async('string');
   const rows = xml.match(/<w:tr>|<w:tr /g) || [];
   assert.strictEqual(rows.length, 2);
   assert.strictEqual((xml.match(/<w:tc>/g) || []).length, 6, 'hàng thiếu cột phải được đệm ô trống');
   assert.match(xml, /<w:tblHeader/);
   assert.match(xml, /<\/w:tbl>\s*<w:p/, 'phần tử cuối của section không được là bảng');
-  const footer = execFileSync('unzip', ['-p', out, 'word/footer1.xml']).toString();
+  const footer = await zip.file('word/footer1.xml').async('string');
   assert.ok(!footer.includes('undefined'));
   assert.ok(footer.includes('Trang gốc 1'));
   // Ghi qua file tạm rồi rename: không để lại file tạm.
@@ -462,4 +464,94 @@ test('mẫu prompt: giữ nguyên id/tên, mọi prompt dựng từ khung chung 
   assert.strictEqual(require(path.join(LIB, 'ai-translate-engine')).DEFAULT_EXTRACT_PROMPT, ep.DEFAULT_EXTRACT_PROMPT);
   for (const s of ['[BLANK PAGE]', ' [Trang trắng]\n', '[blank page]']) assert.strictEqual(ep.isBlankPageMarker(s), true, s);
   assert.strictEqual(ep.isBlankPageMarker('[BLANK PAGE] và chữ'), false);
+});
+
+test('file Word: tài liệu chữ ghi "Phần gốc N" thay cho "Trang gốc N"', async () => {
+  const DocxGenerator = require(path.join(LIB, 'docx-generator'));
+  const JSZip = require('jszip');
+  const dir = tmpDir();
+  const out = path.join(dir, 'p.docx');
+  await new DocxGenerator({ translateMode: 'clean', translateLanguage: 'Tiếng Việt', unitLabel: 'Phần' })
+    .generate([{ page: 1, markdown: 'Xin chào' }, { page: 2, markdown: '', error: 'hỏng' }], out);
+  const zip = await JSZip.loadAsync(fs.readFileSync(out));
+  const footers = await Promise.all(Object.keys(zip.files).filter(f => /^word\/footer\d+\.xml$/.test(f))
+    .map(f => zip.file(f).async('string')));
+  assert.ok(footers.some(f => f.includes('Phần gốc 1')));
+  assert.ok(!footers.some(f => f.includes('Trang gốc')));
+  assert.match(await zip.file('word/document.xml').async('string'), /\[Phần 2 — lỗi: hỏng\]/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('inline: dãy dấu * rất dài không còn O(n²)', () => {
+  const { parseInline } = require(path.join(LIB, 'markdown-parser'));
+  const t = Date.now();
+  const runs = parseInline('*'.repeat(80000));
+  assert.ok(Date.now() - t < 1500, `quá chậm: ${Date.now() - t} ms`);
+  assert.ok(runs.length > 0);
+});
+
+test('song ngữ: rào đóng dài hơn rào mở, dự phòng không cắt đôi khối code, văn xuôi sau rào vẫn phải dịch', () => {
+  const u = require(path.join(LIB, 'providers', 'translate-utils'));
+  assert.deepStrictEqual(u.splitSourceBlocks('```\na\n\nb\n````\n\nX\n\nY'), ['```\na\n\nb\n````', 'X', 'Y']);
+  // Phản hồi không theo giao thức: ghép theo khối như lúc dựng prompt, code có dòng trống vẫn một khối.
+  assert.deepStrictEqual(u.alignFallbackBilingual('```\na\n\nb\n```\n\nFin\n\nEnd', '```\na\n\nb\n```\n\nHết\n\nCuối'), [
+    { original: '```\na\n\nb\n```', translation: '```\na\n\nb\n```' },
+    { original: 'Fin', translation: 'Hết' },
+    { original: 'End', translation: 'Cuối' },
+  ]);
+  const src = '```\ncode\n```\nProse after\n\nZ\n\n~~~\nx\n~~~';
+  const secs = u.extractBilingualTranslation('<section><original>2</original><translation>z</translation></section>', src);
+  assert.deepStrictEqual(secs.map(s => s.translation), ['', 'z', '~~~\nx\n~~~']);
+});
+
+test('provider: vượt context khi đã đặt trần max_tokens thì không gửi lại mà bỏ trần; đọc body lỗi có đồng hồ', async () => {
+  const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-compatible'));
+  const realFetch = global.fetch;
+  const bodies = [];
+  try {
+    global.fetch = async (url, init) => {
+      bodies.push(JSON.parse(init.body));
+      if (bodies.length === 1) return new Response('{"error":{"message":"context length too large: max_tokens exceeds available space"}}', { status: 400 });
+      return new Response('{}', { status: 200 });
+    };
+    const p = new OpenAICompatibleProvider('http://127.0.0.1:9/v1', 'k', 'm', { maxTokens: 512 });
+    const trace = [];
+    const guard = { armConnect() {}, armIdle: () => trace.push('arm'), disarm: () => trace.push('disarm') };
+    const r = await p._fetchWithRetry('http://127.0.0.1:9/v1/chat/completions',
+      { method: 'POST', body: JSON.stringify(p._buildTextRequestBody('x')), guard }, 0);
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(bodies.length, 1);
+    assert.strictEqual(bodies[0].max_tokens, 512);
+    assert.deepStrictEqual(trace.slice(-2), ['arm', 'disarm']);
+    // Trần mặc định (không đặt maxTokens): vẫn bỏ max_tokens để endpoint tự dùng phần context còn lại, như trước.
+    bodies.length = 0;
+    const d = new OpenAICompatibleProvider('http://127.0.0.1:9/v1', 'k', 'm');
+    const r2 = await d._fetchWithRetry('http://127.0.0.1:9/v1/chat/completions',
+      { method: 'POST', body: JSON.stringify(d._buildTextRequestBody('x')) }, 0);
+    assert.strictEqual(r2.status, 200);
+    assert.strictEqual(bodies.length, 2);
+    assert.ok(!('max_tokens' in bodies[1]));
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test('provider: gói lỗi cú pháp mà không có finish_reason vẫn gắn cảnh báo thiếu nội dung', () => {
+  const BaseProvider = require(path.join(LIB, 'providers', 'base-provider'));
+  const p = Object.create(BaseProvider.prototype);
+  const r = p._assertNotTruncated({ text: 'abc', diagnostics: { parseErrors: 2, finishReason: null } }, 'dịch văn bản');
+  assert.match(r.truncationWarning, /2 gói dữ liệu/);
+  const ok = { text: 'abc', diagnostics: { parseErrors: 0, finishReason: null } };
+  assert.strictEqual(p._assertNotTruncated(ok, 'x'), ok);
+});
+
+test('bảng 2 cột: bảng GFM không có | ở mép được tách khỏi bảng; |x| trong chữ thì không', () => {
+  const M = require(path.join(LIB, 'markdown-two-column.js'));
+  const md = M.build([{ page: 1, bilingualSections: [
+    { original: 'A | B\n--- | ---\n1 | 2', translation: 'A | B\n--- | ---\n1 | 2' },
+    { original: '|x| + |y| = 5', translation: '|x| + |y| = 5' },
+  ] }], 'Tiếng Việt');
+  assert.ok(md.includes('A | B\n--- | ---\n1 | 2'));
+  assert.ok(!md.includes('A \\| B'));
+  assert.ok(md.includes('| \\|x\\| + \\|y\\| = 5 |') || md.includes('|x| + |y| = 5 |'));
 });

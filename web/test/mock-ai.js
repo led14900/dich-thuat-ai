@@ -70,4 +70,4 @@ http.createServer((req, res) => {
       send();
     }
   }, Number(process.env.MOCK_DELAY_MS) || 0));
-}).listen(port, () => console.log('mock AI on', port));
+}).listen(port, '127.0.0.1', () => console.log('mock AI on', port));

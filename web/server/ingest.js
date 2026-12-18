@@ -50,9 +50,68 @@ function splitParagraphs(md) {
   return paras.map(p => p.trim()).filter(Boolean);
 }
 
+const FENCE_OPEN_RE = /^([ \t]*)(`{3,}|~{3,})[^\n]*$/;
+const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Gom các dòng thành mẩu, mỗi mẩu (kể cả `extra` ký tự đầu/cuối) không quá max. Dòng quá dài cắt cứng. */
+function groupLines(lines, budget) {
+  const out = [];
+  let cur = [];
+  let len = 0;
+  for (let line of lines) {
+    while (line.length > budget) {
+      if (cur.length) { out.push(cur); cur = []; len = 0; }
+      let end = budget;
+      const c = line.charCodeAt(end - 1);
+      if (c >= 0xd800 && c <= 0xdbff) end--;
+      out.push([line.slice(0, end)]);
+      line = line.slice(end);
+    }
+    if (cur.length && len + 1 + line.length > budget) { out.push(cur); cur = []; len = 0; }
+    len += (cur.length ? 1 : 0) + line.length;
+    cur.push(line);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/**
+ * Đoạn quá dài là khối code rào hoặc bảng: cắt theo dòng để mỗi phần vẫn là Markdown hợp lệ.
+ * Khối code: mỗi mẩu tự đóng rào, mẩu sau mở lại bằng đúng dòng mở. Bảng: cắt theo hàng, chép
+ * hai dòng tiêu đề vào đầu mỗi mẩu (đầu ra thành nhiều bảng liền nhau, mỗi bảng đủ tiêu đề).
+ * Không phải hai loại này thì trả null (cắt theo câu như cũ).
+ */
+function splitStructured(p, max) {
+  const lines = p.split('\n');
+  const fence = FENCE_OPEN_RE.exec(lines[0]);
+  if (fence) {
+    const [, indent, marker] = fence;
+    const closeRe = new RegExp('^[ \\t]*' + (marker[0] === '`' ? '`' : '~') + '{' + marker.length + ',}\\s*$');
+    let close = lines.findIndex((l, i) => i > 0 && closeRe.test(l));
+    if (close < 0) close = lines.length;
+    const body = lines.slice(1, close);
+    const tail = lines.slice(close + 1).join('\n').trim();
+    const closeLine = indent + marker;
+    const budget = max - lines[0].length - closeLine.length - 2;
+    if (budget < 200) return null;
+    const pieces = groupLines(body, budget).map(g => [lines[0], ...g, closeLine].join('\n'));
+    if (!pieces.length) pieces.push(lines[0] + '\n' + closeLine);
+    return tail ? [...pieces, tail] : pieces;
+  }
+  if (lines.length > 2 && /^\s*\|/.test(lines[0]) && TABLE_SEP_RE.test(lines[1]) && lines[1].includes('-')) {
+    const head = lines.slice(0, 2).join('\n');
+    const budget = max - head.length - 1;
+    if (budget < 200) return null;
+    // Hàng dài hơn cả phần còn lại: để cách cắt theo câu xử lý (hiếm).
+    if (lines.slice(2).some(l => l.length > budget)) return null;
+    return groupLines(lines.slice(2), budget).map(g => head + '\n' + g.join('\n'));
+  }
+  return null;
+}
+
 /** Cắt Markdown theo đoạn (dòng trống), không cắt giữa đoạn trừ khi một đoạn quá dài. */
 function chunkMarkdown(md, max = CHUNK_CHARS) {
-  const paras = splitParagraphs(md);
+  const paras = splitParagraphs(md).flatMap(p => (p.length > max && splitStructured(p, max)) || [p]);
   const chunks = [];
   let cur = '';
   const push = () => { if (cur.trim()) chunks.push(cur.trim()); cur = ''; };
@@ -111,7 +170,8 @@ async function docxToMarkdown(file) {
     console.warn('[ingest] không đọc được DOCX:', e.message);
     throw new UserError('Không đọc được file Word (file hỏng, có mật khẩu hoặc không phải .docx). Hãy lưu lại thành .docx rồi thử lại.');
   }
-  return htmlToMarkdown(html).replace(/!\[[^\]]*\]\(HINHANH\)/g, '[Hình ảnh]');
+  // Ký tự NUL (file Word lạ/hỏng): SQLite cắt chuỗi tại NUL, phần sau sẽ mất khi lưu.
+  return htmlToMarkdown(html).replace(/!\[[^\]]*\]\(HINHANH\)/g, '[Hình ảnh]').replace(/\u0000/g, '');
 }
 
 /** Đọc file .txt/.md: UTF-8 (có hoặc không BOM) hoặc UTF-16 có BOM; bảng mã khác thì báo lỗi thay vì dịch chữ lỗi mã. */
@@ -146,10 +206,61 @@ function assertTextSize(text, maxUnits) {
   }
 }
 
+/**
+ * Bảng Word có ô gộp (colspan/rowspan): Markdown không có ô gộp, chép thẳng thì các hàng lệch cột.
+ * Dựng lưới và thêm ô trống vào chỗ ô bị gộp, để mỗi hàng đủ số cột và dữ liệu đúng cột.
+ * Chỉ xử lý bảng không lồng bảng khác (HTML của mammoth đơn giản, không có thẻ lạ trong <tr>).
+ */
+function expandTableSpans(html) {
+  const num = (attrs, name) => {
+    const m = new RegExp(`\\s${name}\\s*=\\s*"?(\\d+)"?`, 'i').exec(attrs);
+    return m ? Math.max(1, Math.min(1000, Number(m[1]))) : 1;
+  };
+  return html.replace(/<table\b[^>]*>(?:(?!<table\b)[\s\S])*?<\/table>/g, (table) => {
+    if (!/\s(?:col|row)span\s*=/i.test(table)) return table;
+    const pending = []; // pending[cột] = { left: số hàng còn bị ô gộp dọc che, tag }
+    return table.replace(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/g, (row, trAttrs, inner) => {
+      const out = [];
+      let col = 0;
+      const fillPending = (until) => {
+        while (col < until && pending[col]?.left > 0) {
+          out.push(`<${pending[col].tag}></${pending[col].tag}>`);
+          pending[col].left--;
+          col++;
+        }
+      };
+      const cellRe = /<(td|th)\b([^>]*)>([\s\S]*?)<\/\1>/g;
+      let m;
+      while ((m = cellRe.exec(inner)) !== null) {
+        fillPending(Infinity);
+        const [, tag, attrs, content] = m;
+        const cs = num(attrs, 'colspan');
+        const rs = num(attrs, 'rowspan');
+        const clean = attrs.replace(/\s(?:colspan|rowspan)\s*=\s*"?\d+"?/gi, '');
+        out.push(`<${tag}${clean}>${content}</${tag}>`);
+        for (let k = 0; k < cs; k++) {
+          if (k > 0) out.push(`<${tag}></${tag}>`);
+          if (rs > 1) pending[col + k] = { left: rs - 1, tag };
+        }
+        col += cs;
+      }
+      // Ô gộp dọc ở cuối hàng (sau ô cuối của hàng này).
+      for (let c = col; c < pending.length; c++) {
+        if (pending[c]?.left > 0) {
+          while (col < c) { out.push('<td></td>'); col++; }
+          fillPending(c + 1);
+        }
+      }
+      return `<tr${trAttrs}>${out.join('')}</tr>`;
+    });
+  });
+}
+
 /** HTML của mammoth → Markdown, giữ bảng dạng GFM (| … |). */
 function htmlToMarkdown(html) {
   const TurndownService = require('turndown');
   const { tables } = require('turndown-plugin-gfm');
+  html = expandTableSpans(html);
   // Plugin chỉ đổi bảng có hàng tiêu đề; Word thường không đánh dấu nên coi hàng đầu là tiêu đề.
   html = html.replace(/<table>\s*(?:<tbody>\s*)?<tr>([\s\S]*?)<\/tr>/g, (m, row) => m.replace(row, row.replace(/<td\b/g, '<th').replace(/<\/td>/g, '</th>')));
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*' });
@@ -160,6 +271,15 @@ function htmlToMarkdown(html) {
   td.addRule('cellParagraph', {
     filter: (node) => (node.nodeName === 'P' || node.nodeName === 'BR') && !!node.closest?.('td, th'),
     replacement: (content) => ` ${content.trim()} `,
+  });
+  // Chỉ số trên/dưới (10<sup>-3</sup>, H<sub>2</sub>O): Turndown mặc định bỏ thẻ, thành "10-3", "H2O".
+  // Giữ thẻ: model giữ nguyên khi dịch, file Word đổi sang chỉ số thật (lib/markdown-parser).
+  td.addRule('supSub', {
+    filter: ['sup', 'sub'],
+    replacement: (content, node) => {
+      const tag = node.nodeName.toLowerCase();
+      return content.trim() ? `<${tag}>${content}</${tag}>` : '';
+    },
   });
   td.addRule('cellList', {
     filter: (node) => node.nodeName === 'LI' && !!node.closest?.('td, th'),
@@ -178,6 +298,7 @@ function validateOptions(opts) {
   if (!model || !model.enabled) throw new UserError('Model không hợp lệ hoặc đang tắt.');
   if (!LANG_SET.has(opts.targetLang)) throw new UserError('Ngôn ngữ đích không hợp lệ.');
   if (opts.sourceLang !== 'auto' && !LANG_SET.has(opts.sourceLang)) throw new UserError('Ngôn ngữ nguồn không hợp lệ.');
+  if (opts.sourceLang === opts.targetLang) throw new UserError('Ngôn ngữ nguồn và ngôn ngữ đích giống nhau. Hãy chọn ngôn ngữ đích khác.');
   if (!MODES.includes(opts.mode)) throw new UserError('Chế độ dịch không hợp lệ.');
   // Chuyên ngành lạ thì dùng mặc định (worker cũng làm vậy), không lưu chuỗi tuỳ ý vào database.
   if (!/^[\w-]{1,64}$/.test(opts.templateId || '')) opts.templateId = 'default';
@@ -194,6 +315,12 @@ async function createJob(user, input, opts) {
   if (user.is_blocked) throw new UserError('Tài khoản đang bị khoá.');
   if (user.balance_micro <= 0) throw new UserError('Số dư credit đã hết. Vui lòng nạp thêm.');
   const model = validateOptions(opts);
+  // Kiểm sơ bộ hạn mức trước khi đọc PDF/Word (tốn CPU/RAM): đủ MAX_ACTIVE_JOBS thì từ chối ngay.
+  // Lần kiểm chính xác vẫn nằm trong transaction bên dưới.
+  const active = getDb().prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued', 'running')").get(user.id).n;
+  if (active >= MAX_ACTIVE_JOBS) {
+    throw new UserError(`Bạn đang có ${active} tài liệu chờ dịch. Đợi bớt rồi tải thêm (tối đa ${MAX_ACTIVE_JOBS}).`);
+  }
 
   let kind, fileName, units = [], chars = 0, ext = '';
   // Thư mục tạm nằm trong DATA_DIR (cùng ổ với data/jobs): chuyển file gốc vào job bằng rename tức thì,
@@ -209,6 +336,8 @@ async function createJob(user, input, opts) {
     if (input.kind === 'text') {
       const text = String(input.text || '').trim();
       if (text.length < 2) throw new UserError('Hãy dán văn bản cần dịch.');
+      // SQLite cắt chuỗi tại NUL: phần sau ký tự này sẽ mất mà khách vẫn trả tiền theo độ dài.
+      if (text.includes('\u0000')) throw new UserError('Văn bản có ký tự không hợp lệ (NUL). Hãy dán lại văn bản thuần.');
       if (text.length > 200_000) throw new UserError('Văn bản quá dài (tối đa 200.000 ký tự). Hãy tải lên dạng file.');
       kind = 'text';
       // Không lấy chữ trong văn bản làm tên: tên job được giữ lâu dài để tính tiền.
@@ -325,4 +454,4 @@ function getJobForUser(jobId, userId, isAdmin = false) {
   return job;
 }
 
-module.exports = { createJob, getJobForUser, chunkMarkdown, LANGUAGES, MODES, UserError, MAX_ACTIVE_JOBS };
+module.exports = { createJob, getJobForUser, chunkMarkdown, htmlToMarkdown, LANGUAGES, MODES, UserError, MAX_ACTIVE_JOBS };

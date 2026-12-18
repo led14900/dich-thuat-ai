@@ -144,3 +144,82 @@ test('quản trị: tổng đã tiêu theo jobs.cost_micro khớp sổ cái', ()
   const fromLedger = d.prepare("SELECT -SUM(amount_micro) AS s FROM ledger WHERE user_id = ? AND kind = 'charge'").get(u.id).s;
   assert.strictEqual(fromJobs, fromLedger);
 });
+
+test('nhận file: chặn NUL, cùng ngôn ngữ nguồn/đích, kiểm hạn mức trước khi đọc file', async () => {
+  const { createJob, MAX_ACTIVE_JOBS } = require('../server/ingest');
+  billing.saveModel({ id: 'google/t', label: 'T', input_price_per_m: 1, output_price_per_m: 1, vision: 1, enabled: 1 });
+  const u = billing.upsertUserOnLogin({ email: 'nul@gmail.com' });
+  const opts = () => ({ modelId: 'google/t', targetLang: 'Vietnamese', sourceLang: 'auto', mode: 'clean', templateId: 'default' });
+  await assert.rejects(createJob(u, { kind: 'text', text: 'abc\u0000def' }, opts()), /NUL/);
+  await assert.rejects(createJob(u, { kind: 'text', text: 'Hello' }, { ...opts(), sourceLang: 'Vietnamese' }), /giống nhau/);
+  const d = getDb();
+  for (let i = 0; i < MAX_ACTIVE_JOBS; i++) {
+    d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m, units_total)
+      VALUES (?, 'text', 'google/t', 'Vietnamese', 1, 1, 1)`).run(u.id);
+  }
+  // PDF hỏng: không được tới bước đọc PDF (sẽ báo "Không đọc được file PDF"), phải báo hạn mức trước.
+  await assert.rejects(createJob(u, { kind: 'file', fileName: 'a.pdf', buffer: Buffer.from('không phải pdf') }, opts()),
+    /tài liệu chờ dịch/);
+});
+
+test('cắt văn bản: khối code / bảng quá dài cắt theo dòng, mỗi phần vẫn là code / bảng hợp lệ', () => {
+  const { chunkMarkdown } = require('../server/ingest');
+  const fence = (c) => (c.match(/^```/gm) || []).length;
+  const oneLine = chunkMarkdown('```js\n' + 'a'.repeat(4000) + '\n```');
+  assert.ok(oneLine.length >= 2 && oneLine.every(c => c.length <= 4000 && fence(c) === 2 && c.startsWith('```js\n')));
+  const code = '```js\n' + Array.from({ length: 300 }, (_, i) => `line ${i} = foo(bar);`).join('\n') + '\n```\n\nKết';
+  const cc = chunkMarkdown(code);
+  assert.ok(cc.length >= 2);
+  for (const c of cc) { assert.ok(c.length <= 4000); assert.strictEqual(fence(c), 2); }
+  assert.strictEqual(cc.join('\n').match(/line \d+ = /g).length, 300);
+  const table = '| A | B |\n| --- | --- |\n' + Array.from({ length: 300 }, (_, i) => `| r${i} | value ${i} |`).join('\n');
+  const tc = chunkMarkdown(table);
+  assert.ok(tc.length >= 2);
+  for (const c of tc) {
+    assert.ok(c.length <= 4000);
+    assert.ok(c.startsWith('| A | B |\n| --- | --- |\n| r'), 'mỗi phần phải có tiêu đề bảng');
+  }
+  assert.strictEqual(tc.join('\n').match(/\| r\d+ \|/g).length, 300);
+});
+
+test('DOCX: giữ chỉ số trên/dưới, bảng có ô gộp không lệch cột', () => {
+  const { htmlToMarkdown } = require('../server/ingest');
+  const md = htmlToMarkdown('<table><tr><td>A</td><td>B</td><td>C</td></tr>'
+    + '<tr><td colspan="2"><p>Total</p></td><td>100</td></tr>'
+    + '<tr><td rowspan="2">ID</td><td>12</td><td>34</td></tr><tr><td>56</td><td>78</td></tr></table>'
+    + '<p>10<sup>-3</sup> mg · H<sub>2</sub>O</p>');
+  assert.match(md, /\| A \| B \| C \|\n\| --- \| --- \| --- \|\n\| Total \| +\| 100 \|\n\| ID \| 12 \| 34 \|\n\| +\| 56 \| 78 \|/);
+  assert.match(md, /10<sup>-3<\/sup> mg · H<sub>2<\/sub>O/);
+});
+
+test('worker: dừng trước bước đọc ảnh; nhãn trang trắng chỉ áp cho PDF/ảnh; ước tính token theo prompt thật', async () => {
+  const { translateUnit } = require('../worker/index');
+  const { buildTranslatePrompt } = require('../../lib/providers/translate-utils');
+  const d = getDb();
+  const u = billing.upsertUserOnLogin({ email: 'unit@gmail.com' });
+  const mk = (kind) => Number(d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, source_lang, mode, input_price_per_m, output_price_per_m, units_total)
+    VALUES (?, ?, 'google/t', 'Vietnamese', 'auto', 'clean', 1, 1, 1)`).run(u.id, kind).lastInsertRowid);
+  const calls = [];
+  const provider = {
+    processImageStream: async () => { calls.push('image'); return { text: 'x' }; },
+    translateTextStream: async (t) => { calls.push('translate:' + t); return { text: 'Bản dịch' }; },
+  };
+  const img = mk('image');
+  d.prepare("INSERT INTO job_units(job_id, idx, status) VALUES (?, 0, 'running')").run(img);
+  d.prepare('UPDATE jobs SET cancel_requested = 1 WHERE id = ?').run(img);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-'));
+  const src = path.join(dir, 'source.png');
+  fs.writeFileSync(src, 'không phải ảnh');
+  const job = d.prepare('SELECT * FROM jobs WHERE id = ?').get(img);
+  await assert.rejects(translateUnit(job, { idx: 0, source_text: null }, provider, src, dir),
+    e => e.stopReason === 'cancelled');
+  assert.deepStrictEqual(calls, []);
+
+  const txt = d.prepare('SELECT * FROM jobs WHERE id = ?').get(mk('text'));
+  const r = await translateUnit(txt, { idx: 0, source_text: '[BLANK PAGE]' }, provider, null, dir);
+  assert.deepStrictEqual(calls, ['translate:[BLANK PAGE]']);
+  assert.strictEqual(r.markdown, 'Bản dịch');
+  assert.ok(r.usage.estimated);
+  assert.strictEqual(r.usage.inputTokens, Math.ceil(buildTranslatePrompt('[BLANK PAGE]', 'Vietnamese', 'auto').length / 3));
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -37,7 +37,8 @@ async function serve(app, port) {
     } catch { socket.destroy(); }
   });
 
-  server.listen(port);
+  // DEV_LOGIN (chỉ chạy được với NEXTAUTH_URL localhost): chỉ nghe loopback, máy khác trong LAN không đăng nhập thử được.
+  server.listen(port, require('./server/dev-login').listenHost());
   await once(server, 'listening');
   // Chỉ dọn sau khi chiếm được cổng, tránh đóng phiên của web đang chạy nếu EADDRINUSE.
   closeOrphans();

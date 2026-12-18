@@ -46,6 +46,9 @@ async function main() {
     env: {
       ...process.env, DATA_DIR: dataDir, DEV_LOGIN: '1', NEXTAUTH_SECRET: 'x', ADMIN_EMAILS: adminEmail,
       PORT: String(port), CABIN_UPSTREAM_URL: mock.url, NEXT_TELEMETRY_DISABLED: '1',
+      // Dịch chữ của Cabin (phụ đề) gọi AI_BASE_URL: trỏ vào mock (có /v1/chat/completions), không kế thừa
+      // AI_BASE_URL thật của shell (sẽ gửi request tới proxy thật với khoá mock-only).
+      AI_BASE_URL: mock.url.replace(/^ws/, 'http').replace(/\/live$/, ''),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
