@@ -134,6 +134,7 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
   let closed = false, failures = 0;
   let active = 0, drafting = false, draftAt = -Infinity, draftSeg = 0, draftLen = 0;
   const queue = [];
+  const inflight = new Map(); // seg → đoạn đang chờ model chữ trả lời
   const recent = [];      // vài đoạn vừa chốt, làm ngữ cảnh cho lượt dịch sau
   const controllers = new Set();
   const spent = { input: 0, output: 0 };
@@ -194,10 +195,17 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
         continue;
       }
       active++;
+      inflight.set(job.seg, job);
       request(job, false).then(safe(result => {
         spend(result);
+        const text = tidy(result.text);
+        if (!text) {
+          // Model trả rỗng hoặc từ chối: không hiện (và không đọc) lời gốc như thể là bản dịch.
+          note('text_empty');
+          send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true });
+          return;
+        }
         failures = 0;
-        const text = tidy(result.text) || job.text;
         job.entry.translated = text;
         send({ type: S2C.TRANSLATED, seg: job.seg, text, final: true });
       }), safe(() => {
@@ -205,6 +213,7 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
         note('text_error');
         if (++failures >= 3) failed();
       })).finally(() => {
+        inflight.delete(job.seg);
         active--;
         if (!closed) try { pump(); } catch { failed(); }
         settled();
@@ -333,6 +342,12 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     const timer = clock.setTimeout(() => idle?.resolve(), ms);
     return waiting.then(() => {
       clock.clearTimeout(timer);
+      // Hết hạn chờ: báo rõ các đoạn chưa kịp dịch thay vì để trống.
+      if (!closed) {
+        for (const job of [...inflight.values(), ...queue]) {
+          try { send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true }); } catch { break; }
+        }
+      }
       close();
     });
   }

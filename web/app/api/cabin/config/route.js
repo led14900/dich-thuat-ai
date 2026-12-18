@@ -21,5 +21,7 @@ export const GET = handler(async () => {
     languages: offer?.languages ?? CABIN_LANGUAGES, voices: offer?.voices ?? [],
     credit_micro_per_min: offer?.credit_micro_per_min ?? null,
     balance_micro: user.balance_micro, max_minutes: Number(settings.cabin_max_minutes),
+    // Tab mở từ trước có thể đang dùng kho lịch sử (IndexedDB) của tài khoản khác nếu vừa đổi tài khoản.
+    viewer_id: user.id,
   });
 });

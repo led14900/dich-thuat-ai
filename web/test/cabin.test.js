@@ -23,7 +23,8 @@ const { liveModels, quote, quoteTab } = require('../server/cabin/live-models');
 const { cabinSettings, updateSettings } = require('../server/cabin/settings');
 const { activeSessions, stopSession, history } = require('../server/cabin/sessions');
 const { account, prepay, settle, closeOrphans } = require('../server/cabin/billing');
-const { makeSetup } = require('../server/cabin/frames');
+const { makeSetup, transcripts } = require('../server/cabin/frames');
+const { content, tokens } = require('../server/cabin/translator');
 const { subtitles, stable, pieces, FAILED_TEXT } = require('../server/cabin/subtitles');
 const { CABIN_MAX_AUDIO_FRAME_B64 } = require('../server/cabin/protocol');
 const { getDb, setSetting, DEFAULT_SETTINGS } = require('../server/db');
@@ -862,6 +863,8 @@ test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 1,5 giây, t
   d.send({ type: 'stop' });
   await until(() => clock.pending(1500));
   await clock.advance(1500);
+  // Hết hạn chờ: đoạn chưa kịp dịch được ghi rõ là chưa dịch, không để trống.
+  assert.deepEqual(await d.next('translated'), { type: 'translated', seg: 1, text: FAILED_TEXT, final: true });
   assert.equal((await d.next('ended')).reason, 'user');
   assert.equal(d.frames.some(m => m.type === 'translated'), false);
   release();
@@ -974,4 +977,109 @@ test('Tab: quy tắc chốt đoạn với chữ không cách từ và đoạn qu
     assert.equal(frames.at(-1).text, after);
     engine.close();
   }
+});
+
+// ── Sửa lỗi sau rà soát ──────────────────────────────────────────────────────────────────
+
+test('Cabin: chốt tiền lỗi thì thử lại sau 1 giây, hoàn đúng một lần (A23)', async () => {
+  const c = await open();
+  await clock.advance(10000);
+  const db = getDb();
+  db.exec(`CREATE TRIGGER cabin_settle_fail BEFORE UPDATE OF ended_at ON cabin_sessions
+           BEGIN SELECT RAISE(ABORT, 'thử lỗi'); END`);
+  try {
+    c.send({ type: 'stop' });
+    const bill = await c.next('ended');
+    assert.equal(bill.reason, 'upstream');
+    assert.equal(bill.charged_micro, PRICE);
+    assert.equal(db.prepare('SELECT ended_at FROM cabin_sessions WHERE id = ?').get(c.id).ended_at, null);
+    assert.equal(ledger(c.id).length, 1);
+  } finally {
+    db.exec('DROP TRIGGER cabin_settle_fail');
+  }
+  await clock.advance(1000);
+  const row = db.prepare('SELECT ended_at, seconds, charged_micro, end_reason FROM cabin_sessions WHERE id = ?').get(c.id);
+  assert.ok(row.ended_at);
+  assert.equal(row.seconds, 10);
+  assert.equal(row.end_reason, 'user');
+  assert.equal(row.charged_micro, Math.round(PRICE / 6));
+  await clock.advance(40000);
+  assert.deepEqual(ledger(c.id).map(r => r.kind), ['cabin', 'refund']);
+  assert.equal(account(user.id).balance_micro, user.balance_micro - Math.round(PRICE / 6));
+});
+
+test('Cabin: READY báo viewer_id của tài khoản đang đăng nhập (A32)', async () => {
+  const c = await open();
+  assert.equal(c.ready.viewer_id, user.id);
+});
+
+test('Cabin: lịch sử credit ghi "Đang chạy" cho phiên chưa kết thúc (A36)', async () => {
+  const info = { ...START, userId: user.id, id: require('node:crypto').randomUUID(), price: PRICE, model: MODEL };
+  prepay(info, 1);
+  const note = () => ledgerHistory(getDb(), user.id, { size: 100, offset: 0 }).rows.find(r => r.kind === 'cabin').note;
+  assert.match(note(), /^Đang chạy/);
+  settle(info.id, 30, 'user');
+  assert.match(note(), /^Thời lượng 30 giây/);
+});
+
+test('Tab: model chữ trả rỗng hoặc từ chối thì ghi chưa dịch, không lấy lời gốc làm bản dịch (A26)', async () => {
+  const c = await open({ source: 'tab' });
+  const { send } = mock.connections[0];
+  mock.chatReply = () => '';
+  send(final('Câu này bị từ chối.'));
+  assert.deepEqual(await c.next('translated'), { type: 'translated', seg: 1, text: FAILED_TEXT, final: true });
+  mock.chatReply = null;
+  send(final('Câu sau dịch được.'));
+  assert.equal((await c.next('translated', m => m.seg === 2)).text, 'EN[Câu sau dịch được.]');
+
+  // Chỉ lấy phần chữ trả lời: bỏ phần suy nghĩ; model từ chối thì rỗng.
+  assert.equal(content({ content: [{ type: 'reasoning', text: 'nghĩ…' }, { type: 'text', text: 'Hello' }] }), 'Hello');
+  assert.equal(content({ content: [{ text: 'A' }, { type: 'output_text', text: 'B' }] }), 'AB');
+  assert.equal(content({ content: null, refusal: 'I cannot help with that.' }), '');
+  assert.equal(content({ content: 'Xin chào', refusal: null }), 'Xin chào');
+});
+
+test('Tab: đọc số token cả kiểu prompt/completion lẫn input/output (A27)', () => {
+  assert.deepEqual(tokens({ prompt_tokens: 100, completion_tokens: 3, total_tokens: 103 }, 650, 10), { input: 100, output: 3 });
+  assert.deepEqual(tokens({ input_tokens: 100, output_tokens: 3, total_tokens: 103 }, 650, 10), { input: 100, output: 3 });
+  // Token suy nghĩ chỉ có trong tổng: vẫn tính vào token ra.
+  assert.deepEqual(tokens({ prompt_tokens: 100, completion_tokens: 3, total_tokens: 150 }, 650, 10), { input: 100, output: 50 });
+  // Không có usage: ước lượng theo số ký tự.
+  assert.deepEqual(tokens(undefined, 650, 10), { input: 217, output: 4 });
+  assert.deepEqual(tokens({ total_tokens: 500 }, 650, 10), { input: 217, output: 4 });
+});
+
+test('Tab: 429/5xx chờ một chút rồi mới gửi lại (M11)', async () => {
+  const c = await open({ source: 'tab' });
+  const times = [];
+  mock.chatStatus = entry => { times.push(Date.now()); return mock.chats.length === 1 ? 429 : 200; };
+  mock.connections[0].send(final('Thử lại sau.'));
+  assert.equal((await c.next('translated')).text, 'EN[Thử lại sau.]');
+  assert.equal(mock.chats.length, 2);
+  assert.ok(times[1] - times[0] >= 350, `chỉ chờ ${times[1] - times[0]} ms`);
+});
+
+test('Cabin: không cấp số cặp cho câu dịch đã chốt bị gửi lại, không chèn cách trước dấu câu (A33)', () => {
+  const out = [];
+  const t = transcripts(f => out.push(f));
+  const src = (text, finished = false) => t.receive({ type: 'input_transcription', transcription: { text, finished } });
+  const tr = (text, finished = false) => t.receive({ type: 'output_transcription', transcription: { text, finished } });
+  src('Bắt đầu.', true);
+  tr('Good');
+  tr('Good morning.');
+  tr('Good morning.', true);
+  src('Tiếp tục.', true);
+  tr('Next.', true);
+  assert.deepEqual(out.filter(f => f.final).map(f => `${f.type}:${f.seg}:${f.text}`), [
+    'source:1:Bắt đầu.', 'translated:1:Good morning.', 'source:2:Tiếp tục.', 'translated:2:Next.',
+  ]);
+
+  const parts = [];
+  const u = transcripts(f => parts.push(f));
+  for (const text of ['Hello', ',', 'world', '!']) u.receive({ type: 'output_transcription', transcription: { text, finished: true } });
+  u.receive({ type: 'output_transcription', transcription: { text: '(', finished: true } });
+  u.receive({ type: 'output_transcription', transcription: { text: 'ok', finished: true } });
+  u.receive({ type: 'output_transcription', transcription: { text: ')', finished: true } });
+  u.receive({ type: 'turn_complete' });
+  assert.deepEqual(parts.filter(f => f.final).map(f => f.text), ['Hello, world!', '(ok)']);
 });

@@ -103,9 +103,14 @@ const NO_SPACE = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/u;
 const SENTENCE_END = /[.!?。！？…]["'”’)\]]*\s*$/u;
 const MAX_SEG = 280;
 
+// Mẩu bắt đầu bằng dấu câu đóng, hoặc mẩu trước kết thúc bằng dấu mở: dính liền, không chèn dấu cách.
+const CLOSING = /^[,.;:!?…)\]}”’%]/u;
+const OPENING = /[(\[{“‘]$/u;
+
 function join(a, b) {
   if (!a || !b || /\s$/.test(a) || /^\s/.test(b)) return a + b;
   if (NO_SPACE.test(a.at(-1)) || NO_SPACE.test(b[0])) return a + b;
+  if (CLOSING.test(b) || OPENING.test(a)) return a + b;
   return `${a} ${b}`;
 }
 
@@ -159,7 +164,17 @@ function transcripts(send) {
   function translated({ text = '', finished = false } = {}) {
     const track = tracks[S2C.TRANSLATED];
     if (typeof text !== 'string') return;
-    if (!track.seg && text.trim()) {
+    if (!track.seg) {
+      // Luồng cộng dồn có thể gửi lại trọn câu đã chốt: chỉ phần chữ mới mới mở một cặp mới.
+      const fresh = track.raw && text.startsWith(track.raw) ? text.slice(track.cut) : text;
+      if (!fresh.trim()) {
+        if (finished === true) {
+          track.raw = '';
+          track.cut = 0;
+          track.cumulative = false;
+        }
+        return;
+      }
       // Bắt đầu đọc một bản dịch mới: chốt đoạn gốc đang chờ vào cùng cặp.
       tracks[S2C.SOURCE].seg = pair;
       commit(S2C.SOURCE);

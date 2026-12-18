@@ -2,10 +2,12 @@
  * Dịch từng đoạn phụ đề bằng model chữ (POST /chat/completions, kiểu OpenAI).
  * Trả về chữ đã dịch và số token để relay đối chiếu với phần đã thu theo phút.
  */
+const { setTimeout: sleep } = require('node:timers/promises');
 const { authHeaders } = require('./live-models');
 
 const TIMEOUT = 8000;
 const RETRY = [429, 500, 502, 503, 504];
+const BACKOFF = 400;       // ms chờ trước khi gửi lại sau 429/5xx
 
 function system(language, draft) {
   return [
@@ -27,16 +29,29 @@ function prompt(text, context) {
   return lines.join('\n');
 }
 
+// Chỉ lấy phần chữ trả lời: bỏ phần suy nghĩ (reasoning) và các loại part khác. Model từ chối thì coi như không dịch được.
 function content(message) {
+  if (typeof message?.refusal === 'string' && message.refusal.trim()) return '';
   const c = message?.content;
   if (typeof c === 'string') return c;
-  if (Array.isArray(c)) return c.map(p => typeof p?.text === 'string' ? p.text : '').join('');
+  if (Array.isArray(c)) {
+    return c.map(p => (p?.type === undefined || p.type === 'text' || p.type === 'output_text') && typeof p?.text === 'string'
+      ? p.text : '').join('');
+  }
   return '';
 }
 
+function count(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+// Nhận cả kiểu prompt_tokens/completion_tokens lẫn input_tokens/output_tokens.
 function tokens(usage, sent, received) {
-  const input = Number(usage?.prompt_tokens);
-  const output = Math.max(Number(usage?.completion_tokens) || 0, (Number(usage?.total_tokens) || 0) - (input || 0));
+  const input = count(usage?.prompt_tokens ?? usage?.input_tokens);
+  const reported = count(usage?.completion_tokens ?? usage?.output_tokens);
+  // Token suy nghĩ có thể chỉ nằm trong tổng: chỉ suy từ tổng khi biết token vào.
+  const output = input > 0 ? Math.max(reported, count(usage?.total_tokens) - input) : reported;
   // Không có usage thì ước lượng dư: khoảng 3 ký tự một token.
   return {
     input: input > 0 ? input : Math.ceil(sent / 3),
@@ -71,7 +86,11 @@ function createTranslator({ model, language }) {
         effort = '';
         continue;
       }
-      if (attempt < 1 && RETRY.includes(res.status)) continue;
+      if (attempt < 1 && RETRY.includes(res.status)) {
+        // Gửi lại ngay thì gần như chắc chắn lại gặp 429: chờ một chút (huỷ được khi phiên đóng).
+        await sleep(BACKOFF, undefined, { signal });
+        continue;
+      }
       // Không đưa nội dung lỗi của nhà cung cấp ra ngoài.
       if (!res.ok) throw new Error('Dịch chữ lỗi');
       const data = JSON.parse(raw.trim());
@@ -82,4 +101,4 @@ function createTranslator({ model, language }) {
   };
 }
 
-module.exports = { createTranslator, system, prompt };
+module.exports = { createTranslator, system, prompt, content, tokens };

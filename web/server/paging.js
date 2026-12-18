@@ -25,7 +25,9 @@ const HISTORY_SQL = `
     FROM ledger WHERE user_id = :uid AND kind != 'charge' AND NOT (${CABIN})
     UNION ALL
     SELECT c.sort_id, 'cabin', NULL,
-           'Thời lượng ' || COALESCE(s.seconds, 0) || ' giây' || COALESCE(' · dịch sang ' || s.target_lang, ''),
+           CASE WHEN s.id IS NOT NULL AND s.ended_at IS NULL THEN 'Đang chạy (trả trước theo phút)'
+                ELSE 'Thời lượng ' || COALESCE(s.seconds, 0) || ' giây' END
+             || COALESCE(' · dịch sang ' || s.target_lang, ''),
            NULL, c.created_at, c.amount_micro, NULL, NULL, NULL, NULL, NULL, NULL, NULL
     FROM (SELECT substr(ref, 7, 36) AS sid, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro
           FROM ledger WHERE user_id = :uid AND ${CABIN} GROUP BY sid) c

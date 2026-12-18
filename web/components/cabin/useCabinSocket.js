@@ -97,6 +97,9 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const onFinishedRef = useRef(onSessionFinished);
   const languagesRef = useRef(languages);
   const levelStampRef = useRef(0);
+  // Thế hệ của lượt bắt đầu: tăng mỗi khi dừng, dọn dẹp hay rời trang. Việc async (mở nguồn âm thanh,
+  // xin Wake Lock) xong muộn mà thế hệ đã đổi thì bỏ, không mở kết nối hay giữ màn hình sáng nữa.
+  const genRef = useRef(0);
 
   useEffect(() => { onFinishedRef.current = onSessionFinished; }, [onSessionFinished]);
   useEffect(() => { languagesRef.current = languages; }, [languages]);
@@ -118,8 +121,17 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
 
   const acquireWakeLock = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) return;
+    const gen = genRef.current;
     try {
       const wl = await navigator.wakeLock.request('screen');
+      if (gen !== genRef.current) {
+        // Phiên đã dừng trong lúc chờ trình duyệt cấp.
+        try { wl.release(); } catch {}
+        return;
+      }
+      if (wakeLockRef.current && wakeLockRef.current !== wl) {
+        try { wakeLockRef.current.release(); } catch {}
+      }
       wakeLockRef.current = wl;
       wl.addEventListener?.('release', () => {
         if (wakeLockRef.current === wl) wakeLockRef.current = null;
@@ -137,6 +149,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   }, []);
 
   const cleanupMedia = useCallback(() => {
+    genRef.current++;
     stopClock();
     releaseWakeLock();
     if (captureRef.current) {
@@ -177,6 +190,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       charged_micro: finalCharged,
       credit_micro_per_min: meta.pricePerMin || 0,
       end_reason: reason || 'user',
+      // Tài khoản relay đã tính tiền (có thể khác prop userId nếu vừa đổi tài khoản ở tab khác).
+      viewer_id: meta.viewerId ?? null,
       pairs,
     };
     activeMetaRef.current = null;
@@ -215,6 +230,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   }, []);
 
   const stop = useCallback((reasonNote = '') => {
+    genRef.current++;
     const ws = wsRef.current;
     if (captureRef.current) {
       try { captureRef.current.stop(); } catch {}
@@ -267,7 +283,9 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     setChargedMicro(0);
     chargedRef.current = 0;
     setSessionId(null);
+    setMinutesLeft(null);
     finishedOnceRef.current = false;
+    const gen = ++genRef.current;
 
     // QUAN TRỌNG cho iOS/Safari: tạo AudioContext phát âm NGAY TRONG lượt bấm nút, trước mọi await.
     const player = createAudioPlayer({ enabled: playAudioRef.current });
@@ -300,8 +318,14 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       });
       // Tạm tắt gửi audio cho tới khi máy chủ trả READY.
       capture.setMuted(true);
+      if (gen !== genRef.current) {
+        // Bạn đã bấm Dừng (hoặc rời trang) trong lúc trình duyệt xin quyền: không mở phiên nữa.
+        try { capture.stop(); } catch {}
+        return;
+      }
       captureRef.current = capture;
     } catch (err) {
+      if (gen !== genRef.current) return;
       cleanupMedia();
       setStatus('idle');
       setError(err?.message || 'Không thể mở nguồn âm thanh.');
@@ -381,7 +405,10 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
             targetLang,
             voice,
             pricePerMin: ppm,
+            viewerId: msg.viewer_id ?? null,
           };
+          // Đã bấm Dừng trước khi máy chủ sẵn sàng: vẫn ghi nhận phiên (đã tính tiền) nhưng không bật micro.
+          if (gen !== genRef.current) break;
 
           // Bật gửi khung âm thanh sau khi máy chủ sẵn sàng.
           if (captureRef.current) captureRef.current.setMuted(false);
@@ -499,6 +526,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           if (msg.reason === CABIN_ERRORS.INSUFFICIENT_CREDIT) {
             setOutOfCredit(true);
           }
+          setMinutesLeft(null);
           wsRef.current = null;
           cleanupMedia();
           setStatus('idle');
@@ -521,6 +549,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     ws.onclose = () => {
       if (wsRef.current !== ws) return;
       wsRef.current = null;
+      setMinutesLeft(null);
       cleanupMedia();
       setStatus('idle');
       if (!receivedEnded) {
@@ -550,6 +579,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       stop();
     };
     const onPageHide = () => {
+      genRef.current++;
       if (captureRef.current) {
         try { captureRef.current.stop(); } catch {}
         captureRef.current = null;

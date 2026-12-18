@@ -49,8 +49,15 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   }, []);
 
   const handleSessionFinished = useCallback(async (record) => {
+    // Lưu vào kho của tài khoản relay đã tính tiền; khác tài khoản của trang (vừa đổi ở tab khác) thì tải lại trang.
+    const owner = record.viewer_id ?? userId;
+    const switched = String(owner) !== String(userId);
     try {
-      await saveCabinSession(userId, record);
+      await saveCabinSession(owner, record);
+      if (switched) {
+        window.location.reload();
+        return;
+      }
       setHistoryRefreshKey((k) => k + 1);
       if (record.pairs?.length > 0) {
         setSaveNotice(`Đã lưu bản ghi (${record.pairs.length} đoạn) vào lịch sử trên trình duyệt này.`);
@@ -75,6 +82,11 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     setConfigErr('');
     try {
       const d = await fetchCabinJson('/api/cabin/config');
+      // Đã đổi sang tài khoản khác ở tab khác: tải lại để dùng đúng số dư và kho lịch sử.
+      if (d.viewer_id != null && String(d.viewer_id) !== String(userId)) {
+        window.location.reload();
+        return;
+      }
       const langs = Array.isArray(d.languages) && d.languages.length ? d.languages : CABIN_LANGUAGES;
       const voices = Array.isArray(d.voices) ? d.voices : [];
       setConfig({
@@ -98,7 +110,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       setConfigErr(e?.message || 'Chưa tải được cấu hình Dịch Cabin từ máy chủ.');
       setConfigLoaded(true);
     }
-  }, [initialBalanceMicro, cabin.syncBalance]);
+  }, [initialBalanceMicro, cabin.syncBalance, userId]);
 
   useEffect(() => {
     loadConfig();
@@ -118,7 +130,8 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   const configPrice = (subtitleTab ? Number(config.tab.credit_micro_per_min) : config.credit_micro_per_min) || 0;
   const effectivePrice = (cabin.isActive && cabin.pricePerMin) || configPrice;
   const effectiveBalance = cabin.balanceMicro;
-  const estimatedMinutesLeft = cabin.minutesLeft !== null
+  // Số phút máy chủ báo chỉ đúng cho phiên đang chạy; ngoài phiên thì tính lại theo giá của nguồn đang chọn.
+  const estimatedMinutesLeft = cabin.isActive && cabin.minutesLeft !== null
     ? cabin.minutesLeft
     : (effectivePrice > 0 ? Math.floor(effectiveBalance / effectivePrice) : null);
   const insufficientBeforeStart = !cabin.isActive && configLoaded && config.enabled && effectivePrice > 0 && effectiveBalance < effectivePrice;

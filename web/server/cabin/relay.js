@@ -57,6 +57,21 @@ function session(client, req, dev, clock) {
     return Math.min(paid * 60, Math.max(1, Math.ceil((cutoff - started) / 1000)));
   }
 
+  // Chốt tiền lỗi (DB bận, khoá...): thử lại sau 1, 5 rồi 30 giây. settle không hoàn trùng nhờ ended_at
+  // và ref hoàn tiền duy nhất, nên thử lại an toàn.
+  function retrySettle(secs, reason, delays = [1000, 5000, 30000]) {
+    if (!delays.length) return;
+    const timer = clock.setTimeout(() => {
+      try {
+        settle(id, secs, reason);
+      } catch {
+        console.error('[cabin]', id, userId, 'settlement_error');
+        retrySettle(secs, reason, delays.slice(1));
+      }
+    }, delays[0]);
+    timer?.unref?.();
+  }
+
   // Cùng một lối ra cho stop, close, lỗi, hết tiền, quản trị và SIGTERM.
   function end(reason) {
     if (ended) return;
@@ -68,13 +83,15 @@ function session(client, req, dev, clock) {
     try { drained = live?.close(); } catch { /* vẫn phải chốt tiền */ }
     let bill = { seconds: 0, charged_micro: 0, balance_micro: balance };
     if (paid) {
+      const secs = seconds();
       try {
-        bill = settle(id, seconds(), reason);
+        bill = settle(id, secs, reason);
       } catch {
         // Không gửi chi tiết lỗi DB hay nội dung frame vào log.
         console.error('[cabin]', id, userId, 'settlement_error');
+        retrySettle(secs, reason);
         reason = E.UPSTREAM;
-        bill = { seconds: seconds(), charged_micro: paid * info.price, balance_micro: balance };
+        bill = { seconds: secs, charged_micro: paid * info.price, balance_micro: balance };
       }
     }
     const finish = () => {
@@ -155,7 +172,7 @@ function session(client, req, dev, clock) {
       if (ended) return;
       send({
         type: S2C.READY, session_id: id, credit_micro_per_min: info.price, balance_micro: balance,
-        max_minutes: Number(settings.cabin_max_minutes), pipeline: info.pipeline,
+        max_minutes: Number(settings.cabin_max_minutes), pipeline: info.pipeline, viewer_id: userId,
       });
       tick();
     } else if (!checkTime()) return;

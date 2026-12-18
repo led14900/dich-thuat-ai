@@ -54,7 +54,8 @@ const C2S = {
 
 /** Relay → client. */
 const S2C = {
-  READY: 'ready',               // {type, session_id, credit_micro_per_min, balance_micro, max_minutes, pipeline}
+  READY: 'ready',               // {type, session_id, credit_micro_per_min, balance_micro, max_minutes, pipeline, viewer_id}
+                                // viewer_id: id tài khoản đang đăng nhập (cookie) mà relay tính tiền
                                 // pipeline: 'voice' (relay gửi AUDIO) | 'subtitle' (chỉ chữ, trình duyệt tự đọc)
   SOURCE: 'source',             // {type, seg, text, final}  câu gốc (từ input_transcription)
   TRANSLATED: 'translated',     // {type, seg, text, final}  câu đã dịch (từ output_transcription)
