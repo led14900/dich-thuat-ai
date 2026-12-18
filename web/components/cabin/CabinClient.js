@@ -384,7 +384,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
                   onClick={cabin.toggleMicMuted}
                   className="text-[11px] font-semibold text-ink underline"
                 >
-                  {cabin.micMuted ? 'Bật lại mic' : 'Tạm tắt mic'}
+                  {source === 'tab' ? (cabin.micMuted ? 'Nghe lại tab' : 'Tạm ngừng nghe tab') : (cabin.micMuted ? 'Bật lại mic' : 'Tạm tắt mic')}
                 </button>
               </div>
             ) : (
@@ -397,10 +397,10 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       {/* Khung chữ gốc / chữ dịch song song */}
       <TranscriptView
         pairs={cabin.pairs}
-        sourceSegs={cabin.sourceSegs}
-        translatedSegs={cabin.translatedSegs}
         targetLangLabel={targetLangLabel}
         isActive={cabin.isActive}
+        stopping={cabin.status === 'stopping'}
+        onStop={() => cabin.stop()}
         onOpenFullscreen={() => setFullscreenOpen(true)}
       />
 

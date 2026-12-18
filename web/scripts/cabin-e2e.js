@@ -120,10 +120,9 @@ async function runDesktopFlow(browser) {
   await page.waitForSelector('[data-testid="cabin-status"][data-status="running"]', { timeout: 10000 });
 
   // Đợi chữ gốc và chữ dịch xuất hiện
-  const srcPane = page.getByTestId('cabin-source-pane');
-  const dstPane = page.getByTestId('cabin-translated-pane');
-  await srcPane.locator('p').first().waitFor({ state: 'visible', timeout: 8000 });
-  await dstPane.locator('p').first().waitFor({ state: 'visible', timeout: 8000 });
+  const pairsPane = page.getByTestId('cabin-pairs-pane');
+  const dstPane = pairsPane;
+  await pairsPane.getByTestId('cabin-pair').first().waitFor({ state: 'visible', timeout: 8000 });
 
   // Xác nhận trạng thái reconnecting rồi resumed
   await page.getByTestId('cabin-reconnecting-banner').waitFor({ state: 'visible', timeout: 8000 });

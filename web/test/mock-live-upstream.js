@@ -48,6 +48,7 @@ async function mockLive(port) {
         conn.send({ type: 'input_transcription', transcription: { text: 'Xin chào', finished: true } });
         conn.send({ type: 'output_transcription', transcription: { text: 'Hello', finished: true } });
         conn.send({ type: 'media', data: Buffer.alloc(3840).toString('base64') });
+        conn.send({ type: 'turn_complete' });
       }
       if (m.type === 'close') ws.close(1000);
     });

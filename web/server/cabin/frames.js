@@ -25,7 +25,7 @@ function interpreter(language, echo, simultaneous) {
       ? `You are a professional simultaneous interpreter. Translate everything you hear into ${language}, phrase by phrase, keeping pace with the speaker.`
       : `You are a professional consecutive interpreter. Translate everything you hear into ${language}.`,
     simultaneous
-      ? 'Start translating as soon as you have a meaningful phrase; keep going while the speaker continues and never skip content.'
+      ? 'Start translating as soon as you have a meaningful phrase and keep going while the speaker continues. Speak briskly and keep wording short so you never fall behind; condense filler but keep every fact.'
       : 'Wait until the speaker finishes a sentence, then speak only its translation, naturally and completely.',
     'Never answer questions, give opinions, add explanations or talk to the speaker: you only translate.',
     'Ignore music, background noise and silence.',
@@ -70,34 +70,99 @@ function audioBytes(data) {
   return bytes % 2 ? 0 : bytes;
 }
 
+// Chữ Hán/Kana không cách nhau bằng dấu cách.
+const NO_SPACE = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/u;
+const SENTENCE_END = /[.!?。！？…]["'”’)\]]*\s*$/u;
+const MAX_SEG = 280;
+
+function join(a, b) {
+  if (!a || !b || /\s$/.test(a) || /^\s/.test(b)) return a + b;
+  if (NO_SPACE.test(a.at(-1)) || NO_SPACE.test(b[0])) return a + b;
+  return `${a} ${b}`;
+}
+
 function transcripts(send) {
-  // Hai luồng kết thúc đoạn độc lập; chỉ giữ đoạn chưa chốt trong bộ nhớ.
+  // Ghép lời gốc và lời dịch thành từng cặp cùng số seg để người xem biết câu dịch nào của đoạn nào.
+  // - Lời gốc dồn vào cặp đang chờ (pair) cho tới khi model bắt đầu đọc bản dịch: lúc đó đoạn gốc
+  //   được chốt và bản dịch nhận cùng số; lời gốc nghe tiếp sau đó thuộc cặp kế tiếp.
+  // - Model hội thoại gửi lời dịch thành nhiều mẩu ngắn, mẩu nào cũng có finished: gộp thành câu,
+  //   chốt khi gặp dấu kết câu, câu quá dài hoặc hết lượt (turn_complete).
+  // Mỗi luồng (stream) có thể gửi chữ cộng dồn hoặc từng mẩu; finished kết thúc luồng.
+  let pair = 1;
   const tracks = {
-    [S2C.SOURCE]: { seg: 1, text: '' },
-    [S2C.TRANSLATED]: { seg: 1, text: '' },
+    [S2C.SOURCE]: { seg: 1, base: '', raw: '', cut: 0, cumulative: false },
+    [S2C.TRANSLATED]: { seg: 0, base: '', raw: '', cut: 0, cumulative: false },
   };
 
-  function update(type, { text = '', finished = false } = {}) {
+  function read(track, text, finished) {
+    if (text) {
+      track.cumulative = Boolean(track.raw) && text.startsWith(track.raw);
+      track.raw = track.cumulative ? text : track.raw + text;
+    }
+    const current = join(track.base, track.raw.slice(track.cut).replace(/^\s+/, '')).trim();
+    if (finished === true) {
+      track.base = current;
+      track.raw = '';
+      track.cut = 0;
+      track.cumulative = false;
+    }
+    return current;
+  }
+
+  function commit(type) {
     const track = tracks[type];
-    if (typeof text !== 'string' || (!text && !finished)) return;
-    track.text = text.startsWith(track.text) ? text : track.text + text;
-    if (!track.text) return;
-    const final = finished === true;
-    send({ type, seg: track.seg, text: track.text, final });
-    if (final) {
-      track.text = '';
-      track.seg++;
+    const current = read(track, '', false);
+    if (current) send({ type, seg: track.seg, text: current, final: true });
+    track.base = '';
+    // Luồng cộng dồn sẽ gửi lại cả phần đã chốt: bỏ qua nó. Luồng từng mẩu thì bắt đầu lại.
+    if (track.cumulative) track.cut = track.raw.length;
+    else track.raw = '';
+    return Boolean(current);
+  }
+
+  function source({ text = '', finished = false } = {}) {
+    const track = tracks[S2C.SOURCE];
+    if (typeof text !== 'string') return;
+    track.seg = pair;
+    const current = read(track, text, finished);
+    if (current && text) send({ type: S2C.SOURCE, seg: pair, text: current, final: false });
+  }
+
+  function translated({ text = '', finished = false } = {}) {
+    const track = tracks[S2C.TRANSLATED];
+    if (typeof text !== 'string') return;
+    if (!track.seg && text.trim()) {
+      // Bắt đầu đọc một bản dịch mới: chốt đoạn gốc đang chờ vào cùng cặp.
+      tracks[S2C.SOURCE].seg = pair;
+      commit(S2C.SOURCE);
+      track.seg = pair++;
+    }
+    if (!track.seg) return;
+    const current = read(track, text, finished);
+    if (!current) return;
+    if (SENTENCE_END.test(current) || current.length > MAX_SEG) {
+      commit(S2C.TRANSLATED);
+      track.seg = 0;
+    } else if (text) {
+      send({ type: S2C.TRANSLATED, seg: track.seg, text: current, final: false });
     }
   }
 
-  function flush() {
-    for (const type of Object.keys(tracks)) update(type, { finished: true });
+  // Hết lượt: chốt bản dịch đang đọc. end = true (hết phiên) thì chốt cả lời gốc còn chờ.
+  function flush(end = false) {
+    const track = tracks[S2C.TRANSLATED];
+    if (track.seg) commit(S2C.TRANSLATED);
+    track.seg = 0;
+    if (end) {
+      tracks[S2C.SOURCE].seg = pair;
+      if (commit(S2C.SOURCE)) pair++;
+    }
   }
 
   function receive(m) {
     switch (m.type) {
-      case 'input_transcription': return update(S2C.SOURCE, m.transcription);
-      case 'output_transcription': return update(S2C.TRANSLATED, m.transcription);
+      case 'input_transcription': return source(m.transcription);
+      case 'output_transcription': return translated(m.transcription);
       case 'media':
         if (typeof m.data === 'string') send({ type: S2C.AUDIO, data: m.data });
         return;
@@ -108,7 +173,7 @@ function transcripts(send) {
     }
   }
 
-  return { receive, flush };
+  return { receive, flush: () => flush(true) };
 }
 
 module.exports = { validStart, makeSetup, audioBytes, transcripts };

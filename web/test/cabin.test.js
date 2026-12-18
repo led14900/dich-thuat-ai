@@ -254,28 +254,44 @@ test('Cabin: báo trước 60 giây rồi dừng đúng lúc hết credit', asyn
   assert.equal(ledger(c.id).length, 1);
 });
 
-test('Cabin: transcription cộng dồn, finished rỗng và seg mới', async () => {
+test('Cabin: lời gốc cộng dồn chờ tới khi bản dịch bắt đầu thì chốt cùng số cặp', async () => {
   const c = await open();
   const { send } = mock.connections[0];
-  for (const transcription of [{ text: 'Xin' }, { text: 'Xin chào' }, { finished: true }, { text: 'Bạn' }]) {
-    send({ type: 'input_transcription', transcription });
-  }
-  for (const [seg, text, final] of [[1, 'Xin', false], [1, 'Xin chào', false], [1, 'Xin chào', true], [2, 'Bạn', false]]) {
+  for (const text of ['Xin', 'Xin chào']) send({ type: 'input_transcription', transcription: { text } });
+  send({ type: 'input_transcription', transcription: { finished: true } });
+  send({ type: 'input_transcription', transcription: { text: 'các bạn.' } });
+  send({ type: 'output_transcription', transcription: { text: 'Hello', finished: true } });
+  for (const text of ['Hôm', 'Hôm nay']) send({ type: 'input_transcription', transcription: { text } });
+  send({ type: 'output_transcription', transcription: { text: 'everyone.', finished: true } });
+  for (const [seg, text, final] of [
+    [1, 'Xin', false], [1, 'Xin chào', false], [1, 'Xin chào các bạn.', false], [1, 'Xin chào các bạn.', true],
+    [2, 'Hôm', false], [2, 'Hôm nay', false],
+  ]) {
     assert.deepEqual(await c.next('source'), { type: 'source', seg, text, final });
   }
+  assert.deepEqual(await c.next('translated'), { type: 'translated', seg: 1, text: 'Hello', final: false });
+  assert.deepEqual(await c.next('translated'), { type: 'translated', seg: 1, text: 'Hello everyone.', final: true });
+  c.send({ type: 'stop' });
+  assert.deepEqual(await c.next('source', m => m.final), { type: 'source', seg: 2, text: 'Hôm nay', final: true });
 });
 
-test('Cabin: transcription từng mẩu, hai luồng riêng, turn_complete chốt phần còn lại', async () => {
+test('Cabin: lời dịch nhiều mẩu ngắn gộp thành câu, turn_complete chốt phần còn lại', async () => {
   const c = await open();
   const { send } = mock.connections[0];
+  send({ type: 'output_transcription', transcription: { text: 'riverine lifestyle,', finished: true } });
+  send({ type: 'output_transcription', transcription: { text: 'never', finished: true } });
+  send({ type: 'output_transcription', transcription: { text: 'organization.', finished: true } });
+  send({ type: 'input_transcription', transcription: { text: 'Ngày' } });
   send({ type: 'output_transcription', transcription: { text: 'Good' } });
-  send({ type: 'input_transcription', transcription: { text: 'Ngày', finished: true } });
-  send({ type: 'input_transcription', transcription: { text: 'mới' } });
-  send({ type: 'output_transcription', transcription: { text: ' morning', finished: true } });
+  send({ type: 'output_transcription', transcription: { text: ' morning' } });
   send({ type: 'turn_complete' });
-  assert.deepEqual(await c.next('translated'), { type: 'translated', seg: 1, text: 'Good', final: false });
-  assert.deepEqual(await c.next('translated'), { type: 'translated', seg: 1, text: 'Good morning', final: true });
-  assert.deepEqual(await c.next('source', m => m.seg === 2 && m.final), { type: 'source', seg: 2, text: 'mới', final: true });
+  for (const [seg, text, final] of [
+    [1, 'riverine lifestyle,', false], [1, 'riverine lifestyle, never', false],
+    [1, 'riverine lifestyle, never organization.', true], [2, 'Good', false], [2, 'Good morning', false], [2, 'Good morning', true],
+  ]) {
+    assert.deepEqual(await c.next('translated'), { type: 'translated', seg, text, final });
+  }
+  assert.deepEqual(await c.next('source', m => m.final), { type: 'source', seg: 2, text: 'Ngày', final: true });
 });
 
 test('Cabin: go_away, chờ socket đóng, token mới nhất, đệm 5 giây và không tính lại phút đầu', async () => {

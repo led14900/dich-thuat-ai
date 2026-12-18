@@ -1,7 +1,7 @@
 'use client';
 /**
  * Khung hiển thị song song Câu gốc / Câu đã dịch theo thời gian thực.
- * - Máy tính: hai cột song song.
+ * - Máy tính: mỗi hàng một cặp cùng số (đoạn gốc bên trái, bản dịch của nó bên phải).
  * - Điện thoại: chuyển nhanh giữa Cả hai (xếp chồng) / Bản dịch / Câu gốc.
  * - Tự cuộn xuống cuối; khi người dùng cuộn lên thì dừng tự cuộn và hiện nút "Về cuối".
  * - Đoạn chưa chốt (final: false) hiện màu nhạt để phân biệt với câu đã chốt.
@@ -12,16 +12,15 @@ const SCROLL_BOTTOM_THRESHOLD = 48;
 
 export default function TranscriptView({
   pairs = [],
-  sourceSegs = [],
-  translatedSegs = [],
   targetLangLabel = 'Bản dịch',
   isActive = false,
+  stopping = false,
+  onStop,
   onOpenFullscreen,
 }) {
   const [mobileTab, setMobileTab] = useState('both'); // both | translated | source
   const [autoScroll, setAutoScroll] = useState(true);
   const desktopSrcRef = useRef(null);
-  const desktopDstRef = useRef(null);
   const mobileListRef = useRef(null);
 
   const isNearBottom = (el) => {
@@ -36,7 +35,7 @@ export default function TranscriptView({
 
   const scrollToBottom = () => {
     setAutoScroll(true);
-    for (const ref of [desktopSrcRef, desktopDstRef, mobileListRef]) {
+    for (const ref of [desktopSrcRef, mobileListRef]) {
       const el = ref.current;
       if (el) el.scrollTop = el.scrollHeight;
     }
@@ -46,7 +45,7 @@ export default function TranscriptView({
   const latestKey = `${pairs.length}:${pairs[pairs.length - 1]?.source || ''}:${pairs[pairs.length - 1]?.translated || ''}`;
   useEffect(() => {
     if (!autoScroll) return;
-    for (const ref of [desktopSrcRef, desktopDstRef, mobileListRef]) {
+    for (const ref of [desktopSrcRef, mobileListRef]) {
       const el = ref.current;
       if (el) el.scrollTop = el.scrollHeight;
     }
@@ -87,6 +86,19 @@ export default function TranscriptView({
             ))}
           </div>
 
+          {isActive && onStop && (
+            <button
+              type="button"
+              onClick={onStop}
+              disabled={stopping}
+              data-testid="cabin-transcript-stop"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+            >
+              <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />
+              {stopping ? 'Đang dừng…' : 'Dừng phiên'}
+            </button>
+          )}
+
           {onOpenFullscreen && (
             <button
               type="button"
@@ -105,60 +117,41 @@ export default function TranscriptView({
         </div>
       </div>
 
-      {/* Bố cục 2 cột trên máy tính (md trở lên) */}
-      <div className="hidden md:grid md:grid-cols-2 md:divide-x md:divide-line">
-        <div className="flex min-w-0 flex-col">
-          <div className="border-b border-line bg-white px-5 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            Câu gốc (người nói)
-          </div>
-          <div
-            ref={desktopSrcRef}
-            onScroll={handleScroll}
-            data-testid="cabin-source-pane"
-            className="h-[420px] space-y-3 overflow-y-auto px-5 py-4 text-[15px] leading-relaxed"
-          >
-            {sourceSegs.length === 0 ? (
-              <EmptyState isActive={isActive} side="source" />
-            ) : (
-              sourceSegs.map((seg) => (
-                <p
-                  key={seg.seg}
-                  data-final={seg.final ? 'true' : 'false'}
-                  className={`rounded-lg px-3 py-2 ${seg.final ? 'bg-paper/70 text-ink' : 'bg-paper/40 text-muted italic'}`}
-                >
-                  <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{seg.seg}</span>
-                  <span>{seg.text}</span>
-                </p>
-              ))
-            )}
-          </div>
+      {/* Máy tính (md trở lên): mỗi hàng là một cặp cùng số, đoạn gốc bên trái, bản dịch của nó bên phải */}
+      <div className="hidden md:block">
+        <div className="grid grid-cols-2 divide-x divide-line border-b border-line bg-white text-xs font-semibold uppercase tracking-wide">
+          <div className="px-5 py-2 text-muted">Câu gốc (người nói)</div>
+          <div className="px-5 py-2 text-accent-deep">Bản dịch · {targetLangLabel}</div>
         </div>
-
-        <div className="flex min-w-0 flex-col">
-          <div className="border-b border-line bg-white px-5 py-2 text-xs font-semibold uppercase tracking-wide text-accent-deep">
-            Bản dịch · {targetLangLabel}
-          </div>
-          <div
-            ref={desktopDstRef}
-            onScroll={handleScroll}
-            data-testid="cabin-translated-pane"
-            className="h-[420px] space-y-3 overflow-y-auto px-5 py-4 text-[15px] leading-relaxed"
-          >
-            {translatedSegs.length === 0 ? (
-              <EmptyState isActive={isActive} side="translated" />
-            ) : (
-              translatedSegs.map((seg) => (
-                <p
-                  key={seg.seg}
-                  data-final={seg.final ? 'true' : 'false'}
-                  className={`rounded-lg px-3 py-2 ${seg.final ? 'bg-accent/8 font-medium text-ink' : 'bg-accent/5 text-muted italic'}`}
-                >
-                  <span className="mr-2 text-xs font-semibold tabular-nums text-accent-dark/80">#{seg.seg}</span>
-                  <span>{seg.text}</span>
-                </p>
-              ))
-            )}
-          </div>
+        <div
+          ref={desktopSrcRef}
+          onScroll={handleScroll}
+          data-testid="cabin-pairs-pane"
+          className="h-[420px] overflow-y-auto px-3 py-3 text-[15px] leading-relaxed"
+        >
+          {!hasContent ? (
+            <EmptyState isActive={isActive} side="both" />
+          ) : (
+            <div className="space-y-2">
+              {pairs.map((p) => (
+                <div key={p.seg} data-testid="cabin-pair" className="grid grid-cols-2 gap-3 rounded-xl border border-line/70 bg-white p-2">
+                  <p
+                    data-final={p.sourceFinal ? 'true' : 'false'}
+                    className={`rounded-lg px-3 py-2 ${p.source ? (p.sourceFinal ? 'bg-paper/70 text-ink' : 'bg-paper/40 text-muted italic') : 'text-muted/60'}`}
+                  >
+                    <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{p.seg}</span>
+                    <span>{p.source || '…'}</span>
+                  </p>
+                  <p
+                    data-final={p.translatedFinal ? 'true' : 'false'}
+                    className={`rounded-lg px-3 py-2 ${p.translated ? (p.translatedFinal ? 'bg-accent/8 font-medium text-ink' : 'bg-accent/5 text-ink/80') : 'text-muted/60 italic'}`}
+                  >
+                    {p.translated || (isActive ? 'đang dịch…' : '—')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

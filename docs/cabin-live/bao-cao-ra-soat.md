@@ -46,3 +46,6 @@ Gộp `cabin-backend` (GPT-6.3 Astra, xhigh, 44 lượt) và `cabin-frontend` (G
 - Giao diện: sửa lỗi hàng điều khiển bị bóp (class `lg:col-span-*` dính liền biến nên Tailwind không sinh); bố cục 12 cột chuyển sang từ 1280 px, dưới đó 2 cột.
 - `scripts/probe-live.js` gửi đúng khung setup relay dùng (đổi model bằng `CABIN_PROBE_MODEL`).
 - Âm thanh tab dịch đồng thời cũng bằng `gemini-live-1` (không dùng `*-live-translate`): chỉ dẫn "simultaneous interpreter", `activity_handling: NO_INTERRUPTION` để tiếng mới không cắt bản dịch đang đọc, VAD chốt cụm sau 300 ms với `end_of_speech_sensitivity: 1`. Micro giữ dịch theo câu (600 ms).
+- Hiển thị theo cặp: lời gốc dồn vào cặp đang chờ tới khi model bắt đầu đọc bản dịch thì chốt, bản dịch nhận cùng số; lời dịch nhiều mẩu ngắn được gộp thành câu (chốt ở dấu kết câu, câu > 280 ký tự hoặc hết lượt). Máy tính hiện mỗi hàng một cặp (gốc trái, dịch phải).
+- Thêm nút "Dừng phiên" ngay trên khung nội dung; nhãn tạm ngừng ghi đúng nguồn (mic / tab). Dừng: client tắt thu âm, gửi stop, máy chủ chốt nốt đoạn đang chờ, tính tiền và hoàn phần dư (kiểm thử: dừng sau ~0,1 giây, phiên ghi `user`).
+- Lời dặn dịch đồng thời: nói gọn để không bị tụt lại sau người nói.
