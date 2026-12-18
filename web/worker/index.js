@@ -28,7 +28,7 @@ const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-com
 const { DEFAULT_EXTRACT_PROMPT, isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
-const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt } = require(path.join(LIB, 'providers', 'translate-utils'));
+const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt, formatBilingualOutput, splitSourceBlocks } = require(path.join(LIB, 'providers', 'translate-utils'));
 const { buildMarkdown } = require('../server/markdown-export');
 
 const execFileP = promisify(execFile);
@@ -241,6 +241,43 @@ function extractPromptFor(templateId) {
 }
 
 /**
+ * Tuỳ chọn prompt bước dịch: dòng chuyên ngành của mẫu đã chọn (áp dụng cho mọi loại tài liệu,
+ * kể cả Word/TXT/văn bản dán) và bản prompt gọn kèm quy ước dịch chuyên nghiệp.
+ */
+function translateOptsFor(job) {
+  const t = PROMPT_TEMPLATES.find(x => x.id === job.template_id);
+  return { domainHint: (t && t.translateHint) || '', conventions: true };
+}
+
+/**
+ * Phần dịch chưa trọn (song ngữ bỏ sót khối, phản hồi bị cắt, gói dữ liệu lỗi): không đánh dấu xong.
+ * Như phần lỗi: không trừ tiền lúc này, giữ nguồn để "Dịch tiếp" làm lại. Token đã tiêu (usage) được
+ * cộng dồn vào extract_usage và tính một lần khi phần này dịch xong (giống token bước đọc ảnh).
+ * partialSections: bản song ngữ đã có (khớp từng khối nguồn), để lần sau chỉ dịch các khối còn thiếu.
+ */
+function incompleteError(message, usage, partialSections = null) {
+  const e = unitError(message, 'INCOMPLETE');
+  e.usage = usage;
+  e.partialSections = partialSections;
+  return e;
+}
+
+const INCOMPLETE_TAIL = 'Bấm "Dịch tiếp" để dịch nốt; token đã dùng được tính khi phần này dịch xong.';
+
+/** Khối không có chữ cái nào (---, số, ký hiệu): model bỏ qua thì dùng nguyên văn, không coi là thiếu. */
+const hasLetters = (t) => /\p{L}/u.test(t);
+
+/** Bản song ngữ đã lưu của lần trước khớp đúng từng khối nguồn: dùng được để chỉ dịch các khối thiếu. */
+function partialFor(unit, blocks) {
+  if (!unit.sections_json) return null;
+  let p;
+  try { p = JSON.parse(unit.sections_json); } catch { return null; }
+  if (!Array.isArray(p) || p.length !== blocks.length) return null;
+  if (!p.every((x, i) => x && x.original === blocks[i])) return null;
+  return p.map(x => ({ original: x.original, translation: String(x.translation || '') }));
+}
+
+/**
  * Ghi phần chữ AI đang trả về vào job_units.live_text để trang web hiện dần từng câu.
  * Chỉ ghi phần chữ MỚI (nối vào cuối bằng SQL), không gửi lại cả đoạn đã có mỗi lượt; nhịp ghi ~0,7 giây,
  * giãn ra 1,5 giây khi trang đã dài (hiện dần vẫn mượt, số lần ghi SQLite giảm một nửa ở trang dày).
@@ -303,8 +340,9 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
   const bilingual = job.mode !== 'clean';
   let usage = { inputTokens: 0, outputTokens: 0 };
   let sourceMd = unit.source_text;
-  // Đọc ảnh xong ở lần chạy trước (bước dịch lỗi): cộng lại usage đã lưu, trang xong mới tính tiền.
-  if (sourceMd && unit.extract_usage) {
+  // Token đã tiêu ở lần chạy trước (đọc ảnh xong mà bước dịch lỗi, hoặc lượt gọi chưa trọn): cộng lại,
+  // phần này xong mới tính tiền một lần.
+  if (unit.extract_usage) {
     try { usage = addUsage(usage, JSON.parse(unit.extract_usage)); } catch { /* bản ghi hỏng: bỏ qua */ }
   }
 
@@ -327,6 +365,11 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
     const prompt = extractPromptFor(job.template_id);
     const r = await withLive(job.id, unit.idx, 'extract', live => provider.processImageStream(img, prompt, live));
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
+    // Đọc trang bị cắt / mất gói dữ liệu: không lưu bản trích xuất thiếu (lib đã nối câu cảnh báo vào text,
+    // đem dịch thì cảnh báo thành nội dung). Lần sau đọc lại ảnh.
+    if (r.truncationWarning) {
+      throw incompleteError(`AI đọc ${job.kind === 'pdf' ? 'trang' : 'ảnh'} này chưa trọn (phản hồi bị cắt hoặc lỗi đường truyền). ${INCOMPLETE_TAIL}`, usage);
+    }
     sourceMd = r.text;
     // Lưu bản trích xuất ngay để lỡ bước dịch lỗi thì không phải đọc ảnh lại.
     stmt('UPDATE job_units SET source_text = ?, extract_usage = ? WHERE job_id = ? AND idx = ?')
@@ -343,25 +386,80 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
   // Chỉ PDF/ảnh mới có nhãn trang trắng; văn bản dán/DOCX đúng bằng chữ "[BLANK PAGE]" vẫn là nội dung cần dịch.
   const blankMarker = (job.kind === 'pdf' || job.kind === 'image') && isBlankPageMarker(sourceMd);
   if (!sourceMd || !sourceMd.trim() || blankMarker) {
-    return { markdown: sourceMd && sourceMd.trim() ? BLANK_PAGE_DISPLAY : '', sections: null, usage };
+    // Nhãn trang trắng theo ngôn ngữ đích (đích tiếng Việt: "[Trang trắng]" như trước).
+    const blank = DocxGenerator.outputLabels(job.target_lang).blankPage || BLANK_PAGE_DISPLAY;
+    return { markdown: sourceMd && sourceMd.trim() ? blank : '', sections: null, usage };
   }
 
+  const topts = translateOptsFor(job);
+  // Lần trước song ngữ còn thiếu khối: chỉ gửi các khối thiếu (khỏi trả tiền dịch lại phần đã có).
+  const blocks = bilingual ? splitSourceBlocks(sourceMd) : null;
+  const partial = bilingual ? partialFor(unit, blocks) : null;
+  let todo = null; // chỉ số các khối cần dịch ở lượt này (null = cả phần)
+  if (partial) {
+    const miss = partial.map((x, i) => (x.translation.trim() ? -1 : i)).filter(i => i >= 0);
+    const sub = miss.map(i => blocks[i]);
+    const again = splitSourceBlocks(sub.join('\n\n'));
+    if (miss.length && again.length === sub.length && again.every((b, k) => b === sub[k])) todo = miss;
+  }
+  const sendText = todo ? todo.map(i => blocks[i]).join('\n\n') : sourceMd;
+
   const r = await withLive(job.id, unit.idx, 'translate',
-    live => provider.translateTextStream(sourceMd, job.target_lang, job.source_lang, bilingual, live));
+    live => provider.translateTextStream(sendText, job.target_lang, job.source_lang, bilingual, live, topts));
   // Ước tính khi proxy không trả usage: theo đúng prompt đã gửi, và token ra chỉ gồm phần dịch
   // (r.text song ngữ có cả nguyên văn do app tự ghép, model không sinh ra phần đó).
   const promptChars = (bilingual
-    ? buildBilingualTranslatePrompt(sourceMd, job.target_lang, job.source_lang)
-    : buildTranslatePrompt(sourceMd, job.target_lang, job.source_lang)).length;
-  const outText = r.bilingualSections
-    ? r.bilingualSections.map(s => s.translation || '').join('\n\n')
-    : r.text;
+    ? buildBilingualTranslatePrompt(sendText, job.target_lang, job.source_lang, topts)
+    : buildTranslatePrompt(sendText, job.target_lang, job.source_lang, topts)).length;
+  // Song ngữ: lib thêm một mục cảnh báo (original rỗng) vào cuối khi phản hồi bị cắt; không phải bản dịch.
+  const got = r.bilingualSections
+    ? r.bilingualSections.filter(x => !(r.truncationWarning && !x.original && x.translation === r.truncationWarning))
+    : null;
+  const outText = got ? got.map(x => x.translation || '').join('\n\n') : r.text;
   usage = addUsage(usage, usageOf(r.usageStats, promptChars, outText, 0));
   // Trang có chữ mà AI trả về rỗng: coi là lỗi (không tính tiền, Dịch tiếp thử lại), không đánh dấu xong.
-  if (!String(r.text || '').trim() && !(r.bilingualSections && r.bilingualSections.length)) {
+  if (!String(r.text || '').trim() && !(got && got.length)) {
     throw unitError('AI trả về bản dịch rỗng cho phần này. Bấm "Dịch tiếp" để thử lại.');
   }
-  return { markdown: r.text, sections: r.bilingualSections || null, usage };
+
+  if (!bilingual) {
+    // Bị cắt / mất gói dữ liệu: bản dịch thiếu đuôi, không đánh dấu xong.
+    if (r.truncationWarning) {
+      throw incompleteError(`AI dịch phần này chưa trọn (phản hồi bị cắt hoặc lỗi đường truyền). ${INCOMPLETE_TAIL}`, usage);
+    }
+    return { markdown: r.text, sections: null, usage };
+  }
+
+  // Song ngữ: ghép bản dịch lượt này vào đúng khối nguồn.
+  let sections;
+  if (todo) {
+    sections = partial.map(x => ({ ...x }));
+    todo.forEach((bi, k) => { if (got[k] && got[k].original === blocks[bi]) sections[bi].translation = got[k].translation || ''; });
+  } else {
+    sections = got.map(x => ({ original: x.original || '', translation: x.translation || '' }));
+  }
+  // Phản hồi bị cắt: khối dịch cuối cùng có thể dở dang, coi như chưa dịch.
+  // Chỉ xét các khối dịch ở lượt này (khối đã xong từ lần trước giữ nguyên).
+  if (r.truncationWarning) {
+    const idxs = todo || sections.map((_, i) => i);
+    for (let k = idxs.length - 1; k >= 0; k--) {
+      const x = sections[idxs[k]];
+      if (x.translation.trim() && x.translation !== x.original) { x.translation = ''; break; }
+    }
+  }
+  for (const x of sections) {
+    if (x.original.trim() && !x.translation.trim() && !hasLetters(x.original)) x.translation = x.original;
+  }
+  const missing = sections.filter(x => x.original.trim() && !x.translation.trim()).length;
+  if (missing > 0 || r.truncationWarning) {
+    const total = sections.filter(x => x.original.trim()).length;
+    // Chỉ giữ bản dở khi khớp đúng từng khối nguồn (nhánh ghép theo số khối); ghép dự phòng thì dịch lại cả phần.
+    const aligned = sections.length === blocks.length && sections.every((x, i) => x.original === blocks[i]);
+    throw incompleteError(
+      `AI dịch phần này chưa đủ (thiếu ${Math.max(missing, 1)}/${total} đoạn). ${INCOMPLETE_TAIL}`,
+      usage, aligned ? sections : null);
+  }
+  return { markdown: formatBilingualOutput(sections), sections, usage };
 }
 
 /** Lỗi do khoá API của CHỦ SITE (hết tiền, sai khoá...) — dừng cả job, không phải lỗi của trang. */
@@ -405,14 +503,20 @@ async function buildOutputs(job) {
     error: u.status === 'failed' ? (u.error || 'lỗi') : null,
   }));
 
+  const paged = job.kind === 'pdf' || job.kind === 'image';
+  const labels = DocxGenerator.outputLabels(job.target_lang);
   const settings = {
     translateMode: job.mode,
     translateLanguage: job.target_lang,
     outputFont: 'Times New Roman',
     outputFontSize: 12,
     pageSize: 'A4',
-    // Mỗi unit của DOCX/TXT/văn bản dán là một khối ~4000 ký tự chứ không phải trang gốc.
-    unitLabel: job.kind === 'pdf' || job.kind === 'image' ? 'Trang' : 'Phần',
+    // Nhãn trong file Word theo ngôn ngữ đích (đích tiếng Việt giữ nhãn Việt).
+    labelLanguage: job.target_lang,
+    // Mỗi unit của DOCX/TXT/văn bản dán là một khối ~4000 ký tự chứ không phải trang gốc:
+    // nhãn "Phần", các phần nối liền (không ngắt trang, không chân trang "Phần gốc N").
+    unitLabel: paged ? labels.page : labels.part,
+    continuous: !paged,
   };
   // Ghi ra tên tạm rồi đổi tên: người tải về không bao giờ nhận file đang ghi dở.
   // Markdown trước (gần như không lỗi): dựng Word lỗi thì khách vẫn còn bản .md.
@@ -491,6 +595,14 @@ async function runJob(job) {
             const backToPending = () => stmt("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
             // Dừng giữa bước đọc ảnh và bước dịch: trang chưa xong, không phải trang lỗi.
             if (err.stopReason) { backToPending(); setStop(err.stopReason); break; }
+            // Chưa trọn: lưu token đã tiêu để tính khi phần này xong, giữ bản song ngữ dở để lần sau chỉ dịch phần thiếu.
+            // Lỗi thường ở lần thử lại: giữ bản song ngữ dở của lần trước (nếu có), lần sau vẫn chỉ dịch phần thiếu.
+            let partialSections;
+            if (unit.sections_json) { try { partialSections = JSON.parse(unit.sections_json); } catch { /* bỏ qua */ } }
+            if (err.code === 'INCOMPLETE') {
+              stmt('UPDATE job_units SET extract_usage = ? WHERE job_id = ? AND idx = ?').run(JSON.stringify(err.usage), job.id, unit.idx);
+              partialSections = err.partialSections || undefined;
+            }
             log(`job #${job.id} phần ${unit.idx + 1} lỗi: ${String(err.message || err).slice(0, 500)}`);
             // Mất file gốc thì mọi trang còn lại đều hỏng theo: dừng cả job ngay, không ghi lỗi từng trang.
             if (err.code === 'NO_SOURCE') {
@@ -508,7 +620,7 @@ async function runJob(job) {
             failedCount++;
             failStreak++;
             // Lỗi không có usage thì không tính tiền. Khách chỉ thấy câu báo lỗi đã lọc, log giữ chi tiết.
-            chargeUnit(job.id, unit.idx, { inputTokens: 0, outputTokens: 0 }, { error: customerError(err) });
+            chargeUnit(job.id, unit.idx, { inputTokens: 0, outputTokens: 0 }, { error: customerError(err), sections: partialSections });
             // Dừng khi lỗi liên tiếp (thường là lỗi hệ thống lặp lại) hoặc lỗi quá nhiều so với cả tài liệu.
             if (failStreak >= 5 || (failedCount >= 5 && failedCount > job.units_total * 0.3)) {
               if (!stopReason) fatal = 'Quá nhiều trang bị lỗi, đã dừng để tránh tốn credit.';
@@ -675,4 +787,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter, translateUnit };
+module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter, translateUnit, translateOptsFor };

@@ -71,8 +71,6 @@ export default function TranslateForm({ models, languages, templates, balance, m
   // PDF/ảnh cần model đọc được ảnh: model không đọc được thì khoá lại.
   const usable = (m) => !isVisual || m.vision;
   const noVisionModel = isVisual && !models.some(m => m.vision);
-  // Chuyên ngành chỉ dùng ở bước đọc PDF/ảnh: văn bản dán, Word, TXT, MD không dùng tới.
-  const tplNotApplicable = tab === 'text' || (!!file && !isVisual);
   // Model đang chọn luôn hiện kể cả nằm ngoài nhóm đầu: đếm số model còn ẩn theo danh sách thật sự hiện ra.
   const visibleModels = models.filter((m, i) => allModels || i < MODELS_SHOWN || m.id === opts.modelId);
   const hiddenModels = models.length - visibleModels.length;
@@ -112,7 +110,8 @@ export default function TranslateForm({ models, languages, templates, balance, m
     if (!requestId.current) requestId.current = newRequestId();
     const fd = new FormData();
     fd.append('requestId', requestId.current);
-    Object.entries({ ...opts, templateId: tplNotApplicable ? 'default' : opts.templateId }).forEach(([k, v]) => fd.append(k, v));
+    // Chuyên ngành áp dụng cho mọi loại tài liệu: bước đọc PDF/ảnh và bước dịch.
+    Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
     if (tab === 'file') fd.append('file', file); else fd.append('text', text);
     try {
       // XHR thay cho fetch để biết % đã tải lên (file PDF lớn mất vài giây đến vài chục giây).
@@ -232,9 +231,8 @@ export default function TranslateForm({ models, languages, templates, balance, m
           </select>
         </div>
         <div>
-          <label className="label" htmlFor={`${uid}-tpl`}>Chuyên ngành {tplNotApplicable && <span className="normal-case">(chỉ áp dụng PDF/ảnh)</span>}</label>
-          {/* Khoá khi không áp dụng nhưng giữ lựa chọn: quay lại PDF/ảnh vẫn còn. */}
-          <select id={`${uid}-tpl`} className="input disabled:cursor-not-allowed disabled:opacity-60" value={opts.templateId} onChange={set('templateId')} disabled={tplNotApplicable}>
+          <label className="label" htmlFor={`${uid}-tpl`}>Chuyên ngành</label>
+          <select id={`${uid}-tpl`} className="input" value={opts.templateId} onChange={set('templateId')}>
             {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </div>

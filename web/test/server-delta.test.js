@@ -214,7 +214,7 @@ test('DOCX: giữ chỉ số trên/dưới, bảng có ô gộp không lệch c�
 });
 
 test('worker: dừng trước bước đọc ảnh; nhãn trang trắng chỉ áp cho PDF/ảnh; ước tính token theo prompt thật', async () => {
-  const { translateUnit } = require('../worker/index');
+  const { translateUnit, translateOptsFor } = require('../worker/index');
   const { buildTranslatePrompt } = require('../../lib/providers/translate-utils');
   const d = getDb();
   const u = billing.upsertUserOnLogin({ email: 'unit@gmail.com' });
@@ -241,6 +241,6 @@ test('worker: dừng trước bước đọc ảnh; nhãn trang trắng chỉ á
   assert.deepStrictEqual(calls, ['translate:[BLANK PAGE]']);
   assert.strictEqual(r.markdown, 'Bản dịch');
   assert.ok(r.usage.estimated);
-  assert.strictEqual(r.usage.inputTokens, Math.ceil(buildTranslatePrompt('[BLANK PAGE]', 'Vietnamese', 'auto').length / 3));
+  assert.strictEqual(r.usage.inputTokens, Math.ceil(buildTranslatePrompt('[BLANK PAGE]', 'Vietnamese', 'auto', translateOptsFor(txt)).length / 3));
   fs.rmSync(dir, { recursive: true, force: true });
 });
