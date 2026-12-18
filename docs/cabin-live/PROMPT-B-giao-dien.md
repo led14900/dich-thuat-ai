@@ -1,5 +1,7 @@
 # Prompt cho agent B (Antigravity CLI · Gemini 4 Neon, mức xhigh)
 
+> **Tài liệu lịch sử, đã cũ** (giao việc/bàn giao một lần, giai đoạn 1, 18/12/2026; việc đã xong và đã gộp). Không làm theo tài liệu này. Thiết kế hiện tại: xem code `web/server/cabin/`, `web/components/cabin/` và `web/DEPLOY.md`; quy ước chung ở `AGENTS.md`.
+
 Dán nguyên văn phần dưới vào agy CLI, chạy trong thư mục repo `dich-thuat-ai` (có thể là một bản clone riêng, chạy song song với agent A).
 
 ---

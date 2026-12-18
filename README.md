@@ -5,10 +5,22 @@ Repo gồm hai sản phẩm dùng chung thư viện dịch `lib/`:
 | | Website **Dịch AI** | App desktop **AI Translate** |
 |---|---|---|
 | Ở đâu | https://dich.airender.vn, mã nguồn trong `web/` | Ứng dụng Windows (Electron), mã nguồn ở thư mục gốc |
-| Dùng thế nào | Đăng nhập Gmail, tải PDF / Word / ảnh hoặc dán văn bản, trả bằng credit | Tự nhập API key của bạn (Gemini, Vertex AI, OpenAI-compatible) |
+| Dùng thế nào | Đăng nhập Gmail, tải PDF / Word / ảnh hoặc dán văn bản, trả bằng credit. **Dịch Cabin** (`/app/cabin`): phiên dịch giọng nói trực tiếp từ micro hoặc âm thanh tab, tính theo phút | Tự nhập API key của bạn (Gemini, Vertex AI, OpenAI-compatible) |
 | Triển khai | Docker + Cloudflare Tunnel, xem [`web/DEPLOY.md`](web/DEPLOY.md) | Tải file `.exe` ở phần dưới |
 
 Website: tài khoản mới được tặng credit dịch thử; tiền trừ theo token thực tế của phần đã dịch xong; file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch được lưu về trình duyệt của người dùng.
+
+### Phát triển web
+
+```bash
+cd web && npm ci
+npm run dev      # http://localhost:3100
+npm run worker   # worker dịch tài liệu, chạy ở terminal riêng
+npm test         # node --test
+npm run build
+```
+
+Cấu hình (`web/.env`), thử không cần Google/AI thật (`DEV_LOGIN`, `test/mock-ai.js`, `test/mock-live-upstream.js` cho Dịch Cabin) và triển khai: xem [`web/DEPLOY.md`](web/DEPLOY.md). Quy ước cho agent lập trình: [`AGENTS.md`](AGENTS.md).
 
 Phần còn lại của tài liệu này nói về app desktop.
 

@@ -1,5 +1,7 @@
 # Kế hoạch: Dịch Cabin trực tiếp trên web (Dịch AI)
 
+> **Tài liệu lịch sử, đã cũ** (giai đoạn 1, 18/12/2026). Không làm theo tài liệu này. Thiết kế hiện tại: xem code `web/server/cabin/` và `web/DEPLOY.md` (mục Dịch Cabin). Model `*-live-translate` đã bỏ; âm thanh tab mặc định chạy phụ đề (chép lời + dịch chữ); quy tắc "không sửa `protocol.js`" chỉ áp dụng lúc hai agent làm song song.
+
 Cập nhật: 18/12/2026 · Nhánh gốc: `claude/vigilant-sagan-0nxcu6`
 
 ## 1. Mục tiêu giai đoạn 1

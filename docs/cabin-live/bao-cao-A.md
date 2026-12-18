@@ -1,5 +1,7 @@
 # Báo cáo A — Máy chủ Dịch Cabin trực tiếp
 
+> **Tài liệu lịch sử, đã cũ** (giao việc/bàn giao một lần, giai đoạn 1, 18/12/2026; việc đã xong và đã gộp). Không làm theo tài liệu này. Thiết kế hiện tại: xem code `web/server/cabin/`, `web/components/cabin/` và `web/DEPLOY.md`; quy ước chung ở `AGENTS.md`.
+
 **Nhánh:** `cabin-backend` · **Ngày:** 18/12/2026 · **Phạm vi:** mục 6 và 7A, theo điều chỉnh của Opus.
 
 Máy chủ đã qua kiểm thử với ProxyAI giả, kể cả khi chạy bản production sau build. **Chưa thử WebSocket ProxyAI thật** vì proxy của môi trường này bỏ header Upgrade. Không đổi `KE-HOACH.md`, `protocol.js`, mã giao diện, dependency hay lockfile. Không push.

@@ -1,5 +1,7 @@
 # Prompt cho agent A (Codex · GPT-6.3 Astra, mức ultra)
 
+> **Tài liệu lịch sử, đã cũ** (giao việc/bàn giao một lần, giai đoạn 1, 18/12/2026; việc đã xong và đã gộp). Không làm theo tài liệu này. Thiết kế hiện tại: xem code `web/server/cabin/`, `web/components/cabin/` và `web/DEPLOY.md`; quy ước chung ở `AGENTS.md`.
+
 Dán nguyên văn phần dưới vào Codex CLI, chạy trong thư mục repo `dich-thuat-ai`.
 
 ---

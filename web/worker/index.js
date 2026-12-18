@@ -38,7 +38,7 @@ const API_KEY = process.env.AI_API_KEY;
 const JOB_CONCURRENCY = Number(process.env.WORKER_JOB_CONCURRENCY) || 2;
 const UNIT_CONCURRENCY = Number(process.env.WORKER_UNIT_CONCURRENCY) || 3;
 // Trần token ra cho mỗi lượt gọi AI (tuỳ chọn). Không đặt thì dùng mặc định của lib (65535, đủ cho trang dày nhất).
-// Đặt thấp hơn để giới hạn chi phí tối đa của một trang, tức mức âm tối đa khi khách hết credit giữa trang.
+// Đặt thấp hơn để giới hạn chi phí tối đa của một trang, qua đó giới hạn mức âm khi khách hết credit giữa chừng.
 const MAX_OUTPUT_TOKENS = Number(process.env.WORKER_MAX_OUTPUT_TOKENS) || 0;
 // "omit": không gửi tham số (proxy/model không nhận reasoning_effort). Giá trị khác, kể cả "none"
 // (tắt suy nghĩ ở Gemini 2.5/3), gửi nguyên: bỏ trường đi thì model lại suy nghĩ ở mức mặc định, tốn hơn.
@@ -431,8 +431,9 @@ async function runJob(job) {
         const stop = stopCheck(job.id);
         if (stop) { setStop(stop); break; }
         // Hạn mức âm: chỉ mở trang mới khi số dư > 0 (stopCheck) VÀ đủ giữ chỗ cho mọi trang đang chạy cộng trang
-        // mới. Số dư thấp thì chạy từng trang một: trang cuối bắt đầu khi số dư còn dương, nên mức âm tối đa
-        // là chi phí của MỘT trang (token đã tiêu phải trả; trần token ra mỗi lượt gọi giới hạn chi phí đó).
+        // mới. Giữ chỗ dựa trên chi phí ƯỚC TÍNH mỗi trang, nên đây không phải giới hạn cứng: trang thật đắt hơn
+        // ước tính thì mức âm tối đa ≈ chi phí các trang đang chạy song song (tối đa UNIT_CONCURRENCY trang, mỗi
+        // trang tới 2 lượt gọi), cộng phí Cabin trừ cùng số dư lúc đó. Trần token ra mỗi lượt gọi chặn chi phí đó.
         if (inFlight > 0 && (jobState(job.id)?.balance_micro ?? 0) < (inFlight + 1) * reserve()) { await sleep(500); continue; }
 
         const unit = pending[cursor++];
