@@ -50,15 +50,14 @@ export function KpiRow({ items, loading }) {
 
 /** Nút lọc dạng viên thuốc, kèm số lượng. */
 export function Chips({ value, onChange, options, label }) {
+  // Ô chọn gọn (kèm số lượng) thay cho hàng nút: đặt cùng hàng với ô tìm kiếm, không chiếm nhiều dòng trên điện thoại.
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+    <select aria-label={label} title={label} value={value} onChange={e => onChange(e.target.value)}
+      className="input w-auto shrink-0 py-2 pr-8">
       {options.map(([k, text, count]) => (
-        <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
-          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors ${value === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink/40'}`}>
-          {text}{count != null && <span className={`rounded-full px-1.5 text-xs tabular-nums ${value === k ? 'bg-white/20' : 'bg-paper text-muted'}`}>{Number(count).toLocaleString('vi-VN')}</span>}
-        </button>
+        <option key={k} value={k}>{text}{count != null ? ` (${Number(count).toLocaleString('vi-VN')})` : ''}</option>
       ))}
-    </div>
+    </select>
   );
 }
 

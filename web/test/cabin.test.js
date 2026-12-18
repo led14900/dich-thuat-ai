@@ -27,6 +27,7 @@ const { makeSetup } = require('../server/cabin/frames');
 const { CABIN_MAX_AUDIO_FRAME_B64 } = require('../server/cabin/protocol');
 const { getDb, setSetting, DEFAULT_SETTINGS } = require('../server/db');
 const { upsertUserOnLogin, adminAdjust } = require('../server/billing');
+const { ledgerHistory } = require('../server/paging');
 
 const PRICE = 36800;
 let mock, relay, server, clock, user, auth, seq = 0;
@@ -225,6 +226,13 @@ test('Cabin: trừ mỗi phút đúng một lần, giá chốt, 61 giây tính 7
   const page = { page: 1, size: 1, offset: 0 };
   assert.equal(history(page, user.id).rows[0].end_reason, 'user');
   assert.equal(history(page, user.id + 1).total, 0);
+  // Lịch sử credit: 2 phút trả trước + 1 khoản hoàn của phiên gộp thành 1 dòng.
+  const credits = ledgerHistory(getDb(), user.id, { size: 100, offset: 0 });
+  const rows = credits.rows.filter(r => r.kind === 'cabin' || String(r.note).includes('Cabin'));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].amount_micro, -42933);
+  assert.match(rows[0].note, /^Thời lượng 61 giây · dịch sang /);
+  assert.equal(credits.total, credits.rows.length);
 });
 
 test('Cabin: báo trước 60 giây rồi dừng đúng lúc hết credit', async () => {

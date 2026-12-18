@@ -39,15 +39,15 @@ export default function JobsTab() {
       <KpiRow loading={!s} items={s ? [
         { label: 'Đang chạy / chờ', value: num(active), sub: active ? 'Tự làm mới mỗi 10 giây' : 'Hàng đợi trống', icon: '⚙️', tone: 'accent' },
         { label: 'Job hôm nay', value: num(s.today), icon: '📄' },
-        { label: 'Lỗi 24 giờ', value: num(s.failed_day), sub: s.failed_day ? 'Bấm lọc "Lỗi" để xem' : 'Không có', icon: '⚠️', tone: s.failed_day ? 'danger' : 'default' },
+        { label: 'Lỗi 24 giờ', value: num(s.failed_day), sub: s.failed_day ? 'Chọn "Lỗi" ở ô lọc để xem' : 'Không có', icon: '⚠️', tone: s.failed_day ? 'danger' : 'default' },
         { label: 'Chi phí AI 30 ngày', value: `${credit(s.month_cost, 2)} cr`, sub: `${num(s.month_tokens)} token`, icon: '💸' },
         { label: 'Trang/phần 30 ngày', value: num(s.month_units), sub: s.month_units ? `~${credit(s.month_cost / s.month_units)} cr mỗi trang` : '', icon: '📚' },
       ] : []} />
 
       <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
         <div className="card overflow-hidden">
-          <div className="space-y-3 border-b border-line p-4">
-            <input className="input max-w-sm" type="search" placeholder="Tìm theo email hoặc tên file…" aria-label="Tìm job" value={q} onChange={e => setQ(e.target.value)} />
+          <div className="flex items-center gap-2 border-b border-line p-4">
+            <input className="input min-w-0 flex-1 sm:max-w-sm" type="search" placeholder="Tìm theo email hoặc tên file…" aria-label="Tìm job" value={q} onChange={e => setQ(e.target.value)} />
             <Chips label="Lọc theo trạng thái" value={status} onChange={setStatus} options={[
               ['all', 'Tất cả', all], ['active', 'Đang chạy', active], ['done', 'Hoàn tất', bs.done || 0],
               ['failed', 'Lỗi', bs.failed || 0], ['out_of_credit', 'Hết credit', bs.out_of_credit || 0], ['cancelled', 'Đã huỷ', bs.cancelled || 0],

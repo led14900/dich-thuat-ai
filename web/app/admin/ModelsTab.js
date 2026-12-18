@@ -81,11 +81,11 @@ export default function ModelsTab() {
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => setEdit({ ...EMPTY_MODEL, __new: true })} disabled={busy} className="btn-primary">+ Thêm model</button>
               <button type="button" onClick={sync} disabled={busy} className="btn-ghost">⟳ Lấy danh sách từ nhà cung cấp</button>
-              <input className="input ml-auto max-w-xs" type="search" placeholder="Tìm model…" aria-label="Tìm model" value={q} onChange={e => setQ(e.target.value)} />
-            </div>
-            <Chips label="Lọc model" value={filter} onChange={setFilter} options={[
+              <input className="input min-w-0 flex-1 sm:ml-auto sm:max-w-xs" type="search" placeholder="Tìm model…" aria-label="Tìm model" value={q} onChange={e => setQ(e.target.value)} />
+              <Chips label="Lọc model" value={filter} onChange={setFilter} options={[
               ['all', 'Tất cả', counts.all], ['on', 'Đang bật', counts.on], ['off', 'Đang tắt', counts.off], ['vision', 'Đọc ảnh', counts.vision], ['unpriced', 'Chưa có giá', counts.unpriced],
             ]} />
+            </div>
           </div>
           {msg && <p role="status" className={`rounded-lg p-3 text-sm [overflow-wrap:anywhere] ${msg.ok ? 'bg-paper' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>}
           {edit && <ModelForm key={edit.__new ? '__new__' : edit.id} m={edit} busy={busy} onSave={save} onCancel={() => setEdit(null)} />}

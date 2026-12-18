@@ -105,6 +105,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     : (effectivePrice > 0 ? Math.floor(effectiveBalance / effectivePrice) : null);
   const insufficientBeforeStart = !cabin.isActive && configLoaded && config.enabled && effectivePrice > 0 && effectiveBalance < effectivePrice;
   const targetLangLabel = langLabel(targetLang, config.languages);
+  const hideOnPhone = cabin.isActive ? ' max-sm:hidden' : '';
 
   function handleStartOrStop() {
     setSaveNotice('');
@@ -212,11 +213,11 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         </div>
       )}
 
-      {/* Thanh điều khiển chính */}
+      {/* Thanh điều khiển chính. Đang dịch trên điện thoại: ẩn các ô đã khoá để chừa chỗ cho phần chữ dịch. */}
       <section className="card p-4 sm:p-5" aria-label="Điều khiển Dịch Cabin">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
           {/* Nguồn âm thanh */}
-          <div className="lg:col-span-3">
+          <div className={`lg:col-span-3${hideOnPhone}`}>
             <span className="label">Nguồn âm thanh</span>
             <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-paper p-1" role="radiogroup" aria-label="Chọn nguồn âm thanh">
               <button
@@ -249,7 +250,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           </div>
 
           {/* Ngôn ngữ đích */}
-          <div className="lg:col-span-3">
+          <div className={`lg:col-span-3${hideOnPhone}`}>
             <label htmlFor={`${uid}-lang`} className="label">Ngôn ngữ đích</label>
             <select
               id={`${uid}-lang`}
@@ -266,7 +267,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           </div>
 
           {/* Giọng đọc */}
-          <div className="lg:col-span-2">
+          <div className={`lg:col-span-2${hideOnPhone}`}>
             <label htmlFor={`${uid}-voice`} className="label">Giọng đọc</label>
             <select
               id={`${uid}-voice`}
@@ -319,7 +320,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
 
         {/* Nhắc đeo tai nghe khi vừa thu micro vừa phát tiếng */}
         {source === 'mic' && cabin.playAudio && (
-          <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+          <p className={`mt-3 rounded-lg bg-paper px-3 py-2 text-xs text-muted${hideOnPhone}`}>
             Mẹo: Khi dùng <b>Micro</b> và bật <b>Nghe bản dịch</b>, bạn nên đeo tai nghe để giọng đọc không dội ngược vào micro.
           </p>
         )}

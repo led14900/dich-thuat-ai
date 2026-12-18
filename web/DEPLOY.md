@@ -111,15 +111,13 @@ Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010
 - Giá lấy từ `/v1/live/models` (cache 10 phút trong RAM). Nếu lỗi, dùng bảng giá gần nhất; chưa có giá thì không mở phiên. Thu trước từng phút từ `setup_complete`, kể cả thời gian nối lại. Chốt theo khối 10 giây, hoàn phần dư. Máy chủ chỉ lưu thông tin phiên và sổ credit, không lưu âm thanh hay nội dung lời nói.
 - Khi cập nhật, nên đợi hết phiên. `SIGTERM` chốt và hoàn tiền trước khi thoát (giới hạn 10 giây). Nếu web bị tắt đột ngột, lần khởi động sau đánh dấu phiên treo là `disconnect`, không hoàn phút đã trả.
 
-**Dò ProxyAI trên Airender** (có tính phí): dùng đoạn tiếng Việt không nhạy cảm, PCM16 LE mono 16 kHz, raw hoặc WAV. Với Node.js 22.13+ và các gói của `web/` đã cài, chạy trong PowerShell:
+**Dò ProxyAI trên Airender** (tốn khoảng 0,04 USD): chạy ngay trong container web, không cần cài Node hay ffmpeg trên Windows. Không truyền file thì script nhờ TTS của ProxyAI đọc một câu tiếng Việt mẫu:
 
 ```powershell
-cd C:\dich-thuat-ai\web
-ffmpeg -i C:\mau\goc.wav -t 10 -ac 1 -ar 16000 -f s16le "$env:TEMP\cabin.pcm"
-node scripts/probe-live.js "$env:TEMP\cabin.pcm"
+cd C:\dich-thuat-ai; docker compose exec web node scripts/probe-live.js
 ```
 
-Đã có file đúng định dạng thì bỏ qua bước `ffmpeg`. Probe đọc `web/.env`, in bảng model, gửi tối đa 10 giây sang phiên dịch đích `en`, gửi `media_end` rồi đợi 5 giây. Kiểm tra `transcription.text`, `finished`, các khung sau `media_end` và mã đóng. Đầu ra đã rút gọn `data` và che khoá/token nhưng **có lời nói**, không đưa vào repo hay log công khai.
+Muốn dùng file riêng: chép WAV PCM16 mono (tần số bất kỳ 8–192 kHz) vào container rồi truyền đường dẫn làm tham số. Script in bảng model, gửi tối đa 10 giây rồi 3 giây im lặng và `media_end`, đợi 5 giây rồi đóng. Kiểm tra `transcription.text`, `finished`, các khung sau `media_end` và mã đóng (1000 là tốt). Đầu ra đã rút gọn `data` và che khoá/token nhưng **có lời nói**, không đưa vào repo hay log công khai.
 
 **Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production cổng 3231–3232, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only` và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
 

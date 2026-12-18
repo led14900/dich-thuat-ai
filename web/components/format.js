@@ -54,6 +54,7 @@ export const LEDGER_KIND = {
   admin_adjust: 'Điều chỉnh bởi admin',
   topup: 'Nạp credit',
   charge: 'Phí dịch',
+  cabin: 'Phí Dịch Cabin',
   refund: 'Hoàn tiền',
 };
 

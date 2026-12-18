@@ -48,19 +48,19 @@ export default function UsersTab() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_400px] [&>*]:min-w-0">
         <div className="card overflow-hidden">
-          <div className="space-y-3 border-b border-line p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <input className="input max-w-xs" type="search" aria-label="Tìm người dùng theo email hoặc tên" placeholder="Tìm email / tên…" value={q} onChange={e => setQ(e.target.value)} />
+          <div className="border-b border-line p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="input min-w-0 flex-1 sm:max-w-xs" type="search" aria-label="Tìm người dùng theo email hoặc tên" placeholder="Tìm email / tên…" value={q} onChange={e => setQ(e.target.value)} />
+              <Chips label="Lọc người dùng" value={filter} onChange={setFilter} options={[
+              ['all', 'Tất cả', t?.users], ['balance', 'Còn số dư', t?.with_balance], ['new', 'Mới 7 ngày', t?.week],
+              ['negative', 'Âm credit', t?.negative], ['blocked', 'Bị khoá', t?.blocked],
+            ]} />
               <label className="ml-auto flex items-center gap-2 text-sm text-muted">Sắp xếp
                 <select value={sort} onChange={e => setSort(e.target.value)} className="input w-auto py-1.5">
                   {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               </label>
             </div>
-            <Chips label="Lọc người dùng" value={filter} onChange={setFilter} options={[
-              ['all', 'Tất cả', t?.users], ['balance', 'Còn số dư', t?.with_balance], ['new', 'Mới 7 ngày', t?.week],
-              ['negative', 'Âm credit', t?.negative], ['blocked', 'Bị khoá', t?.blocked],
-            ]} />
           </div>
           {err && <div className="p-4"><ErrorBox error={err} onRetry={load} /></div>}
           <div className="overflow-x-auto">
