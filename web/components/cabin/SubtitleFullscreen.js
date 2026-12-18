@@ -34,6 +34,7 @@ export default function SubtitleFullscreen({
   useEffect(() => {
     if (!open) return;
     const el = containerRef.current;
+    let enteredNativeFs = false;
     if (el && el.requestFullscreen && !document.fullscreenElement) {
       el.requestFullscreen().catch(() => {});
     }
@@ -41,9 +42,11 @@ export default function SubtitleFullscreen({
       if (ev.key === 'Escape') onClose?.();
     };
     const onFsChange = () => {
-      // Nếu người dùng bấm Esc thoát fullscreen native thì đóng luôn lớp phủ.
-      if (!document.fullscreenElement && el) {
-        // Không ép đóng nếu ngay từ đầu trình duyệt từ chối fullscreen.
+      if (document.fullscreenElement === el) {
+        enteredNativeFs = true;
+      } else if (enteredNativeFs && !document.fullscreenElement) {
+        // Người dùng bấm Esc thoát fullscreen của trình duyệt: đóng luôn lớp phủ.
+        onClose?.();
       }
     };
     window.addEventListener('keydown', onKey);
