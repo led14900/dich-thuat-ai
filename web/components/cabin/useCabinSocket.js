@@ -1,0 +1,611 @@
+'use client';
+/**
+ * Hook điều phối toàn bộ phiên Dịch Cabin:
+ * WebSocket theo giao thức web/server/cabin/protocol.js, thu âm 16 kHz,
+ * phát giọng đọc 24 kHz, đồng hồ phiên, Wake Lock, cảnh báo rời trang và lưu bản ghi.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CABIN_PROTOCOL_VERSION,
+  C2S,
+  S2C,
+  CABIN_ERRORS,
+} from '@/server/cabin/protocol';
+import { cabinWsUrl, langLabel } from './cabinApi';
+import { startAudioCapture } from './audioCapture';
+import { createAudioPlayer } from './audioPlayer';
+
+/** Cập nhật danh sách đoạn theo quy ước seg/text/final: thay thế text của seg hiện có, không cộng dồn. */
+function upsertSegment(list, seg, text, final) {
+  const numSeg = Number(seg);
+  const idx = list.findIndex((item) => item.seg === numSeg);
+  if (idx >= 0) {
+    const prev = list[idx];
+    if (prev.text === text && prev.final === !!final) return list;
+    const next = list.slice();
+    next[idx] = { ...prev, text, final: !!final };
+    return next;
+  }
+  return [...list, { seg: numSeg, text, final: !!final, ts: Date.now() }];
+}
+
+/** Ghép hai danh sách source và translated theo seg tăng dần thành các cặp câu để hiển thị/lưu. */
+export function mergeTranscriptPairs(sourceList, translatedList) {
+  const map = new Map();
+  for (const s of sourceList) {
+    map.set(s.seg, {
+      seg: s.seg,
+      source: s.text,
+      sourceFinal: !!s.final,
+      translated: '',
+      translatedFinal: false,
+    });
+  }
+  for (const t of translatedList) {
+    const cur = map.get(t.seg) || {
+      seg: t.seg,
+      source: '',
+      sourceFinal: false,
+      translated: '',
+      translatedFinal: false,
+    };
+    cur.translated = t.text;
+    cur.translatedFinal = !!t.final;
+    map.set(t.seg, cur);
+  }
+  return [...map.values()].sort((a, b) => a.seg - b.seg);
+}
+
+export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSessionFinished } = {}) {
+  // Trạng thái: idle | connecting | running | reconnecting | stopping
+  const [status, setStatus] = useState('idle');
+  const [sessionId, setSessionId] = useState(null);
+  const [sourceSegs, setSourceSegs] = useState([]);
+  const [translatedSegs, setTranslatedSegs] = useState([]);
+  const [seconds, setSeconds] = useState(0);
+  const [chargedMicro, setChargedMicro] = useState(0);
+  const [pricePerMin, setPricePerMin] = useState(0);
+  const [balanceMicro, setBalanceMicro] = useState(initialBalanceMicro);
+  const [minutesLeft, setMinutesLeft] = useState(null);
+  const [maxMinutes, setMaxMinutes] = useState(60);
+  const [lowBalance, setLowBalance] = useState(false);
+  const [outOfCredit, setOutOfCredit] = useState(false);
+  const [error, setError] = useState('');
+  const [infoNotice, setInfoNotice] = useState('');
+  const [micMuted, setMicMuted] = useState(false);
+  const [inputLevel, setInputLevel] = useState(0);
+  const [playAudio, setPlayAudioState] = useState(true);
+
+  const wsRef = useRef(null);
+  const captureRef = useRef(null);
+  const playerRef = useRef(null);
+  const wakeLockRef = useRef(null);
+  const clockRef = useRef(null);
+  const startWallRef = useRef(0);
+  const activeMetaRef = useRef(null);
+  const sourceRef = useRef([]);
+  const translatedRef = useRef([]);
+  const secondsRef = useRef(0);
+  const chargedRef = useRef(0);
+  const playAudioRef = useRef(true);
+  const finishedOnceRef = useRef(false);
+  const onFinishedRef = useRef(onSessionFinished);
+  const languagesRef = useRef(languages);
+  const levelStampRef = useRef(0);
+
+  useEffect(() => { onFinishedRef.current = onSessionFinished; }, [onSessionFinished]);
+  useEffect(() => { languagesRef.current = languages; }, [languages]);
+
+  // Đồng bộ số dư từ config khi đang rảnh.
+  const syncBalance = useCallback((micro) => {
+    if (typeof micro === 'number' && Number.isFinite(micro)) {
+      setBalanceMicro(micro);
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    const wl = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (wl) {
+      try { wl.release(); } catch {}
+    }
+  }, []);
+
+  const acquireWakeLock = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) return;
+    try {
+      const wl = await navigator.wakeLock.request('screen');
+      wakeLockRef.current = wl;
+      wl.addEventListener?.('release', () => {
+        if (wakeLockRef.current === wl) wakeLockRef.current = null;
+      });
+    } catch {
+      // Trình duyệt từ chối hoặc tiết kiệm pin: bỏ qua không báo lỗi.
+    }
+  }, []);
+
+  const stopClock = useCallback(() => {
+    if (clockRef.current) {
+      clearInterval(clockRef.current);
+      clockRef.current = null;
+    }
+  }, []);
+
+  const cleanupMedia = useCallback(() => {
+    stopClock();
+    releaseWakeLock();
+    if (captureRef.current) {
+      try { captureRef.current.stop(); } catch {}
+      captureRef.current = null;
+    }
+    if (playerRef.current) {
+      try { playerRef.current.close(); } catch {}
+      playerRef.current = null;
+    }
+    setInputLevel(0);
+    setMicMuted(false);
+  }, [releaseWakeLock, stopClock]);
+
+  const emitFinished = useCallback((reason, summary = {}) => {
+    if (finishedOnceRef.current) return;
+    const meta = activeMetaRef.current;
+    if (!meta) return;
+    finishedOnceRef.current = true;
+    const finalSeconds = typeof summary.seconds === 'number' ? summary.seconds : secondsRef.current;
+    const finalCharged = typeof summary.charged_micro === 'number' ? summary.charged_micro : chargedRef.current;
+    const pairs = mergeTranscriptPairs(sourceRef.current, translatedRef.current).filter(
+      (p) => (p.source && p.source.trim()) || (p.translated && p.translated.trim())
+    );
+    const record = {
+      id: meta.sessionId || `local_${Date.now()}`,
+      started_at: meta.startedAt,
+      ended_at: new Date().toISOString(),
+      source: meta.source,
+      target_lang: meta.targetLang,
+      target_lang_label: langLabel(meta.targetLang, languagesRef.current),
+      voice: meta.voice || '',
+      seconds: finalSeconds,
+      charged_micro: finalCharged,
+      credit_micro_per_min: meta.pricePerMin || 0,
+      end_reason: reason || 'user',
+      pairs,
+    };
+    activeMetaRef.current = null;
+    onFinishedRef.current?.(record);
+  }, []);
+
+  const setPlayAudio = useCallback((next) => {
+    const val = !!next;
+    playAudioRef.current = val;
+    setPlayAudioState(val);
+    if (playerRef.current) {
+      playerRef.current.setEnabled(val);
+    }
+  }, []);
+
+  const toggleMicMuted = useCallback(() => {
+    const cap = captureRef.current;
+    if (!cap) return;
+    const next = !cap.isMuted();
+    cap.setMuted(next);
+    setMicMuted(next);
+    const ws = wsRef.current;
+    if (next && ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ type: C2S.MEDIA_END })); } catch {}
+    }
+  }, []);
+
+  const stop = useCallback((reasonNote = '') => {
+    const ws = wsRef.current;
+    if (captureRef.current) {
+      try { captureRef.current.stop(); } catch {}
+      captureRef.current = null;
+    }
+    setInputLevel(0);
+    setMicMuted(false);
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      setStatus('stopping');
+      if (reasonNote) setInfoNotice(reasonNote);
+      try { ws.send(JSON.stringify({ type: C2S.STOP })); } catch {}
+      // Dự phòng nếu máy chủ không kịp gửi ended trong 2 giây.
+      setTimeout(() => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+          try { ws.close(1000, 'user'); } catch {}
+          cleanupMedia();
+          setStatus('idle');
+          emitFinished('user');
+        }
+      }, 2000);
+      return;
+    }
+
+    if (ws) {
+      wsRef.current = null;
+      try { ws.close(); } catch {}
+    }
+    cleanupMedia();
+    setStatus('idle');
+    emitFinished('user');
+  }, [cleanupMedia, emitFinished]);
+
+  const start = useCallback(async ({ source = 'mic', targetLang = 'en', voice = '', echo = false }) => {
+    if (wsRef.current || status === 'connecting' || status === 'running' || status === 'reconnecting') {
+      return;
+    }
+
+    setError('');
+    setInfoNotice('');
+    setLowBalance(false);
+    setOutOfCredit(false);
+    setSourceSegs([]);
+    setTranslatedSegs([]);
+    sourceRef.current = [];
+    translatedRef.current = [];
+    setSeconds(0);
+    secondsRef.current = 0;
+    setChargedMicro(0);
+    chargedRef.current = 0;
+    setSessionId(null);
+    finishedOnceRef.current = false;
+
+    // QUAN TRỌNG cho iOS/Safari: tạo AudioContext phát âm NGAY TRONG lượt bấm nút, trước mọi await.
+    const player = createAudioPlayer({ enabled: playAudioRef.current });
+    playerRef.current = player;
+
+    setStatus('connecting');
+
+    // Mở nguồn âm thanh trước (để trình duyệt giữ user gesture khi xin quyền getDisplayMedia / getUserMedia).
+    let capture;
+    try {
+      capture = await startAudioCapture({
+        source,
+        onFrame: (b64) => {
+          const sock = wsRef.current;
+          if (sock && sock.readyState === WebSocket.OPEN) {
+            try { sock.send(JSON.stringify({ type: C2S.AUDIO, data: b64 })); } catch {}
+          }
+        },
+        onLevel: (rms) => {
+          // Giới hạn cập nhật giao diện tối đa ~8 lần/giây để nhẹ pin điện thoại.
+          const now = Date.now();
+          if (now - levelStampRef.current < 125) return;
+          levelStampRef.current = now;
+          setInputLevel(Math.min(1, rms * 4.5));
+        },
+        onTrackEnded: () => {
+          stop('Nguồn âm thanh đã ngừng chia sẻ nên phiên dịch đã dừng.');
+        },
+      });
+      // Tạm tắt gửi audio cho tới khi máy chủ trả READY.
+      capture.setMuted(true);
+      captureRef.current = capture;
+    } catch (err) {
+      cleanupMedia();
+      setStatus('idle');
+      setError(err?.message || 'Không thể mở nguồn âm thanh.');
+      return;
+    }
+
+    const wsUrl = cabinWsUrl();
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      cleanupMedia();
+      setStatus('idle');
+      setError('Không thể mở kết nối WebSocket Dịch Cabin.');
+      return;
+    }
+
+    wsRef.current = ws;
+    let receivedEnded = false;
+    let receivedReady = false;
+
+    ws.onopen = () => {
+      if (wsRef.current !== ws) return;
+      const startFrame = {
+        type: C2S.START,
+        v: CABIN_PROTOCOL_VERSION,
+        mode: 'translate',
+        source,
+        target_lang: targetLang,
+        echo: !!echo,
+      };
+      if (voice) startFrame.voice = voice;
+      try {
+        ws.send(JSON.stringify(startFrame));
+      } catch {
+        setError('Không gửi được yêu cầu bắt đầu phiên.');
+        stop();
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      if (wsRef.current !== ws) return;
+      let msg;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+
+      switch (msg.type) {
+        case S2C.READY: {
+          receivedReady = true;
+          const sid = msg.session_id || `cab_${Date.now()}`;
+          const ppm = Number(msg.credit_micro_per_min) || 0;
+          const bal = typeof msg.balance_micro === 'number' ? msg.balance_micro : balanceMicro;
+          const maxM = Number(msg.max_minutes) || 60;
+          setSessionId(sid);
+          setPricePerMin(ppm);
+          setBalanceMicro(bal);
+          setMaxMinutes(maxM);
+          setChargedMicro(ppm);
+          chargedRef.current = ppm;
+          setMinutesLeft(ppm > 0 ? Math.floor(bal / ppm) : null);
+
+          activeMetaRef.current = {
+            sessionId: sid,
+            startedAt: new Date().toISOString(),
+            source,
+            targetLang,
+            voice,
+            pricePerMin: ppm,
+          };
+
+          // Bật gửi khung âm thanh sau khi máy chủ sẵn sàng.
+          if (captureRef.current) captureRef.current.setMuted(false);
+          setMicMuted(false);
+          setStatus('running');
+
+          startWallRef.current = Date.now();
+          stopClock();
+          clockRef.current = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - startWallRef.current) / 1000);
+            secondsRef.current = elapsed;
+            setSeconds(elapsed);
+          }, 1000);
+          acquireWakeLock();
+          break;
+        }
+
+        case S2C.SOURCE: {
+          if (typeof msg.text !== 'string') break;
+          setSourceSegs((prev) => {
+            const next = upsertSegment(prev, msg.seg, msg.text, msg.final);
+            sourceRef.current = next;
+            return next;
+          });
+          break;
+        }
+
+        case S2C.TRANSLATED: {
+          if (typeof msg.text !== 'string') break;
+          setTranslatedSegs((prev) => {
+            const next = upsertSegment(prev, msg.seg, msg.text, msg.final);
+            translatedRef.current = next;
+            return next;
+          });
+          break;
+        }
+
+        case S2C.AUDIO: {
+          if (playAudioRef.current && playerRef.current && typeof msg.data === 'string') {
+            playerRef.current.enqueue(msg.data);
+          }
+          break;
+        }
+
+        case S2C.INTERRUPTED: {
+          playerRef.current?.clear();
+          break;
+        }
+
+        case S2C.BILLING: {
+          if (typeof msg.seconds === 'number') {
+            secondsRef.current = msg.seconds;
+            setSeconds(msg.seconds);
+          }
+          if (typeof msg.charged_micro === 'number') {
+            chargedRef.current = msg.charged_micro;
+            setChargedMicro(msg.charged_micro);
+          }
+          if (typeof msg.balance_micro === 'number') {
+            setBalanceMicro(msg.balance_micro);
+          }
+          if (typeof msg.minutes_left === 'number') {
+            setMinutesLeft(msg.minutes_left);
+            if (msg.minutes_left > 1) setLowBalance(false);
+          }
+          break;
+        }
+
+        case S2C.LOW_BALANCE: {
+          setLowBalance(true);
+          if (typeof msg.minutes_left === 'number') {
+            setMinutesLeft(msg.minutes_left);
+          }
+          break;
+        }
+
+        case S2C.RECONNECTING: {
+          setStatus('reconnecting');
+          setInfoNotice('Đang nối lại kết nối dịch trực tiếp, bạn vẫn có thể nói bình thường…');
+          break;
+        }
+
+        case S2C.RESUMED: {
+          setStatus('running');
+          setInfoNotice('');
+          break;
+        }
+
+        case S2C.ERROR: {
+          const code = msg.code || '';
+          const text = msg.message || 'Phiên dịch gặp sự cố, vui lòng thử lại.';
+          setError(text);
+          if (code === CABIN_ERRORS.INSUFFICIENT_CREDIT) {
+            setOutOfCredit(true);
+          }
+          break;
+        }
+
+        case S2C.ENDED: {
+          receivedEnded = true;
+          if (typeof msg.seconds === 'number') {
+            secondsRef.current = msg.seconds;
+            setSeconds(msg.seconds);
+          }
+          if (typeof msg.charged_micro === 'number') {
+            chargedRef.current = msg.charged_micro;
+            setChargedMicro(msg.charged_micro);
+          }
+          if (typeof msg.balance_micro === 'number') {
+            setBalanceMicro(msg.balance_micro);
+          }
+          if (msg.reason === CABIN_ERRORS.INSUFFICIENT_CREDIT) {
+            setOutOfCredit(true);
+          }
+          wsRef.current = null;
+          cleanupMedia();
+          setStatus('idle');
+          emitFinished(msg.reason || 'user', msg);
+          break;
+        }
+
+        default:
+          break;
+      }
+    };
+
+    ws.onerror = () => {
+      if (wsRef.current !== ws) return;
+      if (!receivedEnded) {
+        setError((prev) => prev || 'Không kết nối được tới máy chủ Dịch Cabin. Hãy kiểm tra mạng và thử lại.');
+      }
+    };
+
+    ws.onclose = () => {
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      cleanupMedia();
+      setStatus('idle');
+      if (!receivedEnded) {
+        if (receivedReady) {
+          setError((prev) => prev || 'Kết nối Dịch Cabin đã bị ngắt. Micro đã tự động tắt.');
+          emitFinished('disconnect');
+        } else {
+          setError((prev) => prev || 'Không thể mở phiên Dịch Cabin. Hãy thử lại sau.');
+        }
+      }
+    };
+  }, [acquireWakeLock, balanceMicro, cleanupMedia, emitFinished, status, stop, stopClock]);
+
+  const isActive = status === 'connecting' || status === 'running' || status === 'reconnecting' || status === 'stopping';
+
+  // Cảnh báo rời trang khi đang chạy phiên; tự dừng micro khi tab đóng hoặc mất mạng.
+  useEffect(() => {
+    if (!isActive) return;
+
+    const onBeforeUnload = (ev) => {
+      ev.preventDefault();
+      ev.returnValue = '';
+      return '';
+    };
+    const onOffline = () => {
+      setError('Mất kết nối mạng. Micro đã tự động tắt để tránh gián đoạn.');
+      stop();
+    };
+    const onPageHide = () => {
+      if (captureRef.current) {
+        try { captureRef.current.stop(); } catch {}
+        captureRef.current = null;
+      }
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try { ws.send(JSON.stringify({ type: C2S.STOP })); } catch {}
+        try { ws.close(1000, 'pagehide'); } catch {}
+      }
+      wsRef.current = null;
+      releaseWakeLock();
+    };
+    const onVisibility = () => {
+      // Xin lại Wake Lock khi người dùng quay lại tab trên di động.
+      if (!document.hidden && !wakeLockRef.current) {
+        acquireWakeLock();
+      }
+    };
+
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [acquireWakeLock, isActive, releaseWakeLock, stop]);
+
+  // Dọn tài nguyên khi rời component.
+  useEffect(() => {
+    return () => {
+      const ws = wsRef.current;
+      wsRef.current = null;
+      if (ws) {
+        try { ws.close(); } catch {}
+      }
+      cleanupMedia();
+    };
+  }, [cleanupMedia]);
+
+  const pairs = useMemo(
+    () => mergeTranscriptPairs(sourceSegs, translatedSegs),
+    [sourceSegs, translatedSegs]
+  );
+
+  const clearTranscript = useCallback(() => {
+    if (isActive) return;
+    setSourceSegs([]);
+    setTranslatedSegs([]);
+    sourceRef.current = [];
+    translatedRef.current = [];
+    setError('');
+    setInfoNotice('');
+    setOutOfCredit(false);
+    setLowBalance(false);
+  }, [isActive]);
+
+  return {
+    status,
+    isActive,
+    sessionId,
+    sourceSegs,
+    translatedSegs,
+    pairs,
+    seconds,
+    chargedMicro,
+    pricePerMin,
+    balanceMicro,
+    minutesLeft,
+    maxMinutes,
+    lowBalance,
+    outOfCredit,
+    error,
+    infoNotice,
+    micMuted,
+    inputLevel,
+    playAudio,
+    setPlayAudio,
+    setError,
+    syncBalance,
+    start,
+    stop,
+    toggleMicMuted,
+    clearTranscript,
+  };
+}
