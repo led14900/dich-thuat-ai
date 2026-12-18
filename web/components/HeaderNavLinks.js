@@ -9,6 +9,7 @@ export default function HeaderNavLinks({ isAdmin }) {
   const path = usePathname() || '';
   const items = [
     ['/app', 'Dịch', (p) => p === '/app' || p.startsWith('/app/jobs')],
+    ['/app/cabin', 'Cabin', (p) => p.startsWith('/app/cabin')],
     ['/app/storage', 'Bản dịch', (p) => p.startsWith('/app/storage')],
     ['/app/billing', 'Credit', (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', (p) => p.startsWith('/admin')]] : []),

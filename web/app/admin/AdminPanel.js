@@ -6,10 +6,11 @@ import UsersTab from './UsersTab';
 import PaymentsTab from './PaymentsTab';
 import ModelsTab from './ModelsTab';
 import JobsTab from './JobsTab';
+import CabinTab from './CabinTab';
 
 export default function AdminPanel() {
   const [tab, setTab] = useState('users');
-  const tabs = [['users', 'Người dùng'], ['payments', 'Nạp tiền'], ['models', 'Model & giá'], ['jobs', 'Job dịch'], ['settings', 'Cài đặt']];
+  const tabs = [['users', 'Người dùng'], ['payments', 'Nạp tiền'], ['models', 'Model & giá'], ['jobs', 'Job dịch'], ['cabin', 'Cabin'], ['settings', 'Cài đặt']];
   return (
     <main className="wrap py-6 sm:py-10">
       <h1 className="text-2xl font-bold">Quản trị</h1>
@@ -27,6 +28,7 @@ export default function AdminPanel() {
         {tab === 'payments' && <PaymentsTab />}
         {tab === 'models' && <ModelsTab />}
         {tab === 'jobs' && <JobsTab />}
+        {tab === 'cabin' && <CabinTab />}
         {tab === 'settings' && <Settings />}
       </div>
     </main>

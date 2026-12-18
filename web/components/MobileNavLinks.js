@@ -4,11 +4,20 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { IconTranslate, IconWallet, IconShield, IconLogout, IconFile } from './Icons';
 
+const IconMic = (p) => (
+  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
+    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+    <line x1="12" x2="12" y1="19" y2="22" />
+  </svg>
+);
+
 /** Thanh tab dưới cùng trên điện thoại (ẩn từ md trở lên). */
 export default function MobileNavLinks({ isAdmin }) {
   const path = usePathname();
   const items = [
     ['/app', 'Dịch', IconTranslate, (p) => p === '/app' || p.startsWith('/app/jobs')],
+    ['/app/cabin', 'Cabin', IconMic, (p) => p.startsWith('/app/cabin')],
     ['/app/storage', 'Bản dịch', IconFile, (p) => p.startsWith('/app/storage')],
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),
