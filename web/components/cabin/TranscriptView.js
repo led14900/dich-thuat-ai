@@ -6,11 +6,25 @@
  * - Tự cuộn xuống cuối; khi người dùng cuộn lên thì dừng tự cuộn và hiện nút "Về cuối".
  * - Đoạn chưa chốt (final: false) hiện màu nhạt để phân biệt với câu đã chốt.
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const SCROLL_BOTTOM_THRESHOLD = 48;
+const DESKTOP = '(min-width: 768px)';
 
-export default function TranscriptView({
+function subscribeDesktop(fn) {
+  const mq = window.matchMedia(DESKTOP);
+  mq.addEventListener('change', fn);
+  return () => mq.removeEventListener('change', fn);
+}
+
+/** true/false theo cỡ màn hình (mốc md của Tailwind); null khi vẽ phía máy chủ. */
+function useIsDesktop() {
+  return useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => null);
+}
+
+export default memo(TranscriptView);
+
+function TranscriptView({
   pairs = [],
   targetLangLabel = 'Bản dịch',
   isActive = false,
@@ -19,6 +33,7 @@ export default function TranscriptView({
   onOpenFullscreen,
 }) {
   const [mobileTab, setMobileTab] = useState('both'); // both | translated | source
+  const desktop = useIsDesktop();
   const [autoScroll, setAutoScroll] = useState(true);
   const desktopSrcRef = useRef(null);
   const mobileListRef = useRef(null);
@@ -49,7 +64,7 @@ export default function TranscriptView({
       const el = ref.current;
       if (el) el.scrollTop = el.scrollHeight;
     }
-  }, [latestKey, autoScroll, mobileTab]);
+  }, [latestKey, autoScroll, mobileTab, desktop]);
 
   const hasContent = pairs.length > 0;
 
@@ -119,105 +134,52 @@ export default function TranscriptView({
         </div>
       </div>
 
-      {/* Máy tính (md trở lên): mỗi hàng là một cặp cùng số, đoạn gốc bên trái, bản dịch của nó bên phải */}
-      <div className="hidden md:block">
-        <div className="grid grid-cols-2 divide-x divide-line border-b border-line bg-white text-xs font-semibold uppercase tracking-wide">
-          <div className="px-5 py-2 text-muted">Câu gốc (người nói)</div>
-          <div className="px-5 py-2 text-accent-deep">Bản dịch · {targetLangLabel}</div>
+      {/* Máy tính (md trở lên): mỗi hàng là một cặp cùng số, đoạn gốc bên trái, bản dịch của nó bên phải.
+          Chỉ vẽ một bố cục theo cỡ màn hình; lúc chưa biết (vẽ phía máy chủ) thì vẽ cả hai và ẩn bằng CSS. */}
+      {desktop !== false && (
+        <div className="hidden md:block">
+          <div className="grid grid-cols-2 divide-x divide-line border-b border-line bg-white text-xs font-semibold uppercase tracking-wide">
+            <div className="px-5 py-2 text-muted">Câu gốc (người nói)</div>
+            <div className="px-5 py-2 text-accent-deep">Bản dịch · {targetLangLabel}</div>
+          </div>
+          <div
+            ref={desktopSrcRef}
+            onScroll={handleScroll}
+            data-testid="cabin-pairs-pane"
+            className="h-[420px] overflow-y-auto px-3 py-3 text-[15px] leading-relaxed"
+          >
+            {!hasContent ? (
+              <EmptyState isActive={isActive} side="both" />
+            ) : (
+              <div className="space-y-2">
+                {pairs.map((p, idx) => (
+                  <DesktopRow key={p.seg} n={idx + 1} source={p.source} sourceFinal={p.sourceFinal}
+                    translated={p.translated} translatedFinal={p.translatedFinal} isActive={isActive} />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+      )}
+
+      {/* Bố cục điện thoại (< md) */}
+      {desktop !== true && (
         <div
-          ref={desktopSrcRef}
+          ref={mobileListRef}
           onScroll={handleScroll}
-          data-testid="cabin-pairs-pane"
-          className="h-[420px] overflow-y-auto px-3 py-3 text-[15px] leading-relaxed"
+          data-testid="cabin-mobile-pane"
+          className="h-[380px] space-y-3 overflow-y-auto px-4 py-3 text-[15px] leading-relaxed md:hidden"
         >
           {!hasContent ? (
             <EmptyState isActive={isActive} side="both" />
           ) : (
-            <div className="space-y-2">
-              {pairs.map((p, idx) => (
-                <div key={p.seg} data-testid="cabin-pair" className="grid grid-cols-2 gap-3 rounded-xl border border-line/70 bg-white p-2">
-                  <p
-                    data-final={p.sourceFinal ? 'true' : 'false'}
-                    className={`rounded-lg px-3 py-2 ${p.source ? (p.sourceFinal ? 'bg-paper/70 text-ink' : 'bg-paper/40 text-muted italic') : 'text-muted/60'}`}
-                  >
-                    <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{idx + 1}</span>
-                    <span>{p.source || '…'}</span>
-                  </p>
-                  <p
-                    data-final={p.translatedFinal ? 'true' : 'false'}
-                    className={`rounded-lg px-3 py-2 ${p.translated ? (p.translatedFinal ? 'bg-accent/8 font-medium text-ink' : 'bg-accent/5 text-ink/80') : 'text-muted/60 italic'}`}
-                  >
-                    {p.translated || (isActive ? 'đang dịch…' : '—')}
-                  </p>
-                </div>
-              ))}
-            </div>
+            pairs.map((p, idx) => (
+              <MobileRow key={p.seg} n={idx + 1} view={mobileTab} source={p.source} sourceFinal={p.sourceFinal}
+                translated={p.translated} translatedFinal={p.translatedFinal} />
+            ))
           )}
         </div>
-      </div>
-
-      {/* Bố cục điện thoại (< md) */}
-      <div
-        ref={mobileListRef}
-        onScroll={handleScroll}
-        data-testid="cabin-mobile-pane"
-        className="h-[380px] space-y-3 overflow-y-auto px-4 py-3 text-[15px] leading-relaxed md:hidden"
-      >
-        {!hasContent ? (
-          <EmptyState isActive={isActive} side="both" />
-        ) : (
-          pairs.map((p, idx) => {
-            if (mobileTab === 'source') {
-              if (!p.source) return null;
-              return (
-                <p
-                  key={p.seg}
-                  data-final={p.sourceFinal ? 'true' : 'false'}
-                  className={`rounded-lg px-3 py-2 ${p.sourceFinal ? 'bg-paper text-ink' : 'bg-paper/50 text-muted italic'}`}
-                >
-                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-muted">#{idx + 1}</span>
-                  {p.source}
-                </p>
-              );
-            }
-            if (mobileTab === 'translated') {
-              if (!p.translated) return null;
-              return (
-                <p
-                  key={p.seg}
-                  data-final={p.translatedFinal ? 'true' : 'false'}
-                  className={`rounded-lg px-3 py-2 ${p.translatedFinal ? 'bg-accent/10 font-medium text-ink' : 'bg-accent/5 text-muted italic'}`}
-                >
-                  <span className="mr-1.5 text-xs font-semibold tabular-nums text-accent-dark">#{idx + 1}</span>
-                  {p.translated}
-                </p>
-              );
-            }
-            return (
-              <div key={p.seg} className="rounded-xl border border-line bg-white p-3">
-                {p.source && (
-                  <p
-                    data-final={p.sourceFinal ? 'true' : 'false'}
-                    className={`text-sm ${p.sourceFinal ? 'text-muted' : 'text-muted/70 italic'}`}
-                  >
-                    <span className="mr-1.5 text-xs font-semibold tabular-nums">#{idx + 1}</span>
-                    {p.source}
-                  </p>
-                )}
-                {p.translated && (
-                  <p
-                    data-final={p.translatedFinal ? 'true' : 'false'}
-                    className={`mt-1.5 text-[15px] ${p.translatedFinal ? 'font-medium text-ink' : 'text-muted italic'}`}
-                  >
-                    {p.translated}
-                  </p>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
+      )}
 
       {/* Nút "Về cuối" xuất hiện khi người dùng cuộn lên xem lại */}
       {!autoScroll && hasContent && (
@@ -232,6 +194,75 @@ export default function TranscriptView({
     </section>
   );
 }
+
+// Mỗi dòng nhận chữ (không nhận object cặp câu, vốn tạo mới mỗi lần) nên chỉ dòng đổi chữ mới vẽ lại.
+const DesktopRow = memo(function DesktopRow({ n, source, sourceFinal, translated, translatedFinal, isActive }) {
+  return (
+    <div data-testid="cabin-pair" className="grid grid-cols-2 gap-3 rounded-xl border border-line/70 bg-white p-2">
+      <p
+        data-final={sourceFinal ? 'true' : 'false'}
+        className={`rounded-lg px-3 py-2 ${source ? (sourceFinal ? 'bg-paper/70 text-ink' : 'bg-paper/40 text-muted italic') : 'text-muted/60'}`}
+      >
+        <span className="mr-2 text-xs font-semibold tabular-nums text-muted/80">#{n}</span>
+        <span>{source || '…'}</span>
+      </p>
+      <p
+        data-final={translatedFinal ? 'true' : 'false'}
+        className={`rounded-lg px-3 py-2 ${translated ? (translatedFinal ? 'bg-accent/8 font-medium text-ink' : 'bg-accent/5 text-ink/80') : 'text-muted/60 italic'}`}
+      >
+        {translated || (isActive ? 'đang dịch…' : '—')}
+      </p>
+    </div>
+  );
+});
+
+const MobileRow = memo(function MobileRow({ n, view, source, sourceFinal, translated, translatedFinal }) {
+  if (view === 'source') {
+    if (!source) return null;
+    return (
+      <p
+        data-final={sourceFinal ? 'true' : 'false'}
+        className={`rounded-lg px-3 py-2 ${sourceFinal ? 'bg-paper text-ink' : 'bg-paper/50 text-muted italic'}`}
+      >
+        <span className="mr-1.5 text-xs font-semibold tabular-nums text-muted">#{n}</span>
+        {source}
+      </p>
+    );
+  }
+  if (view === 'translated') {
+    if (!translated) return null;
+    return (
+      <p
+        data-final={translatedFinal ? 'true' : 'false'}
+        className={`rounded-lg px-3 py-2 ${translatedFinal ? 'bg-accent/10 font-medium text-ink' : 'bg-accent/5 text-muted italic'}`}
+      >
+        <span className="mr-1.5 text-xs font-semibold tabular-nums text-accent-dark">#{n}</span>
+        {translated}
+      </p>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-line bg-white p-3">
+      {source && (
+        <p
+          data-final={sourceFinal ? 'true' : 'false'}
+          className={`text-sm ${sourceFinal ? 'text-muted' : 'text-muted/70 italic'}`}
+        >
+          <span className="mr-1.5 text-xs font-semibold tabular-nums">#{n}</span>
+          {source}
+        </p>
+      )}
+      {translated && (
+        <p
+          data-final={translatedFinal ? 'true' : 'false'}
+          className={`mt-1.5 text-[15px] ${translatedFinal ? 'font-medium text-ink' : 'text-muted italic'}`}
+        >
+          {translated}
+        </p>
+      )}
+    </div>
+  );
+});
 
 function EmptyState({ isActive, side }) {
   return (

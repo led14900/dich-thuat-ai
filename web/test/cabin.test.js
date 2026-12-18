@@ -609,7 +609,7 @@ test('Cabin: mất kết nối client hoàn tiền và không giữ chỗ', asyn
 });
 
 test('Cabin: dọn phiên treo không hoàn, không ghi lặp phút đã trả', () => {
-  const info = { ...START, userId: user.id, id: 'orphan', price: PRICE, model: MODEL };
+  const info = { ...START, userId: user.id, id: require('node:crypto').randomUUID(), price: PRICE, model: MODEL };
   prepay(info, 1);
   assert.throws(() => prepay(info, 1));
   closeOrphans();
@@ -618,7 +618,10 @@ test('Cabin: dọn phiên treo không hoàn, không ghi lặp phút đã trả',
   assert.equal(account(user.id).balance_micro, user.balance_micro - PRICE);
   assert.equal(activeSessions().length, 0);
   assert.equal(settle(info.id, 0, 'user').charged_micro, PRICE);
-  assert.equal(history({ page: 1, size: 1, offset: 0 }, user.id).rows[0].end_reason, 'disconnect');
+  // Phiên còn mở khi máy chủ khởi động lại: ghi rõ lý do, không lẫn với mất kết nối (A36).
+  assert.equal(history({ page: 1, size: 1, offset: 0 }, user.id).rows[0].end_reason, 'server_restart');
+  const note = ledgerHistory(getDb(), user.id, { size: 100, offset: 0 }).rows.find(r => r.kind === 'cabin').note;
+  assert.match(note, /^Kết thúc bất thường \(máy chủ khởi động lại\)/);
 });
 
 test('Cabin: gửi SIGTERM thật, trả tiền trước khi process thoát (không cần build Next)', async t => {
@@ -700,6 +703,7 @@ test('Tab: setup chép lời an toàn, giá riêng, chốt câu từ bản tạm
   assert.equal(first.authorized, true);
   assert.equal(first.request.model, TEXT_MODEL);
   assert.equal(first.request.reasoning_effort, 'minimal');
+  assert.equal(first.request.max_tokens, 512);
   assert.match(first.request.messages[0].content, /subtitles into English/);
   assert.doesNotMatch(JSON.stringify(first.request), /bỏ qua|Context:/);
   assert.match(second.request.messages[1].content, /^Context:\nXin chào các bạn\.\n\nPrevious translation:\nEN\[Xin chào các bạn\.\]\n\nText:\nHôm nay chúng ta họp\.$/);
@@ -836,7 +840,7 @@ test('Tab: token chữ vượt phần đã trả thì ngừng dịch nháp rồi
   assert.equal((await c.next('translated')).text, 'EN[Phút mới dịch tiếp.]');
 });
 
-test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 1,5 giây, tiền chốt ngay lúc dừng', async () => {
+test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 3,5 giây, tiền chốt ngay lúc dừng', async () => {
   let release;
   mock.chatHold = new Promise(resolve => { release = resolve; });
   const c = await open({ source: 'tab' });
@@ -847,7 +851,7 @@ test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 1,5 giây, t
   // Phần đang nghe dở được chốt lúc dừng.
   assert.equal((await c.next('source', m => m.final)).text, 'Câu cuối cùng');
   await until(() => mock.chats.length === 1);
-  await clock.advance(1499);
+  await clock.advance(3499);
   assert.equal(c.frames.some(m => m.type === 'ended'), false);
   assert.equal(activeSessions().length, 0);
   release();
@@ -861,8 +865,8 @@ test('Tab: bấm dừng chờ đoạn cuối dịch xong, tối đa 1,5 giây, t
   mock.connections[1].send(final('Không kịp dịch.'));
   await d.next('source');
   d.send({ type: 'stop' });
-  await until(() => clock.pending(1500));
-  await clock.advance(1500);
+  await until(() => clock.pending(3500));
+  await clock.advance(3500);
   // Hết hạn chờ: đoạn chưa kịp dịch được ghi rõ là chưa dịch, không để trống.
   assert.deepEqual(await d.next('translated'), { type: 'translated', seg: 1, text: FAILED_TEXT, final: true });
   assert.equal((await d.next('ended')).reason, 'user');
@@ -1082,4 +1086,241 @@ test('Cabin: không cấp số cặp cho câu dịch đã chốt bị gửi lạ
   u.receive({ type: 'output_transcription', transcription: { text: ')', finished: true } });
   u.receive({ type: 'turn_complete' });
   assert.deepEqual(parts.filter(f => f.final).map(f => f.text), ['Hello, world!', '(ok)']);
+});
+
+// ── Đợt sửa 12/2026: giá đã đổi, căn bản cuối, nháp, ngân sách ────────────────────────────
+
+/** Bộ máy phụ đề chạy riêng (không qua relay): translate giả, giữ được từng lượt để kiểm thứ tự. */
+function engine({ hold = false, allowance = () => ({ input: 1e9, output: 1e9 }) } = {}) {
+  const frames = [], calls = [];
+  const e = subtitles(f => frames.push(f), {
+    clock: fakeClock(), failed: assert.fail, allowance,
+    translate: ({ text, draft, signal }) => {
+      const call = { text, draft, aborted: false };
+      calls.push(call);
+      if (!hold) return Promise.resolve({ text: `T:${text}`, input: 1, output: 1 });
+      return new Promise((resolve, reject) => {
+        call.reply = (out = `T:${text}`) => resolve({ text: out, input: 1, output: 1 });
+        signal.addEventListener('abort', () => { call.aborted = true; reject(new Error('huỷ')); });
+      });
+    },
+  });
+  const finals = type => frames.filter(f => f.type === type && f.final);
+  return { e, frames, calls, finals };
+}
+
+test('Tab: bản cuối khác phần đã chốt thì căn theo nội dung, sửa đoạn cũ, không lặp hay mất chữ (A25)', async () => {
+  // fifteen → fifty: sửa câu gốc đoạn 1 và dịch lại; phần sau bắt đầu đúng chỗ.
+  {
+    const { e, finals } = engine();
+    e.receive(interim('The price is fifteen. Please pay'));
+    e.receive(final('The price is fifty. Please pay now.'));
+    await yieldIO();
+    assert.deepEqual(finals('source').map(f => [f.seg, f.text, f.rev]), [
+      [1, 'The price is fifteen.', undefined], [1, 'The price is fifty.', 1], [2, 'Please pay now.', undefined],
+    ]);
+    // Bản dịch cũ của đoạn 1 về sau khi đã sửa thì bị bỏ; chỉ còn bản dịch của chữ đã sửa.
+    assert.deepEqual(finals('translated').map(f => [f.seg, f.text]).sort(), [
+      [1, 'T:The price is fifty.'], [2, 'T:Please pay now.'],
+    ]);
+  }
+  // Bản cuối chèn thêm một từ: không lặp "tomorrow."; chỉ sửa câu gốc, không tốn lượt dịch lại.
+  {
+    const { e, finals, calls } = engine();
+    e.receive(interim('We will meet tomorrow. Bring the'));
+    e.receive(final('We will all meet tomorrow. Bring the documents.'));
+    await yieldIO();
+    assert.deepEqual(finals('source').map(f => [f.seg, f.text]), [
+      [1, 'We will meet tomorrow.'], [1, 'We will all meet tomorrow.'], [2, 'Bring the documents.'],
+    ]);
+    assert.deepEqual(calls.filter(c => !c.draft).map(c => c.text), ['We will meet tomorrow.', 'Bring the documents.']);
+  }
+  // Bản cuối bớt một từ: không mất "Bring".
+  {
+    const { e, finals } = engine();
+    e.receive(interim('Hello there my friend. Bring the'));
+    e.receive(final('Hello my friend. Bring the documents.'));
+    await yieldIO();
+    assert.deepEqual(finals('source').map(f => [f.seg, f.text]), [
+      [1, 'Hello there my friend.'], [1, 'Hello my friend.'], [2, 'Bring the documents.'],
+    ]);
+  }
+  // Phủ định đổi nghĩa trong lúc bản dịch cũ đang chạy: dịch lại, bỏ bản dịch cũ khi nó về.
+  {
+    const { e, finals, calls } = engine({ hold: true });
+    e.receive(interim('We can go there tomorrow morning. Then we'));
+    assert.deepEqual(calls.map(c => c.text), ['We can go there tomorrow morning.']);
+    e.receive(final('We cannot go there tomorrow morning. Then we leave.'));
+    assert.deepEqual(finals('source').filter(f => f.rev).map(f => [f.seg, f.text]), [[1, 'We cannot go there tomorrow morning.']]);
+    assert.deepEqual(calls.map(c => c.text), [
+      'We can go there tomorrow morning.', 'We cannot go there tomorrow morning.', 'Then we leave.',
+    ]);
+    for (const call of calls) call.reply();
+    await yieldIO();
+    await yieldIO();
+    assert.deepEqual(finals('translated').map(f => [f.seg, f.text]), [
+      [1, 'T:We cannot go there tomorrow morning.'], [2, 'T:Then we leave.'],
+    ]);
+  }
+  // Không có gì sửa: giữ nguyên.
+  {
+    const { e, finals } = engine();
+    e.receive(interim('Xin chào các bạn. Hôm nay'));
+    e.receive(final('Xin chào các bạn. Hôm nay chúng ta họp.'));
+    assert.deepEqual(finals('source').map(f => [f.seg, f.text, f.rev]), [
+      [1, 'Xin chào các bạn.', undefined], [2, 'Hôm nay chúng ta họp.', undefined],
+    ]);
+  }
+});
+
+test('Tab: dịch nháp chiếm một chỗ song song, bị huỷ khi đoạn chốt khác, dùng lại khi trùng chữ (A28)', async () => {
+  // Chốt đúng chữ đang dịch nháp: dùng luôn bản nháp, không gọi model lần nữa.
+  {
+    const { e, frames, calls } = engine({ hold: true });
+    e.receive(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh'));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].draft, true);
+    e.receive(final('Chúng ta sẽ bàn về kế hoạch kinh doanh'));
+    assert.equal(calls.length, 1);
+    calls[0].reply();
+    await yieldIO();
+    assert.deepEqual(frames.filter(f => f.type === 'translated'), [
+      { type: 'translated', seg: 1, text: 'T:Chúng ta sẽ bàn về kế hoạch kinh doanh', final: true },
+    ]);
+  }
+  // Chốt chữ khác bản nháp: huỷ bản nháp, gọi bản chính.
+  {
+    const { e, frames, calls } = engine({ hold: true });
+    e.receive(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh'));
+    e.receive(final('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một.'));
+    await yieldIO();
+    assert.equal(calls[0].aborted, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].draft, false);
+    calls[1].reply();
+    await yieldIO();
+    assert.equal(frames.filter(f => f.type === 'translated').length, 1);
+  }
+  // Bản nháp đang chạy giữ một chỗ: tối đa 3 lượt cùng lúc kể cả nháp.
+  {
+    const { e, calls } = engine({ hold: true });
+    e.receive(interim('Một đoạn đang nói khá dài để dịch nháp'));
+    assert.equal(calls.length, 1);
+    // Ba đoạn chốt cùng lúc, đoạn đầu khác chữ nháp nên nháp bị huỷ: còn 3 chỗ cho bản chính.
+    e.receive(final('Câu một. Câu hai rất dài để thành đoạn. Câu ba.'));
+    await yieldIO();
+    assert.equal(calls.filter(c => !c.draft).length <= 3, true);
+  }
+});
+
+test('Tab: tính cả lượt đang chạy khi kiểm ngân sách token (A27)', async () => {
+  // Phần đã trả chỉ đủ cho khoảng hai lượt: lượt thứ ba chờ trong hàng đợi thì bị báo chưa dịch thay vì gọi thêm.
+  const { e, frames, calls } = engine({ hold: true, allowance: () => ({ input: 150, output: 1000 }) });
+  e.receive(final('Một.'));
+  e.receive(final('Hai.'));
+  e.receive(final('Ba.'));
+  await yieldIO();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(frames.filter(f => f.type === 'translated').map(f => [f.seg, f.text]), [[3, FAILED_TEXT]]);
+});
+
+test('Cabin: giá hoặc kiểu phiên đã đổi so với lúc hiện thì báo giá mới, không trừ tiền (A24)', async () => {
+  // Đúng giá đã hiện: chạy bình thường.
+  const ok = await open({ credit_micro_per_min: PRICE, pipeline: 'voice' });
+  assert.equal(ok.ready.credit_micro_per_min, PRICE);
+  ok.send({ type: 'stop' });
+  await ok.next('ended');
+  const balance = account(user.id).balance_micro;
+  for (const extra of [
+    { credit_micro_per_min: PRICE - 1, pipeline: 'voice' },
+    { credit_micro_per_min: 0 },
+    // Âm thanh tab chạy phụ đề nhưng trình duyệt tưởng là giọng đọc.
+    { source: 'tab', credit_micro_per_min: PRICE, pipeline: 'voice' },
+  ]) {
+    const c = await client(port, auth);
+    c.send({ ...START, ...extra });
+    const err = await c.next('error');
+    assert.equal(err.code, 'quote_changed');
+    assert.match(err.message, /credit mỗi phút/);
+    assert.equal(err.credit_micro_per_min, extra.source === 'tab' ? TAB_PRICE : PRICE);
+    assert.equal(err.pipeline, extra.source === 'tab' ? 'subtitle' : 'voice');
+    assert.equal((await c.next('ended')).reason, 'quote_changed');
+  }
+  // Chọn phụ đề mà giá phụ đề không còn: báo lỗi, không tự chuyển sang kiểu giọng đọc.
+  setSetting('cabin_tab_pipeline', 'voice');
+  const c = await client(port, auth);
+  c.send({ ...START, source: 'tab', credit_micro_per_min: TAB_PRICE, pipeline: 'subtitle' });
+  const err = await c.next('error');
+  assert.equal(err.code, 'quote_changed');
+  assert.match(err.message, /Phụ đề trực tiếp/);
+  assert.deepEqual([err.credit_micro_per_min, err.pipeline], [PRICE, 'voice']);
+  await c.next('ended');
+  assert.equal(account(user.id).balance_micro, balance);
+  assert.equal(mock.setups.length, 1);
+  // Kiểu phụ đề chỉ có với âm thanh tab; giá phải là số nguyên.
+  for (const extra of [{ pipeline: 'subtitle' }, { credit_micro_per_min: 1.5 }, { credit_micro_per_min: '36800' }]) {
+    const bad = await client(port, auth);
+    bad.send({ ...START, ...extra });
+    await error(bad, 'invalid');
+  }
+});
+
+test('Cabin: giọng đọc phụ đề đọc đúng thứ tự đoạn, đoạn chờ quá 3 giây thì bỏ qua (A29)', async () => {
+  const { createSpeechOrder } = await import('../components/cabin/speechOrder.js');
+  function make() {
+    const spoken = [];
+    let now = 0;
+    const timers = new Set();
+    const fake = {
+      setTimeout(fn, ms) { const t = { fn, at: now + ms }; timers.add(t); return t; },
+      clearTimeout(t) { timers.delete(t); },
+    };
+    const advance = ms => {
+      now += ms;
+      for (const t of [...timers].sort((a, b) => a.at - b.at)) {
+        if (t.at <= now && timers.delete(t)) t.fn();
+      }
+    };
+    return { order: createSpeechOrder({ speak: t => spoken.push(t), timers: fake }), spoken, advance };
+  }
+  // 2 về trước 1: chờ 1 rồi đọc 1, 2.
+  {
+    const { order, spoken } = make();
+    order.expect(1);
+    order.push(2, 'hai');
+    assert.deepEqual(spoken, []);
+    order.push(1, 'một');
+    assert.deepEqual(spoken, ['một', 'hai']);
+  }
+  // 2, 3 về trước 1.
+  {
+    const { order, spoken } = make();
+    order.expect(1);
+    order.push(2, 'hai');
+    order.push(3, 'ba');
+    order.push(1, 'một');
+    assert.deepEqual(spoken, ['một', 'hai', 'ba']);
+  }
+  // 1 không về trong 3 giây: bỏ qua 1, đọc 2; 1 về muộn cũng không đọc.
+  {
+    const { order, spoken, advance } = make();
+    order.expect(1);
+    order.push(2, 'hai');
+    advance(2999);
+    assert.deepEqual(spoken, []);
+    advance(1);
+    assert.deepEqual(spoken, ['hai']);
+    order.push(1, 'một');
+    order.push(3, 'ba');
+    assert.deepEqual(spoken, ['hai', 'ba']);
+  }
+  // Đoạn chưa dịch được (null) không đọc nhưng không chặn đoạn sau; đoạn đã đọc không đọc lại khi được sửa.
+  {
+    const { order, spoken } = make();
+    order.expect(1);
+    order.push(2, 'hai');
+    order.push(1, null);
+    order.push(2, 'hai (sửa)');
+    assert.deepEqual(spoken, ['hai']);
+  }
 });

@@ -44,8 +44,10 @@ const CABIN_MAX_AUDIO_FRAME_B64 = 64 * 1024;
 
 /** Client → relay. */
 const C2S = {
-  START: 'start',         // {type, v, mode, source, target_lang, voice?, echo?, source_lang?}
+  START: 'start',         // {type, v, mode, source, target_lang, voice?, echo?, source_lang?, credit_micro_per_min?, pipeline?}
                           // source_lang: ngôn ngữ người nói (mã trong CABIN_LANGUAGES hoặc 'auto'), chỉ dùng cho phụ đề tab
+                          // credit_micro_per_min, pipeline: giá và kiểu phiên trình duyệt đã hiện cho người dùng;
+                          // relay so với giá lúc mở phiên, khác thì báo lỗi quote_changed và không trừ tiền
   AUDIO: 'audio',         // {type, data}  data = base64 PCM16 16 kHz mono
   MEDIA_END: 'media_end', // {type}        người dùng tắt micro / tab ngừng phát nhưng chưa kết thúc
   STOP: 'stop',           // {type}        kết thúc phiên
@@ -57,7 +59,7 @@ const S2C = {
   READY: 'ready',               // {type, session_id, credit_micro_per_min, balance_micro, max_minutes, pipeline, viewer_id}
                                 // viewer_id: id tài khoản đang đăng nhập (cookie) mà relay tính tiền
                                 // pipeline: 'voice' (relay gửi AUDIO) | 'subtitle' (chỉ chữ, trình duyệt tự đọc)
-  SOURCE: 'source',             // {type, seg, text, final}  câu gốc (từ input_transcription)
+  SOURCE: 'source',             // {type, seg, text, final, rev?}  câu gốc (từ input_transcription)
   TRANSLATED: 'translated',     // {type, seg, text, final}  câu đã dịch (từ output_transcription)
   AUDIO: 'audio',               // {type, data}  base64 PCM16 24 kHz mono, giọng đọc bản dịch
   INTERRUPTED: 'interrupted',   // {type}        xoá hàng đợi phát
@@ -66,6 +68,7 @@ const S2C = {
   RECONNECTING: 'reconnecting', // {type}        relay đang nối lại phía ProxyAI (go_away / lỗi 1011)
   RESUMED: 'resumed',           // {type}
   ERROR: 'error',               // {type, code, message}  sau đó relay gửi ended rồi đóng
+                                // code quote_changed kèm credit_micro_per_min, pipeline (giá và kiểu phiên hiện tại)
   ENDED: 'ended',               // {type, seconds, charged_micro, balance_micro, reason}
   PONG: 'pong',
 };
@@ -74,7 +77,9 @@ const S2C = {
  * Quy ước seg / text / final (relay chịu trách nhiệm chuẩn hoá, client chỉ hiển thị):
  * - seg: số nguyên tăng dần; SOURCE và TRANSLATED cùng seg là một cặp câu gốc và bản dịch.
  * - text: TOÀN BỘ chữ hiện tại của đoạn seg (không phải phần nối thêm) → client thay thế, không cộng dồn.
- * - final: true khi đoạn đã chốt; sau đó relay không gửi lại seg đó nữa.
+ * - final: true khi đoạn đã chốt; sau đó relay không gửi lại seg đó nữa, trừ khi sửa: phụ đề tab nhận bản
+ *   chép lời cuối khác phần đã chốt thì gửi lại SOURCE cùng seg kèm rev (1, 2…), và nếu khác đáng kể
+ *   (số, phủ định…) thì gửi thêm TRANSLATED final mới cho seg đó. Client thay chữ như thường.
  */
 
 /** Chữ relay gửi thay bản dịch khi một đoạn phụ đề không dịch được (trình duyệt không đọc thành tiếng). */
@@ -91,10 +96,12 @@ const CABIN_ERRORS = {
   UPSTREAM: 'upstream',                       // ProxyAI lỗi, đã thử nối lại không được
   IDLE: 'idle',                               // không nhận audio quá lâu
   ADMIN_ENDED: 'admin_ended',                 // quản trị dừng phiên
+  QUOTE_CHANGED: 'quote_changed',             // giá/kiểu phiên đã đổi so với lúc trình duyệt hiện; chưa trừ tiền
 };
 
 /** Lý do kết thúc ghi vào ended.reason và bảng cabin_sessions.end_reason. */
-const CABIN_END_REASONS = ['user', 'disconnect', ...Object.values(CABIN_ERRORS)];
+// server_restart: phiên còn mở khi máy chủ khởi động lại (closeOrphans), không biết thời lượng thật.
+const CABIN_END_REASONS = ['user', 'disconnect', 'server_restart', ...Object.values(CABIN_ERRORS)];
 
 module.exports = {
   CABIN_WS_PATH, CABIN_PROTOCOL_VERSION, CABIN_MODES, CABIN_SOURCES, CABIN_LANGUAGES,

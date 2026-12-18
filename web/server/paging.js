@@ -26,6 +26,7 @@ const HISTORY_SQL = `
     UNION ALL
     SELECT c.sort_id, 'cabin', NULL,
            CASE WHEN s.id IS NOT NULL AND s.ended_at IS NULL THEN 'Đang chạy (trả trước theo phút)'
+                WHEN s.end_reason = 'server_restart' THEN 'Kết thúc bất thường (máy chủ khởi động lại)'
                 ELSE 'Thời lượng ' || COALESCE(s.seconds, 0) || ' giây' END
              || COALESCE(' · dịch sang ' || s.target_lang, ''),
            NULL, c.created_at, c.amount_micro, NULL, NULL, NULL, NULL, NULL, NULL, NULL

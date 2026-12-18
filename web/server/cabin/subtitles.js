@@ -26,7 +26,8 @@ const MAX_SEG = 240;       // một đoạn hiển thị không dài quá mức 
 const DRAFT_MIN = 24;      // phần đang nói đủ dài mới dịch nháp
 const DRAFT_STEP = 16;     // dài thêm chừng này mới dịch nháp lại
 const DRAFT_GAP = 1500;    // ms giữa hai lượt dịch nháp
-const PARALLEL = 3;
+const PARALLEL = 3;         // số lượt gọi model chữ cùng lúc, tính cả lượt dịch nháp
+const ALIGN_CELLS = 400000; // trần ô của bảng căn chỉnh (số từ đã chốt × số từ bản cuối)
 
 function units(text) {
   const list = [];
@@ -50,6 +51,70 @@ function offsetAfter(text, n) {
 function words(text) {
   const list = units(text);
   return list.map((_, i) => piece(text, list, i).toLowerCase().replace(/[\p{P}\p{S}]+/gu, ''));
+}
+
+/**
+ * Căn các từ đã chốt (done) với phần đầu bản chép lời cuối (next) theo nội dung (khoảng cách sửa từ).
+ * Trả {cost, cuts}: cuts[i] là số từ của next ứng với i từ đầu của done; cuts.at(-1) là chỗ phần đã chốt
+ * kết thúc trong next. Từ chèn thêm giữa hai đoạn thuộc về đoạn sau.
+ */
+function align(done, next) {
+  const n = done.length, m = next.length, w = m + 1;
+  const dp = new Int32Array((n + 1) * w);
+  for (let j = 0; j <= m; j++) dp[j] = j;
+  for (let i = 1; i <= n; i++) {
+    dp[i * w] = i;
+    for (let j = 1; j <= m; j++) {
+      const diag = dp[(i - 1) * w + j - 1] + (done[i - 1] === next[j - 1] ? 0 : 1);
+      dp[i * w + j] = Math.min(diag, dp[(i - 1) * w + j] + 1, dp[i * w + j - 1] + 1);
+    }
+  }
+  // Phần còn lại của next là chữ mới: chọn chỗ kết thúc rẻ nhất, hoà thì lấy chỗ xa hơn (từ cuối bị sửa).
+  let end = 0;
+  for (let j = 1; j <= m; j++) if (dp[n * w + j] <= dp[n * w + end]) end = j;
+  const cuts = new Array(n + 1).fill(0);
+  const match = new Array(n).fill(-1); // vị trí trong next của từ giống hệt, -1 nếu bị bỏ hay bị thay
+  let i = n, j = end;
+  cuts[n] = end;
+  while (i > 0) {
+    const here = dp[i * w + j];
+    const same = j > 0 && done[i - 1] === next[j - 1];
+    if (j > 0 && here === dp[(i - 1) * w + j - 1] + (same ? 0 : 1)) {
+      if (same) match[i - 1] = j - 1;
+      i--; j--;
+      cuts[i] = j;
+    } else if (here === dp[(i - 1) * w + j] + 1) {
+      i--;
+      cuts[i] = j;
+    } else j--;
+  }
+  return { cost: dp[n * w + end], cuts, match };
+}
+
+// Từ mà đổi đi thì đổi nghĩa: số và phủ định (vài ngôn ngữ hay dùng). Chữ đã chuẩn hoá như words().
+const WEIGHTY = new Set([
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty',
+  'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand', 'million', 'billion', 'percent',
+  'không', 'một', 'hai', 'ba', 'bốn', 'tư', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười', 'mươi', 'trăm', 'nghìn',
+  'ngàn', 'triệu', 'tỷ', 'tỉ', 'phần',
+  'not', 'no', 'never', 'none', 'nothing', 'nobody', 'dont', 'doesnt', 'didnt', 'isnt', 'arent', 'wasnt',
+  'werent', 'wont', 'cant', 'cannot', 'shouldnt', 'wouldnt', 'couldnt', 'havent', 'hasnt', 'hadnt',
+  'chẳng', 'chả', 'chưa', 'đừng', 'chớ',
+  'ne', 'pas', 'jamais', 'nicht', 'kein', 'keine', 'nie', 'nunca', 'nada', 'non', 'mai', 'нет', 'не', 'ни',
+  'tidak', 'bukan', 'belum', 'ไม่', '不', '没', '沒', '别', '別', '无', '無', '未', '안', '못',
+]);
+
+/** Đoạn đã chốt khác bản cuối đến mức phải dịch lại: đổi số hoặc phủ định, hoặc đổi nhiều từ. */
+function weighty(before, after) {
+  const a = words(before).filter(Boolean), b = words(after).filter(Boolean);
+  const { match } = align(a, b);
+  // Từ bị bỏ hay bị thay của bản trước, và từ mới chèn hay thay vào của bản sau.
+  const kept = new Set(match.filter(j => j >= 0));
+  const changed = [...a.filter((_, i) => match[i] < 0), ...b.filter((_, j) => !kept.has(j))];
+  if (!changed.length) return false;
+  if (changed.length >= Math.max(3, Math.ceil(a.length / 3))) return true;
+  return changed.some(word => /\p{N}/u.test(word) || WEIGHTY.has(word));
 }
 
 /**
@@ -127,17 +192,20 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
   let pair = 1;           // seg của đoạn đang nói (chưa chốt)
   let hyp = '';           // bản tạm hiện tại của đoạn mà máy chép lời đang nghe
   let done = 0;           // số đơn vị đầu của hyp đã chốt
+  let held = [];          // các đoạn đã chốt từ hyp (chưa tới chỗ ngắt nghỉ): căn lại khi có bản cuối
   let grows = 0;          // số lần bản tạm sau chứa trọn bản tạm trước: máy gửi chữ cộng dồn
   let since = null;       // lúc phần đang chờ bắt đầu có chữ
   let shown = '';
   let parts = false;      // bản cuối đang đến từng mẩu
   let closed = false, failures = 0;
-  let active = 0, drafting = false, draftAt = -Infinity, draftSeg = 0, draftLen = 0;
+  let active = 0, draftAt = -Infinity, draftSeg = 0, draftLen = 0;
+  let drafting = null;    // lượt dịch nháp đang chạy: {seg, text, controller, promise, job}
   const queue = [];
-  const inflight = new Map(); // seg → đoạn đang chờ model chữ trả lời
+  const inflight = new Set(); // các lượt dịch chính đang chờ model chữ trả lời
   const recent = [];      // vài đoạn vừa chốt, làm ngữ cảnh cho lượt dịch sau
   const controllers = new Set();
   const spent = { input: 0, output: 0 };
+  const reserved = { input: 0, output: 0 }; // ước lượng token của các lượt đang chạy, chưa biết số thật
   const warned = new Set();
   let idle = null;
 
@@ -154,9 +222,10 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     warn(code);
   }
 
+  // Tính cả các lượt đang chạy: không mở thêm lượt khi phần đã tiêu cộng phần sắp tiêu đã vượt mức.
   function within(factor) {
     const paid = allowance();
-    return spent.input <= paid.input * factor && spent.output <= paid.output * factor;
+    return spent.input + reserved.input <= paid.input * factor && spent.output + reserved.output <= paid.output * factor;
   }
 
   function spend(usage) {
@@ -172,11 +241,26 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     return recent.filter(r => r.seg < seg).slice(-3).map(r => ({ source: r.source, translated: r.translated }));
   }
 
-  function request(job, draft) {
-    const controller = new AbortController();
+  function untranslated(job) {
+    // Đoạn đã sửa sau khi gửi lượt này: lượt mới của đoạn sẽ báo kết quả.
+    if (job.ver !== job.entry.ver) return;
+    send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true });
+  }
+
+  function request(job, draft, controller = new AbortController()) {
+    const ctx = context(job.seg);
+    // Ước lượng như translator khi thiếu usage: ~3 ký tự một token; chỉ dẫn hệ thống khoảng 700 ký tự.
+    const extra = Math.min(740, ctx.reduce((n, c) => n + c.source.length + (c.translated || '').length, 0));
+    const guess = { input: Math.ceil((700 + extra + job.text.length) / 3), output: Math.ceil(job.text.length / 2) + 16 };
+    reserved.input += guess.input;
+    reserved.output += guess.output;
     controllers.add(controller);
-    return translate({ text: job.text, context: context(job.seg), draft, signal: controller.signal })
-      .finally(() => controllers.delete(controller));
+    return translate({ text: job.text, context: ctx, draft, signal: controller.signal })
+      .finally(() => {
+        controllers.delete(controller);
+        reserved.input -= guess.input;
+        reserved.output -= guess.output;
+      });
   }
 
   function settled() {
@@ -185,53 +269,131 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     idle = null;
   }
 
+  function deliver(job, result) {
+    spend(result);
+    if (job.ver !== job.entry.ver) return;
+    const text = tidy(result.text);
+    if (!text) {
+      // Model trả rỗng hoặc từ chối: không hiện (và không đọc) lời gốc như thể là bản dịch.
+      note('text_empty');
+      untranslated(job);
+      return;
+    }
+    failures = 0;
+    job.entry.translated = text;
+    send({ type: S2C.TRANSLATED, seg: job.seg, text, final: true });
+  }
+
+  /** Theo dõi một lượt dịch chính (gọi mới, hoặc bản nháp được dùng lại). */
+  function track(job, promise) {
+    active++;
+    inflight.add(job);
+    promise.then(safe(result => deliver(job, result)), safe(() => {
+      if (job.ver !== job.entry.ver) return;
+      untranslated(job);
+      note('text_error');
+      if (++failures >= 3) failed();
+    })).finally(() => {
+      inflight.delete(job);
+      active--;
+      if (!closed) try { pump(); } catch { failed(); }
+      settled();
+    });
+  }
+
   function pump() {
-    while (!closed && active < PARALLEL && queue.length) {
+    // Lượt dịch nháp đang chạy cũng chiếm một chỗ.
+    while (!closed && active + (drafting ? 1 : 0) < PARALLEL && queue.length) {
       const job = queue.shift();
       // Trần cứng chống lạm dụng (gửi âm thanh nhanh hơn thời gian thật): quá 3 lần phần đã trả thì thôi dịch.
       if (!within(3)) {
         note('text_budget');
-        send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true });
+        untranslated(job);
         continue;
       }
-      active++;
-      inflight.set(job.seg, job);
-      request(job, false).then(safe(result => {
-        spend(result);
-        const text = tidy(result.text);
-        if (!text) {
-          // Model trả rỗng hoặc từ chối: không hiện (và không đọc) lời gốc như thể là bản dịch.
-          note('text_empty');
-          send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true });
-          return;
-        }
-        failures = 0;
-        job.entry.translated = text;
-        send({ type: S2C.TRANSLATED, seg: job.seg, text, final: true });
-      }), safe(() => {
-        send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true });
-        note('text_error');
-        if (++failures >= 3) failed();
-      })).finally(() => {
-        inflight.delete(job.seg);
-        active--;
-        if (!closed) try { pump(); } catch { failed(); }
-        settled();
-      });
+      track(job, request(job, false));
     }
   }
 
+  function dropDraft() {
+    const d = drafting;
+    drafting = null;
+    d.controller.abort();
+  }
+
+  // Bản nháp dịch đúng chữ vừa chốt: dùng luôn làm bản dịch chính, không gọi model lần nữa.
+  function adopt(job) {
+    const d = drafting;
+    if (!d || d.seg !== job.seg || d.text !== job.text) return false;
+    d.job = job;
+    drafting = null;
+    track(job, d.promise);
+    return true;
+  }
+
+  /** Chốt chữ thành một hay nhiều đoạn, trả về các đoạn vừa tạo. */
   function emit(text) {
+    const made = [];
     for (const part of pieces(text)) {
       const seg = pair++;
-      const entry = { seg, source: part, translated: '' };
+      const entry = { seg, source: part, translated: '', ver: 0, rev: 0 };
       recent.push(entry);
       if (recent.length > 6) recent.shift();
+      made.push(entry);
       send({ type: S2C.SOURCE, seg, text: part, final: true });
-      queue.push({ seg, text: part, entry });
+      const job = { seg, text: part, entry, ver: 0 };
+      if (!adopt(job)) queue.push(job);
     }
+    // Bản nháp của đoạn vừa chốt mà chữ đã khác: bỏ ngay, nhường chỗ cho lượt dịch chính.
+    if (drafting && drafting.seg < pair) dropDraft();
     shown = '';
     pump();
+    return made;
+  }
+
+  /**
+   * Bản cuối sửa chữ của một đoạn đã chốt: gửi lại câu gốc cùng seg. Sửa đáng kể (số, phủ định, nhiều từ)
+   * thì dịch lại đoạn đó; bản dịch cũ đang chờ (nếu có) bị bỏ.
+   */
+  function revise(entry, text) {
+    const before = entry.source;
+    entry.source = text;
+    send({ type: S2C.SOURCE, seg: entry.seg, text, final: true, rev: ++entry.rev });
+    if (!weighty(before, text)) return;
+    entry.ver++;
+    entry.translated = '';
+    const queued = queue.find(job => job.entry === entry);
+    if (queued) {
+      queued.text = text;
+      queued.ver = entry.ver;
+    } else {
+      queue.unshift({ seg: entry.seg, text, entry, ver: entry.ver });
+    }
+  }
+
+  /**
+   * Căn phần đã chốt với bản chép lời cuối theo nội dung: bản cuối thêm, bớt hay đổi từ thì phần còn lại
+   * vẫn bắt đầu đúng chỗ (không lặp, không mất chữ), và các đoạn đã chốt được sửa theo bản cuối.
+   */
+  function realign() {
+    if (!held.length) return;
+    const list = units(hyp);
+    const next = words(hyp);
+    const sizes = held.map(entry => words(entry.source));
+    const flat = sizes.flat();
+    // Quá dài hoặc khác hẳn: giữ cách đếm số từ như trước.
+    if (!flat.length || flat.length * next.length > ALIGN_CELLS) return;
+    const { cost, cuts } = align(flat, next);
+    if (cost > Math.max(2, Math.ceil(flat.length / 2))) return;
+    done = cuts[flat.length];
+    let start = 0, count = 0;
+    held.forEach((entry, k) => {
+      count += sizes[k].length;
+      const end = k === held.length - 1 ? done : Math.max(start, cuts[count]);
+      const text = end > start ? hyp.slice(start ? list[start - 1].next : 0, list[end - 1].end).trim() : '';
+      start = end;
+      if (text && text !== entry.source) revise(entry, text);
+    });
   }
 
   // Dịch nháp phần đang nói để người xem không phải chờ hết câu. Chỉ chạy khi không còn đoạn đã chốt
@@ -242,16 +404,23 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     if (draftSeg === pair && text.length - draftLen < DRAFT_STEP) return;
     if (!within(0.5)) return;
     const seg = pair;
-    drafting = true;
     draftAt = now;
     draftSeg = seg;
     draftLen = text.length;
-    request({ seg, text }, true).then(safe(result => {
+    const d = { seg, text, controller: new AbortController(), job: null };
+    d.promise = request({ seg, text }, true, d.controller);
+    drafting = d;
+    d.promise.then(safe(result => {
+      if (d.job) return; // đã thành bản dịch chính, track() lo phần còn lại
       spend(result);
       const out = tidy(result.text);
       // Đoạn đã chốt trong lúc chờ: bản dịch chính thức đang tới, bỏ bản nháp.
       if (out && seg === pair) send({ type: S2C.TRANSLATED, seg, text: out, final: false });
-    }), () => {}).finally(() => { drafting = false; });
+    }), () => {}).finally(() => {
+      if (drafting !== d) return;
+      drafting = null;
+      if (!closed) try { pump(); } catch { failed(); }
+    });
   }
 
   function advance(now) {
@@ -266,7 +435,7 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
       const lead = rest.length - rest.trimStart().length;
       done = units(hyp.slice(0, start + lead + cut)).length;
       since = now;
-      emit(text.slice(0, cut));
+      held.push(...emit(text.slice(0, cut)));
     }
     const text = pending();
     if (text && text !== shown) {
@@ -282,7 +451,9 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
     hyp = '';
     done = 0;
     since = null;
+    held = [];
     if (text) emit(text);
+    else pump();
   }
 
   // Bản tạm có thể là cả đoạn tính tới lúc này (thay bản trước, đôi khi sửa lại chữ đã nghe) hoặc
@@ -308,7 +479,10 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
 
   function final({ text, finished } = {}) {
     // finished = false: bản cuối đến từng mẩu, chưa phải chỗ ngắt nghỉ; các mẩu sau nối vào mẩu trước.
-    if (typeof text === 'string' && text.trim()) hyp = merge(text, !parts);
+    if (typeof text === 'string' && text.trim()) {
+      hyp = merge(text, !parts);
+      realign();
+    }
     parts = finished === false;
     if (parts) advance(clock.now());
     else boundary();
@@ -334,6 +508,7 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
    * Trả null nếu không còn gì chờ.
    */
   function drain(ms) {
+    if (drafting && !closed) dropDraft();
     if (closed || (!active && !queue.length)) {
       close();
       return null;
@@ -344,8 +519,8 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
       clock.clearTimeout(timer);
       // Hết hạn chờ: báo rõ các đoạn chưa kịp dịch thay vì để trống.
       if (!closed) {
-        for (const job of [...inflight.values(), ...queue]) {
-          try { send({ type: S2C.TRANSLATED, seg: job.seg, text: FAILED_TEXT, final: true }); } catch { break; }
+        for (const job of [...inflight, ...queue]) {
+          try { untranslated(job); } catch { break; }
         }
       }
       close();
@@ -355,4 +530,4 @@ function subtitles(send, { translate, clock, allowance, failed, warn = () => {} 
   return { receive, reset: boundary, flush: boundary, drain, close, usage: () => ({ ...spent }) };
 }
 
-module.exports = { subtitles, stable, pieces, FAILED_TEXT };
+module.exports = { subtitles, stable, pieces, align, weighty, FAILED_TEXT };

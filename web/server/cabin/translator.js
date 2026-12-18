@@ -8,6 +8,9 @@ const { authHeaders } = require('./live-models');
 const TIMEOUT = 8000;
 const RETRY = [429, 500, 502, 503, 504];
 const BACKOFF = 400;       // ms chờ trước khi gửi lại sau 429/5xx
+// Trần token ra mỗi lượt: một đoạn tối đa 600 ký tự dịch ra thường dưới 300 token; chặn model trả lan man
+// hay suy nghĩ dài làm vượt phần token đã thu theo phút.
+const MAX_TOKENS = 512;
 
 function system(language, draft) {
   return [
@@ -72,7 +75,7 @@ function createTranslator({ model, language }) {
     ];
     const sent = messages[0].content.length + messages[1].content.length;
     for (let attempt = 0; ; attempt++) {
-      const body = { model, messages };
+      const body = { model, messages, max_tokens: MAX_TOKENS };
       if (effort) body.reasoning_effort = effort;
       const signals = [AbortSignal.timeout(TIMEOUT)];
       if (signal) signals.push(signal);
@@ -101,4 +104,4 @@ function createTranslator({ model, language }) {
   };
 }
 
-module.exports = { createTranslator, system, prompt, content, tokens };
+module.exports = { createTranslator, system, prompt, content, tokens, MAX_TOKENS };

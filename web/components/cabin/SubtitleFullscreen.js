@@ -3,8 +3,8 @@
  * Chế độ Phụ đề toàn màn hình nền tối: cỡ chữ lớn dễ đọc từ xa (màn hình hội trường, phòng họp).
  * Hỗ trợ Fullscreen API (có fallback phủ toàn cửa sổ) và Document Picture-in-Picture nếu trình duyệt có.
  */
-import { useEffect, useRef, useState } from 'react';
-import { formatDuration } from './cabinApi';
+import { memo, useEffect, useRef, useState } from 'react';
+import { SessionTimer } from './SessionMeters';
 
 const SIZE_CLASSES = {
   md: 'text-2xl sm:text-4xl leading-snug',
@@ -12,12 +12,14 @@ const SIZE_CLASSES = {
   xl: 'text-4xl sm:text-6xl leading-tight',
 };
 
-export default function SubtitleFullscreen({
+export default memo(SubtitleFullscreen);
+
+function SubtitleFullscreen({
   open,
   onClose,
   pairs = [],
   status = 'idle',
-  seconds = 0,
+  secondsStore,
   targetLangLabel = '',
   onStop,
 }) {
@@ -143,7 +145,7 @@ export default function SubtitleFullscreen({
           {targetLangLabel && <span className="text-slate-300">→ {targetLangLabel}</span>}
           {isRunning && (
             <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs tabular-nums text-slate-200">
-              {status === 'reconnecting' ? 'Đang nối lại…' : formatDuration(seconds)}
+              {status === 'reconnecting' ? 'Đang nối lại…' : <SessionTimer store={secondsStore} />}
             </span>
           )}
         </div>

@@ -4,6 +4,7 @@ import UpdateNotice from '@/components/UpdateNotice';
 import InstallHint from '@/components/InstallHint';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
+import CabinLeaveNotice from '@/components/cabin/leaveNotice';
 import { BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 
@@ -65,6 +66,7 @@ export default function RootLayout({ children }) {
         </footer>
         <MobileNav />
         <UpdateNotice />
+        <CabinLeaveNotice />
         <InstallHint />
       </body>
     </html>

@@ -4,7 +4,7 @@
  * Hỗ trợ phân trang (components/Pager.js), xem lại từng cặp câu, tải .md / .txt, xoá từng phiên hoặc xoá hết.
  * Đồng thời có tab phụ "Đối soát máy chủ" gọi GET /api/cabin/sessions nếu muốn kiểm tra phí đã trừ.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import Pager from '@/components/Pager';
 import { credit, dt } from '@/components/format';
 import {
@@ -27,7 +27,10 @@ import {
 const LOCAL_PAGE_SIZE = 10;
 const SERVER_PAGE_SIZE = 10;
 
-export default function CabinHistory({ userId, refreshKey = 0, languages = [] }) {
+// Trang Cabin vẽ lại mỗi khi có chữ mới trong phiên: lịch sử chỉ vẽ lại khi props của nó đổi.
+export default memo(CabinHistory);
+
+function CabinHistory({ userId, refreshKey = 0, languages = [] }) {
   const [tab, setTab] = useState('local'); // local | server
   const [sessions, setSessions] = useState(null);
   const [localPage, setLocalPage] = useState(1);
@@ -319,7 +322,7 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                     <th className="px-4 py-2">Thời gian</th>
                     <th className="px-4 py-2">Ngôn ngữ · Nguồn</th>
                     <th className="px-4 py-2 text-right">Thời lượng</th>
-                    <th className="px-4 py-2 text-right">Phí (credit)</th>
+                    <th className="px-4 py-2 text-right">Phí</th>
                     <th className="px-4 py-2">Trạng thái</th>
                   </tr>
                 </thead>
@@ -334,7 +337,7 @@ export default function CabinHistory({ userId, refreshKey = 0, languages = [] })
                           <span className="ml-2 whitespace-nowrap text-xs text-muted">{sourceLabel(r.source)}</span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{formatDuration(r.seconds)}</td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{credit(r.charged_micro)}</td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{credit(r.charged_micro)} credit</td>
                         <td className="px-4 py-2.5"><span className={`badge ${reasonCls}`}>{reasonText}</span></td>
                       </tr>
                     );

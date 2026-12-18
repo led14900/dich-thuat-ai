@@ -56,8 +56,9 @@ function settle(id, seconds, reason) {
 }
 
 // Chỉ server.js gọi một lần, KHÔNG gọi từ migrate (worker và route Next cũng mở DB).
+// Không biết phiên chạy thật bao lâu nên giữ nguyên số phút đã trả trước, ghi rõ lý do để không lẫn với mất kết nối.
 function closeOrphans() {
-  getDb().prepare(`UPDATE cabin_sessions SET ended_at = datetime('now'), end_reason = 'disconnect'
+  getDb().prepare(`UPDATE cabin_sessions SET ended_at = datetime('now'), end_reason = 'server_restart'
                    WHERE ended_at IS NULL`).run();
 }
 

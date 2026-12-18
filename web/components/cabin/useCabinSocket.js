@@ -16,6 +16,25 @@ import { cabinWsUrl, langLabel } from './cabinApi';
 import { startAudioCapture } from './audioCapture';
 import { createAudioPlayer } from './audioPlayer';
 import { createSpeechPlayer } from './speechPlayer';
+import { createSpeechOrder } from './speechOrder';
+import { createLiveValue } from './liveValue';
+import { markLeaving, resolveLeaving } from './leaveNotice';
+
+/** Sau khi gửi stop, chờ máy chủ gửi ended tối đa chừng này (máy chủ chờ bản dịch cuối ~3,5 giây). */
+const STOP_FALLBACK_MS = 5000;
+const LEAVE_QUESTION = 'Phiên dịch đang chạy. Dừng và rời trang?';
+
+/** Link điều hướng trong trang (cùng origin, mở tại chỗ, sang trang khác): cần hỏi trước khi rời phiên. */
+function inAppLink(ev) {
+  if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return null;
+  const a = ev.target?.closest?.('a[href]');
+  if (!a || a.hasAttribute('download') || (a.target && a.target !== '_self')) return null;
+  let url;
+  try { url = new URL(a.href, window.location.href); } catch { return null; }
+  if (url.origin !== window.location.origin) return null;
+  if (url.pathname === window.location.pathname && url.search === window.location.search) return null;
+  return a;
+}
 
 /** Cập nhật danh sách đoạn theo quy ước seg/text/final: thay thế text của seg hiện có, không cộng dồn. */
 function upsertSegment(list, seg, text, final) {
@@ -58,13 +77,15 @@ export function mergeTranscriptPairs(sourceList, translatedList) {
   return [...map.values()].sort((a, b) => a.seg - b.seg);
 }
 
-export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSessionFinished } = {}) {
+export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSessionFinished, onQuoteChanged } = {}) {
   // Trạng thái: idle | connecting | running | reconnecting | stopping
   const [status, setStatus] = useState('idle');
   const [sessionId, setSessionId] = useState(null);
   const [sourceSegs, setSourceSegs] = useState([]);
   const [translatedSegs, setTranslatedSegs] = useState([]);
-  const [seconds, setSeconds] = useState(0);
+  // Đồng hồ và mức âm thanh đổi liên tục: giữ ngoài state của trang, chỉ component nhỏ đăng ký mới vẽ lại.
+  const [secondsStore] = useState(() => createLiveValue(0));
+  const [levelStore] = useState(() => createLiveValue(0));
   const [chargedMicro, setChargedMicro] = useState(0);
   const [pricePerMin, setPricePerMin] = useState(0);
   const [balanceMicro, setBalanceMicro] = useState(initialBalanceMicro);
@@ -75,7 +96,6 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const [error, setError] = useState('');
   const [infoNotice, setInfoNotice] = useState('');
   const [micMuted, setMicMuted] = useState(false);
-  const [inputLevel, setInputLevel] = useState(0);
   const [playAudio, setPlayAudioState] = useState(true);
   // Kiểu phiên máy chủ báo trong READY: 'voice' (model đọc bản dịch) hoặc 'subtitle' (phụ đề trực tiếp).
   const [pipeline, setPipeline] = useState('voice');
@@ -84,6 +104,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const captureRef = useRef(null);
   const playerRef = useRef(null);
   const speechRef = useRef(null);
+  const speechOrderRef = useRef(null);
   const wakeLockRef = useRef(null);
   const clockRef = useRef(null);
   const startWallRef = useRef(0);
@@ -95,6 +116,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const playAudioRef = useRef(true);
   const finishedOnceRef = useRef(false);
   const onFinishedRef = useRef(onSessionFinished);
+  const onQuoteChangedRef = useRef(onQuoteChanged);
   const languagesRef = useRef(languages);
   const levelStampRef = useRef(0);
   // Thế hệ của lượt bắt đầu: tăng mỗi khi dừng, dọn dẹp hay rời trang. Việc async (mở nguồn âm thanh,
@@ -102,6 +124,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
   const genRef = useRef(0);
 
   useEffect(() => { onFinishedRef.current = onSessionFinished; }, [onSessionFinished]);
+  useEffect(() => { onQuoteChangedRef.current = onQuoteChanged; }, [onQuoteChanged]);
   useEffect(() => { languagesRef.current = languages; }, [languages]);
 
   // Đồng bộ số dư từ config khi đang rảnh.
@@ -160,18 +183,23 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       try { playerRef.current.close(); } catch {}
       playerRef.current = null;
     }
+    if (speechOrderRef.current) {
+      speechOrderRef.current.close();
+      speechOrderRef.current = null;
+    }
     if (speechRef.current) {
       speechRef.current.close();
       speechRef.current = null;
     }
-    setInputLevel(0);
+    levelStore.set(0);
     setMicMuted(false);
-  }, [releaseWakeLock, stopClock]);
+  }, [levelStore, releaseWakeLock, stopClock]);
 
+  /** Lưu bản ghi phiên (một lần). Trả false nếu không có gì để lưu (chưa READY hoặc đã lưu). */
   const emitFinished = useCallback((reason, summary = {}) => {
-    if (finishedOnceRef.current) return;
+    if (finishedOnceRef.current) return false;
     const meta = activeMetaRef.current;
-    if (!meta) return;
+    if (!meta) return false;
     finishedOnceRef.current = true;
     const finalSeconds = typeof summary.seconds === 'number' ? summary.seconds : secondsRef.current;
     const finalCharged = typeof summary.charged_micro === 'number' ? summary.charged_micro : chargedRef.current;
@@ -196,6 +224,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     };
     activeMetaRef.current = null;
     onFinishedRef.current?.(record);
+    return true;
   }, []);
 
   const setPlayAudio = useCallback((next) => {
@@ -236,14 +265,14 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       try { captureRef.current.stop(); } catch {}
       captureRef.current = null;
     }
-    setInputLevel(0);
+    levelStore.set(0);
     setMicMuted(false);
 
     if (ws && ws.readyState === WebSocket.OPEN) {
       setStatus('stopping');
       if (reasonNote) setInfoNotice(reasonNote);
       try { ws.send(JSON.stringify({ type: C2S.STOP })); } catch {}
-      // Dự phòng nếu máy chủ không kịp gửi ended trong 2 giây.
+      // Máy chủ chờ các đoạn cuối dịch xong rồi mới gửi ended; dự phòng nếu quá lâu không thấy.
       setTimeout(() => {
         if (wsRef.current === ws) {
           wsRef.current = null;
@@ -252,7 +281,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           setStatus('idle');
           emitFinished('user');
         }
-      }, 2000);
+      }, STOP_FALLBACK_MS);
       return;
     }
 
@@ -263,9 +292,13 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     cleanupMedia();
     setStatus('idle');
     emitFinished('user');
-  }, [cleanupMedia, emitFinished]);
+  }, [cleanupMedia, emitFinished, levelStore]);
 
-  const start = useCallback(async ({ source = 'mic', targetLang = 'en', voice = '', echo = false, sourceLang = '' }) => {
+  /**
+   * price, pipeline: giá mỗi phút và kiểu phiên đang hiện cho người dùng. Máy chủ so lại trước khi trừ tiền;
+   * khác thì báo lỗi "giá đã đổi" (onQuoteChanged) và không mở phiên.
+   */
+  const start = useCallback(async ({ source = 'mic', targetLang = 'en', voice = '', echo = false, sourceLang = '', price, pipeline: shownPipeline }) => {
     if (wsRef.current || status === 'connecting' || status === 'running' || status === 'reconnecting') {
       return;
     }
@@ -278,7 +311,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     setTranslatedSegs([]);
     sourceRef.current = [];
     translatedRef.current = [];
-    setSeconds(0);
+    secondsStore.set(0);
     secondsRef.current = 0;
     setChargedMicro(0);
     chargedRef.current = 0;
@@ -310,7 +343,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           const now = Date.now();
           if (now - levelStampRef.current < 125) return;
           levelStampRef.current = now;
-          setInputLevel(Math.min(1, rms * 4.5));
+          levelStore.set(Math.min(1, rms * 4.5));
         },
         onTrackEnded: () => {
           stop('Nguồn âm thanh đã ngừng chia sẻ nên phiên dịch đã dừng.');
@@ -359,6 +392,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       };
       if (voice) startFrame.voice = voice;
       if (sourceLang && sourceLang !== 'auto') startFrame.source_lang = sourceLang;
+      if (Number.isSafeInteger(price) && price >= 0) startFrame.credit_micro_per_min = price;
+      if (shownPipeline === 'voice' || shownPipeline === 'subtitle') startFrame.pipeline = shownPipeline;
       try {
         ws.send(JSON.stringify(startFrame));
       } catch {
@@ -396,6 +431,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           setPipeline(subtitle ? 'subtitle' : 'voice');
           if (subtitle && !speechRef.current) {
             speechRef.current = createSpeechPlayer({ targetLang, enabled: playAudioRef.current });
+            // Các đoạn dịch song song có thể về lệch thứ tự: đọc đúng thứ tự đoạn.
+            speechOrderRef.current = createSpeechOrder({ speak: (t) => speechRef.current?.speak(t) });
           }
 
           activeMetaRef.current = {
@@ -420,7 +457,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           clockRef.current = setInterval(() => {
             const elapsed = Math.floor((Date.now() - startWallRef.current) / 1000);
             secondsRef.current = elapsed;
-            setSeconds(elapsed);
+            secondsStore.set(elapsed);
           }, 1000);
           acquireWakeLock();
           break;
@@ -428,6 +465,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
 
         case S2C.SOURCE: {
           if (typeof msg.text !== 'string') break;
+          if (msg.final) speechOrderRef.current?.expect(msg.seg);
           setSourceSegs((prev) => {
             const next = upsertSegment(prev, msg.seg, msg.text, msg.final);
             sourceRef.current = next;
@@ -438,9 +476,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
 
         case S2C.TRANSLATED: {
           if (typeof msg.text !== 'string') break;
-          if (msg.final && msg.text !== CABIN_UNTRANSLATED && speechRef.current && !translatedRef.current.some((t) => t.seg === Number(msg.seg) && t.final)) {
-            speechRef.current.speak(msg.text);
-          }
+          // Bản dịch chưa đọc được thì vẫn báo để đoạn sau không phải chờ.
+          if (msg.final) speechOrderRef.current?.push(msg.seg, msg.text === CABIN_UNTRANSLATED ? null : msg.text);
           setTranslatedSegs((prev) => {
             const next = upsertSegment(prev, msg.seg, msg.text, msg.final);
             translatedRef.current = next;
@@ -464,7 +501,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
         case S2C.BILLING: {
           if (typeof msg.seconds === 'number') {
             secondsRef.current = msg.seconds;
-            setSeconds(msg.seconds);
+            secondsStore.set(msg.seconds);
           }
           if (typeof msg.charged_micro === 'number') {
             chargedRef.current = msg.charged_micro;
@@ -507,6 +544,10 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           if (code === CABIN_ERRORS.INSUFFICIENT_CREDIT) {
             setOutOfCredit(true);
           }
+          if (code === CABIN_ERRORS.QUOTE_CHANGED) {
+            // Giá hoặc kiểu phiên đã đổi, chưa trừ tiền: tải lại cấu hình để hiện giá mới.
+            onQuoteChangedRef.current?.(msg);
+          }
           break;
         }
 
@@ -514,7 +555,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
           receivedEnded = true;
           if (typeof msg.seconds === 'number') {
             secondsRef.current = msg.seconds;
-            setSeconds(msg.seconds);
+            secondsStore.set(msg.seconds);
           }
           if (typeof msg.charged_micro === 'number') {
             chargedRef.current = msg.charged_micro;
@@ -561,7 +602,7 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
         }
       }
     };
-  }, [acquireWakeLock, balanceMicro, cleanupMedia, emitFinished, status, stop, stopClock]);
+  }, [acquireWakeLock, balanceMicro, cleanupMedia, emitFinished, levelStore, secondsStore, status, stop, stopClock]);
 
   const isActive = status === 'connecting' || status === 'running' || status === 'reconnecting' || status === 'stopping';
 
@@ -593,6 +634,17 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       releaseWakeLock();
       emitFinished('user');
     };
+    // Bấm link trong trang (menu đầu trang, thanh tab dưới…) là điều hướng phía client, không qua beforeunload:
+    // hỏi trước khi rời. Đồng ý thì component unmount, phiên dừng và bản ghi được lưu (xem cleanup bên dưới).
+    const onLinkClick = (ev) => {
+      if (!inAppLink(ev)) return;
+      if (window.confirm(LEAVE_QUESTION)) {
+        markLeaving();
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
     const onVisibility = () => {
       // Xin lại Wake Lock khi người dùng quay lại tab trên di động.
       if (!document.hidden && !wakeLockRef.current) {
@@ -604,7 +656,9 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     window.addEventListener('offline', onOffline);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('click', onLinkClick, true);
     return () => {
+      document.removeEventListener('click', onLinkClick, true);
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('pagehide', onPageHide);
@@ -625,7 +679,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
       }
       cleanupMedia();
       // Rời trang bằng menu (điều hướng phía client) giữa phiên: vẫn lưu bản ghi đã có vào lịch sử.
-      emitFinished('user');
+      // Không có gì để lưu (chưa kết nối xong) thì báo trang đích là phiên đã dừng.
+      if (!emitFinished('user')) resolveLeaving('stopped');
     };
   }, [cleanupMedia, emitFinished]);
 
@@ -653,7 +708,8 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     sourceSegs,
     translatedSegs,
     pairs,
-    seconds,
+    secondsStore,
+    levelStore,
     chargedMicro,
     pricePerMin,
     balanceMicro,
@@ -664,7 +720,6 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     error,
     infoNotice,
     micMuted,
-    inputLevel,
     playAudio,
     pipeline,
     setPlayAudio,

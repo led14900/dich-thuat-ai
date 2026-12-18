@@ -3,17 +3,19 @@
  * Giao diện chính của trang Dịch Cabin trực tiếp (/app/cabin).
  * Thiết kế đồng nhất navy + teal, tiếng Việt có dấu, không dùng animation lặp trên di động.
  */
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CABIN_LANGUAGES } from '@/server/cabin/protocol';
 import { credit } from '@/components/format';
-import { fetchCabinJson, formatDuration, langLabel } from './cabinApi';
+import { fetchCabinJson, langLabel } from './cabinApi';
 import { supportsTabAudio, supportsTabMute } from './audioCapture';
 import { saveCabinSession } from './cabinStore';
 import { useCabinSocket } from './useCabinSocket';
 import TranscriptView from './TranscriptView';
 import SubtitleFullscreen from './SubtitleFullscreen';
 import CabinHistory from './CabinHistory';
+import { LevelMeter, SessionTimer } from './SessionMeters';
+import { resolveLeaving } from './leaveNotice';
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -54,6 +56,8 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     const switched = String(owner) !== String(userId);
     try {
       await saveCabinSession(owner, record);
+      // Đã rời trang bằng menu giữa phiên: trang đích báo "Phiên đã dừng và được lưu".
+      resolveLeaving('saved');
       if (switched) {
         window.location.reload();
         return;
@@ -63,6 +67,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         setSaveNotice(`Đã lưu bản ghi (${record.pairs.length} đoạn) vào lịch sử trên trình duyệt này.`);
       }
     } catch (e) {
+      resolveLeaving('failed');
       setSaveNotice(`Phiên đã kết thúc nhưng chưa lưu được vào trình duyệt: ${e?.message || 'lỗi bộ nhớ'}`);
     }
   }, [userId]);
@@ -72,10 +77,15 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   const subtitleTab = source === 'tab' && !!config.tab;
   const languages = subtitleTab && config.tab.languages?.length ? config.tab.languages : config.languages;
 
+  // Máy chủ báo giá đã đổi lúc bắt đầu (chưa trừ tiền): tải lại cấu hình để hiện giá mới.
+  const loadConfigRef = useRef(null);
+  const handleQuoteChanged = useCallback(() => { loadConfigRef.current?.(); }, []);
+
   const cabin = useCabinSocket({
     initialBalanceMicro,
     languages,
     onSessionFinished: handleSessionFinished,
+    onQuoteChanged: handleQuoteChanged,
   });
 
   const loadConfig = useCallback(async () => {
@@ -113,6 +123,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   }, [initialBalanceMicro, cabin.syncBalance, userId]);
 
   useEffect(() => {
+    loadConfigRef.current = loadConfig;
     loadConfig();
   }, [loadConfig]);
 
@@ -138,13 +149,23 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   const targetLangLabel = langLabel(targetLang, languages);
   const hideOnPhone = cabin.isActive ? 'max-sm:hidden' : '';
 
+  // Hàm ổn định cho các component đã memo (khung lời thoại, phụ đề toàn màn hình).
+  const cabinStop = cabin.stop;
+  const stopSession = useCallback(() => cabinStop(), [cabinStop]);
+  const openFullscreen = useCallback(() => setFullscreenOpen(true), []);
+  const closeFullscreen = useCallback(() => setFullscreenOpen(false), []);
+
   function handleStartOrStop() {
     setSaveNotice('');
     if (cabin.isActive) {
       cabin.stop();
       return;
     }
-    cabin.start({ source, targetLang, voice: subtitleTab ? '' : voice, sourceLang: subtitleTab ? sourceLang : '' });
+    // Gửi kèm giá và kiểu phiên đang hiện: máy chủ không trừ tiền nếu giá đã đổi.
+    cabin.start({
+      source, targetLang, voice: subtitleTab ? '' : voice, sourceLang: subtitleTab ? sourceLang : '',
+      price: configPrice, pipeline: subtitleTab ? 'subtitle' : 'voice',
+    });
   }
 
   const statusMeta = {
@@ -152,7 +173,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     connecting: { text: 'Đang kết nối…', cls: 'bg-blue-50 text-blue-700', dot: 'bg-blue-500' },
     running: { text: 'Đang dịch trực tiếp', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
     reconnecting: { text: 'Đang nối lại…', cls: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
-    stopping: { text: 'Đang dừng…', cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-500' },
+    stopping: { text: 'Đang hoàn tất bản dịch cuối…', cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-500' },
   }[cabin.status] || { text: cabin.status, cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' };
 
   return (
@@ -404,15 +425,15 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
             <div className="text-xs text-muted">Thời lượng phiên</div>
             <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-ink" data-testid="cabin-timer">
-              {formatDuration(cabin.seconds)}
+              <SessionTimer store={cabin.secondsStore} />
             </div>
             <div className="text-[11px] text-muted">Tối đa {cabin.maxMinutes || config.max_minutes} phút/phiên</div>
           </div>
 
           <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
-            <div className="text-xs text-muted">Giá mỗi phút (credit)</div>
+            <div className="text-xs text-muted">Giá mỗi phút</div>
             <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-ink">
-              {effectivePrice > 0 ? credit(effectivePrice) : '—'}
+              {effectivePrice > 0 ? `${credit(effectivePrice)} credit` : '—'}
             </div>
             <div className="text-[11px] text-muted">Đã tính: {credit(cabin.chargedMicro)} credit</div>
           </div>
@@ -432,12 +453,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
             </div>
             {cabin.isActive ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <div className="h-1.5 min-w-10 flex-1 overflow-hidden rounded-full bg-slate-200" aria-label="Mức âm thanh đầu vào">
-                  <div
-                    className="h-full rounded-full bg-accent-dark"
-                    style={{ width: `${Math.round(cabin.inputLevel * 100)}%` }}
-                  />
-                </div>
+                <LevelMeter store={cabin.levelStore} />
                 <button
                   type="button"
                   onClick={cabin.toggleMicMuted}
@@ -459,8 +475,8 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         targetLangLabel={targetLangLabel}
         isActive={cabin.isActive}
         stopping={cabin.status === 'stopping'}
-        onStop={() => cabin.stop()}
-        onOpenFullscreen={() => setFullscreenOpen(true)}
+        onStop={stopSession}
+        onOpenFullscreen={openFullscreen}
       />
 
       {/* Lịch sử phiên lưu trên trình duyệt */}
@@ -473,12 +489,12 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       {/* Lớp phủ phụ đề toàn màn hình */}
       <SubtitleFullscreen
         open={fullscreenOpen}
-        onClose={() => setFullscreenOpen(false)}
+        onClose={closeFullscreen}
         pairs={cabin.pairs}
         status={cabin.status}
-        seconds={cabin.seconds}
+        secondsStore={cabin.secondsStore}
         targetLangLabel={targetLangLabel}
-        onStop={cabin.isActive ? () => cabin.stop() : undefined}
+        onStop={cabin.isActive ? stopSession : undefined}
       />
     </main>
   );

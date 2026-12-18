@@ -8,7 +8,9 @@ function validStart(m) {
     CABIN_LANGUAGES.some(([code]) => code === m.target_lang) &&
     (m.echo === undefined || typeof m.echo === 'boolean') &&
     (m.voice === undefined || typeof m.voice === 'string') &&
-    (m.source_lang === undefined || m.source_lang === 'auto' || CABIN_LANGUAGES.some(([code]) => code === m.source_lang));
+    (m.source_lang === undefined || m.source_lang === 'auto' || CABIN_LANGUAGES.some(([code]) => code === m.source_lang)) &&
+    (m.credit_micro_per_min === undefined || (Number.isSafeInteger(m.credit_micro_per_min) && m.credit_micro_per_min >= 0)) &&
+    (m.pipeline === undefined || m.pipeline === 'voice' || (m.pipeline === 'subtitle' && m.source === 'tab'));
 }
 
 /** Tên tiếng Anh cho chỉ dẫn và mã giọng nói BCP-47 (chỉ những mã Live nhận). */

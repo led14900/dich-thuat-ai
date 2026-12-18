@@ -71,6 +71,7 @@ export function sourceLabel(source) {
 export const END_REASON_META = {
   user: ['Người dùng dừng', 'bg-emerald-50 text-emerald-700'],
   disconnect: ['Mất kết nối', 'bg-slate-100 text-slate-700'],
+  server_restart: ['Máy chủ khởi động lại', 'bg-amber-50 text-amber-800'],
   unauthorized: ['Chưa đăng nhập', 'bg-red-50 text-red-700'],
   disabled: ['Tính năng tắt', 'bg-slate-100 text-slate-600'],
   insufficient_credit: ['Hết credit', 'bg-amber-50 text-amber-800'],
@@ -80,6 +81,7 @@ export const END_REASON_META = {
   upstream: ['Lỗi kết nối AI', 'bg-red-50 text-red-700'],
   idle: ['Tự dừng do im lặng', 'bg-slate-100 text-slate-700'],
   admin_ended: ['Quản trị dừng', 'bg-amber-50 text-amber-800'],
+  quote_changed: ['Giá đã đổi', 'bg-slate-100 text-slate-700'],
 };
 
 export function endReasonInfo(reason) {

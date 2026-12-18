@@ -26,6 +26,14 @@ const MESSAGES = {
   [E.ADMIN_ENDED]: 'Quản trị viên đã dừng phiên này.',
 };
 
+// Người dùng bấm dừng: chờ chừng này cho các đoạn phụ đề cuối dịch xong (client chờ ended tối đa ~5 giây).
+const DRAIN_MS = 3500;
+
+/** 18800 micro → "0,0188": cùng cách hiện giá (4 số lẻ) như trang Cabin. */
+function price4(micro) {
+  return (micro / 1e6).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
 const realClock = { now: () => performance.now(), setTimeout, clearTimeout };
 
 function session(client, req, dev, clock) {
@@ -73,7 +81,8 @@ function session(client, req, dev, clock) {
   }
 
   // Cùng một lối ra cho stop, close, lỗi, hết tiền, quản trị và SIGTERM.
-  function end(reason) {
+  // detail: trường thêm cho khung error (vd. giá mới khi quote_changed), có thể kèm message riêng.
+  function end(reason, detail = null) {
     if (ended) return;
     ended = true;
     clock.clearTimeout(startTimer);
@@ -96,7 +105,9 @@ function session(client, req, dev, clock) {
     }
     const finish = () => {
       try {
-        if (MESSAGES[reason]) send({ type: S2C.ERROR, code: reason, message: MESSAGES[reason] });
+        if (MESSAGES[reason] || detail?.message) {
+          send({ type: S2C.ERROR, code: reason, message: MESSAGES[reason], ...detail });
+        }
         send({ type: S2C.ENDED, ...bill, reason });
         // Lúc xác thực socket còn pause; phải đọc được phản hồi close (1008).
         if (client.isPaused) client.resume();
@@ -107,7 +118,7 @@ function session(client, req, dev, clock) {
     let waiting = null;
     try {
       text?.flush();
-      waiting = reason === 'user' ? text?.drain?.(1500) : null;
+      waiting = reason === 'user' ? text?.drain?.(DRAIN_MS) : null;
       if (!waiting) text?.close?.();
     } catch { /* vẫn phải báo ended */ }
     if (waiting) waiting.then(finish, finish);
@@ -186,6 +197,20 @@ function session(client, req, dev, clock) {
     const tab = m.source === 'tab' ? quoteTab(models, settings) : null;
     const offer = tab ?? quote(models, settings);
     if (!offer) return end(E.UPSTREAM);
+    // Giá hoặc kiểu phiên đã đổi so với lúc trình duyệt hiện cho người dùng: báo giá mới, chưa trừ tiền.
+    // Người dùng chọn phụ đề mà giá phụ đề không còn thì cũng báo, không tự chuyển sang kiểu giọng đọc.
+    const pipeline = tab ? 'subtitle' : 'voice';
+    const shownPrice = m.credit_micro_per_min, shownPipeline = m.pipeline;
+    if ((shownPrice !== undefined && shownPrice !== offer.credit_micro_per_min) ||
+        (shownPipeline !== undefined && shownPipeline !== pipeline)) {
+      const what = shownPipeline === 'subtitle' && pipeline !== 'subtitle'
+        ? 'Phụ đề trực tiếp cho âm thanh tab đang tạm ngừng, âm thanh tab sẽ dịch kiểu giọng đọc'
+        : 'Giá Dịch Cabin đã đổi';
+      return end(E.QUOTE_CHANGED, {
+        message: `${what}: ${price4(offer.credit_micro_per_min)} credit mỗi phút. Phiên chưa bắt đầu và chưa trừ credit. Bạn hãy xem lại rồi bấm Bắt đầu dịch.`,
+        credit_micro_per_min: offer.credit_micro_per_min, pipeline,
+      });
+    }
     const model = tab ? `${tab.model}+${tab.text_model}` : settings.cabin_model;
     const [setup, fallback] = tab ? makeTranscribeSetup(m, tab.model) ?? [] : [makeSetup(m, model, offer)];
     if (!setup) return end(E.INVALID);
@@ -197,7 +222,7 @@ function session(client, req, dev, clock) {
     if (!reserve(id, userId, settings, end, seconds)) return end(E.BUSY);
     info = {
       id, userId, price, model, mode: m.mode, source: m.source, target_lang: m.target_lang,
-      pipeline: tab ? 'subtitle' : 'voice',
+      pipeline,
     };
     text = tab ? subtitles(send, {
       clock,
