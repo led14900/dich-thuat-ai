@@ -1,11 +1,11 @@
 /**
  * Hợp đồng giao tiếp Dịch Cabin trực tiếp: trình duyệt ⇄ máy chủ Dịch AI (relay) ⇄ ProxyAI Live.
  *
- * File này là ranh giới giữa phần máy chủ (agent A) và phần giao diện (agent B): cả hai import từ đây,
- * KHÔNG agent nào tự đổi file này. Cần đổi thì ghi vào "Câu hỏi mở" trong docs/cabin-live/KE-HOACH.md.
+ * Relay (server/cabin) và giao diện (components/cabin) cùng import từ đây: đổi một khung thì sửa cả hai
+ * phía và test trong test/cabin.test.js cùng lúc.
  *
  * Thuần JS, không require gì: dùng được cả ở Node (relay) lẫn component client.
- * Chi tiết từng khung: docs/cabin-live/KE-HOACH.md, mục 4.
+ * Thiết kế ban đầu: docs/cabin-live/archive/KE-HOACH.md (tài liệu lịch sử).
  */
 
 /** Đường dẫn WebSocket cùng origin với trang (cookie đăng nhập next-auth đi kèm khi bắt tay). */

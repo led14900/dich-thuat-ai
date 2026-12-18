@@ -365,6 +365,17 @@ dl{margin:0} dt{font-size:.8rem;font-weight:600;color:var(--muted);text-transfor
 
 <section class="grp" id="da-sua">
 <h2>Đã sửa (an toàn sửa ngay)</h2>
+<h3 style="margin:18px 0 6px">Đợt 2 — các mục bạn đã duyệt (18/12/2026)</h3><ul class="fixed">
+<li><b>A14, A15</b> — Trang song ngữ thiếu đoạn hoặc bị cắt: đánh dấu lỗi, không tính tiền ngay; “Dịch tiếp” chỉ dịch lại phần thiếu và khi đó mới tính gộp.</li>
+<li><b>A43, A47</b> — Thẻ trong khối code không làm lệch bản dịch; Word của tài liệu chữ in liền mạch.</li>
+<li><b>M01–M03, M09</b> — Chuyên ngành vào bước dịch cho mọi loại file; quy ước dịch chuyên nghiệp; nhãn theo ngôn ngữ đích. Đã thử API thật trên 4 trang mẫu (+~90 token/lượt).</li>
+<li><b>M04, M05</b> — Đo thật: giữ mức suy nghĩ “low” (minimal không rẻ hơn, GPT báo lỗi); trần mặc định 16.384 token ra.</li>
+<li><b>A24, A25, A27–A30, A36</b> — Cabin: báo giá đổi không trừ tiền; phụ đề tự sửa theo bản cuối; giới hạn token/nháp; đọc đúng thứ tự; chờ bản dịch cuối 3,5–5 giây; ghi “máy chủ khởi động lại”.</li>
+<li><b>U02/X1, U20</b> — Hỏi lại khi rời trang giữa phiên, báo “Phiên đã dừng và được lưu”; trang Cabin không vẽ lại cả trang 8 lần/giây.</li>
+<li><b>U21, U23, U14/X4, U15, U19, U28, U29, X2, X5</b> — Trang bản dịch 190 → 131 kB; danh sách ngừng hỏi máy chủ khi rảnh; hiển thị credit thống nhất; trang chính sách đổi domain; nút “Dùng ngay trên web”; gợi ý ở trang 404.</li>
+<li><b>A01, A53, M17–M20, M23, M24, A56</b> — QR trùng số tiền chọn tỷ giá có lợi cho khách; bỏ email cá nhân khỏi file mẫu; gỡ ảnh banner khỏi git; dọn tài liệu cũ vào archive; bỏ “quota Claude”; xoá mock Cabin cũ.</li>
+</ul>
+<p>Chưa làm (giữ “Tuỳ bạn”): A06, A11–A13, A16, A18, A23 (mốc định kỳ), A35, A37, A44, A57, M06–M08, U22, U25/X3, X6, X7.</p>
 <p>Đã kiểm bằng <code>npm test</code> (129/129 đạt), <code>npm run build</code>, và chạy thử phiên Cabin thật với mock trên trình duyệt.</p>
 <h3 style="margin:18px 0 6px">Tiền, tài khoản & quản trị</h3><ul class="fixed">
 <li><b>A20</b> — Chặn lỗ DoS: tham số <code>?known=</code> dài từng giữ máy chủ 7 giây mỗi lần gọi; nay giới hạn theo số trang của tài liệu.</li>
