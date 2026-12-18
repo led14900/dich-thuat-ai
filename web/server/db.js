@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- Sổ cái: mọi thay đổi số dư đều có một dòng ở đây.
--- kind: signup_bonus | admin_adjust | topup | charge | refund
--- Tổng đã tiêu của một user = SUM(jobs.cost_micro): chargeUnit cộng đúng số trừ trong sổ cái vào jobs.cost_micro.
+-- kind: signup_bonus | admin_adjust | topup | charge | cabin | refund
+-- Tiền dịch tài liệu = SUM(jobs.cost_micro); tiền Cabin sau hoàn = SUM(cabin_sessions.charged_micro).
 CREATE TABLE IF NOT EXISTS ledger (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id             INTEGER NOT NULL REFERENCES users(id),
@@ -144,6 +144,13 @@ const DEFAULT_SETTINGS = {
   topup_min_vnd: '20000',
   // Giờ máy chủ giữ bản dịch chờ trình duyệt tải về (và giữ file gốc của job dừng giữa chừng).
   result_ttl_hours: '24',
+  cabin_enabled: '1',
+  cabin_model: 'google/gemini-4-live-translate',
+  cabin_markup: '1',
+  cabin_max_minutes: '60',
+  cabin_max_sessions: '3',
+  cabin_max_sessions_per_user: '1',
+  cabin_idle_seconds: '120',
 };
 
 // Bảng giá model chat của ProxyAI (proxyai.mailpilot.vn/#bang-gia, lấy ngày 16/12/2026),
@@ -247,6 +254,25 @@ function migrate(db) {
     paid_at        TEXT
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS topup_requests_open ON topup_requests(user_id, amount_vnd, id DESC) WHERE payment_id IS NULL');
+
+  // Cabin chỉ lưu thông tin phiên và tiền, không ghi âm, chữ hay token nối lại.
+  db.exec(`CREATE TABLE IF NOT EXISTS cabin_sessions (
+    id                    TEXT PRIMARY KEY,
+    user_id               INTEGER NOT NULL REFERENCES users(id),
+    mode                  TEXT NOT NULL,
+    source                TEXT NOT NULL,
+    model                 TEXT NOT NULL,
+    target_lang           TEXT NOT NULL,
+    started_at            TEXT NOT NULL DEFAULT (datetime('now')),
+    ended_at              TEXT,
+    seconds               INTEGER NOT NULL DEFAULT 0,
+    charged_micro         INTEGER NOT NULL DEFAULT 0,
+    credit_micro_per_min  INTEGER NOT NULL,
+    end_reason            TEXT
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS cabin_sessions_user ON cabin_sessions(user_id, started_at DESC, id DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS cabin_sessions_recent ON cabin_sessions(started_at DESC, id DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS cabin_sessions_open ON cabin_sessions(id) WHERE ended_at IS NULL');
 
   // Mô tả model bản đầu có gạch ngang dài: đổi sang câu thường, chỉ khi admin chưa sửa mô tả.
   const fixDesc = db.prepare('UPDATE models SET description = ? WHERE description = ?');

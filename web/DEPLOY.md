@@ -102,6 +102,27 @@ Bản sao lưu có thể còn tài liệu của khách chưa tới hạn xoá v�
 `.env`: `NEXTAUTH_URL=http://localhost:3100`, `DEV_LOGIN=1`, chạy `npm run dev` + `npm run worker` trong `web/` → trang đăng nhập có ô nhập email bất kỳ. Chỉ hoạt động khi `NEXTAUTH_URL` là localhost.
 Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010` và `AI_BASE_URL=http://127.0.0.1:4010/v1`.
 
+## Dịch Cabin trực tiếp trên web
+
+**Triển khai:** vẫn dùng lệnh cập nhật bản mới ở trên. Web chạy `node server.js`, không dùng `next start` vì cần nhận WebSocket tại `/api/cabin/ws` cùng cổng với Next. Giữ nguyên `localhost:3100` → cổng `3000` trong container và Cloudflare Tunnel. Nếu có proxy khác ở giữa, phải chuyển tiếp WebSocket Upgrade, cookie và Origin. Chỉ chạy **một tiến trình web** trên mỗi database: danh sách phiên trong RAM dùng chung với API quản trị. Worker vẫn chạy riêng.
+
+- Kiểm tra `web/.env`: `NEXTAUTH_URL=https://dich.airender.vn`, `AI_BASE_URL=https://par.airender.vn/v1`, `AI_API_KEY` có quyền Live và đủ ngân sách. Đổi khoá bằng `setup-env.ps1`. Không đưa khoá vào biến `NEXT_PUBLIC_*`, URL hay trình duyệt. Không bật `DEV_LOGIN` hoặc đặt `CABIN_UPSTREAM_URL` trên máy thật.
+- **Quản trị → Cabin**: mặc định bật, model `google/gemini-4-live-translate`, hệ số giá 1, tối đa 3 phiên toàn hệ thống, 1 phiên/tài khoản, 60 phút/phiên, dừng sau 120 giây không nhận audio. Chừa đủ hạn mức kết nối của khoá cho cả worker. Tắt tính năng để chặn phiên mới; muốn kết thúc ngay phiên đang chạy, dùng nút Dừng.
+- Giá lấy từ `/v1/live/models` (cache 10 phút trong RAM). Nếu lỗi, dùng bảng giá gần nhất; chưa có giá thì không mở phiên. Thu trước từng phút từ `setup_complete`, kể cả thời gian nối lại. Chốt theo khối 10 giây, hoàn phần dư. Máy chủ chỉ lưu thông tin phiên và sổ credit, không lưu âm thanh hay nội dung lời nói.
+- Khi cập nhật, nên đợi hết phiên. `SIGTERM` chốt và hoàn tiền trước khi thoát (giới hạn 10 giây). Nếu web bị tắt đột ngột, lần khởi động sau đánh dấu phiên treo là `disconnect`, không hoàn phút đã trả.
+
+**Dò ProxyAI trên Airender** (có tính phí): dùng đoạn tiếng Việt không nhạy cảm, PCM16 LE mono 16 kHz, raw hoặc WAV. Với Node.js 22.13+ và các gói của `web/` đã cài, chạy trong PowerShell:
+
+```powershell
+cd C:\dich-thuat-ai\web
+ffmpeg -i C:\mau\goc.wav -t 10 -ac 1 -ar 16000 -f s16le "$env:TEMP\cabin.pcm"
+node scripts/probe-live.js "$env:TEMP\cabin.pcm"
+```
+
+Đã có file đúng định dạng thì bỏ qua bước `ffmpeg`. Probe đọc `web/.env`, in bảng model, gửi tối đa 10 giây sang phiên dịch đích `en`, gửi `media_end` rồi đợi 5 giây. Kiểm tra `transcription.text`, `finished`, các khung sau `media_end` và mã đóng. Đầu ra đã rút gọn `data` và che khoá/token nhưng **có lời nói**, không đưa vào repo hay log công khai.
+
+**Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production cổng 3231–3232, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only` và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
+
 ## Nạp tiền tự động qua SePay
 
 Khách vào **Credit** → chọn số tiền → hiện mã VietQR (số tiền + nội dung `DICH000012` điền sẵn) → chuyển khoản → SePay báo webhook → credit được cộng sau vài giây, trang tự báo "Đã nhận tiền".

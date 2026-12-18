@@ -27,4 +27,4 @@ ENV NODE_ENV=production DATA_DIR=/data
 VOLUME /data
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["node", "--disable-warning=ExperimentalWarning", "node_modules/next/dist/bin/next", "start", "-p", "3000", "-H", "0.0.0.0"]
+CMD ["node", "server.js"]

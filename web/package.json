@@ -4,9 +4,9 @@
   "private": true,
   "description": "Dịch AI — dịch vụ dịch tài liệu trả theo credit (dich.airender.vn)",
   "scripts": {
-    "dev": "next dev -p 3100",
+    "dev": "node server.js --dev",
     "build": "next build",
-    "start": "next start -p 3100",
+    "start": "node server.js",
     "worker": "node --disable-warning=ExperimentalWarning worker/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },

@@ -1,0 +1,74 @@
+/** Giá thật do ProxyAI báo. Không dùng một giá mặc định khi không lấy được bảng giá. */
+const { MICRO } = require('../db');
+const { CABIN_LANGUAGES } = require('./protocol');
+
+const TTL = 10 * 60 * 1000;
+// Route Next được bundle riêng với server.js: dùng chung cache và cả lần tải đang chờ.
+const cache = globalThis[Symbol.for('dichai.cabin.models')] ??= new Map();
+
+function liveUrl() {
+  const override = process.env.CABIN_UPSTREAM_URL;
+  const base = process.env.AI_BASE_URL;
+  if (!override && !base) throw new Error('Thiếu cấu hình Live');
+  const url = new URL(override || `${base.replace(/\/+$/, '')}/live`);
+  url.protocol = url.protocol.replace(/^http/, 'ws');
+  if (!['ws:', 'wss:'].includes(url.protocol)) throw new Error('URL Live không hợp lệ');
+  return url.href.replace(/\/+$/, '');
+}
+
+function authHeaders() {
+  if (!process.env.AI_API_KEY) throw new Error('Thiếu khoá Live');
+  return { Authorization: `Bearer ${process.env.AI_API_KEY}` };
+}
+
+async function fetchModels(url) {
+  const response = await fetch(`${url.replace(/^ws/, 'http')}/models`, {
+    headers: authHeaders(), signal: AbortSignal.timeout(8000), cache: 'no-store', redirect: 'error',
+  });
+  if (!response.ok) throw new Error('Không lấy được giá Live');
+  const body = await response.json();
+  const models = body.data ?? body.models ?? body;
+  if (!Array.isArray(models) || !models.length || models.some(m => typeof m?.id !== 'string')) {
+    throw new Error('Bảng giá Live không hợp lệ');
+  }
+  return models;
+}
+
+async function liveModels() {
+  const url = liveUrl();
+  if (!cache.has(url)) cache.set(url, {});
+  const entry = cache.get(url);
+  if (entry.expires > Date.now()) return entry.models;
+  if (!entry.loading) {
+    entry.loading = fetchModels(url).then(models => {
+      entry.models = models;
+      entry.expires = Date.now() + TTL;
+      return models;
+    }).catch(err => {
+      if (!entry.models) throw err;
+      return entry.models;
+    }).finally(() => { entry.loading = null; });
+  }
+  return entry.loading;
+}
+
+function options(list, key) {
+  if (!Array.isArray(list)) return [];
+  return list.map(o => typeof o === 'string' ? o : o?.[key]).filter(o => typeof o === 'string' && o);
+}
+
+/** Chốt cùng một đơn giá và tập lựa chọn cho /config và cho relay. */
+function quote(models, settings) {
+  const model = models.find(m => m.id === settings.cabin_model && m.kind === 'translate');
+  const usd = model?.usd_per_minute;
+  if (typeof usd !== 'number' && typeof usd !== 'string') return null;
+  const price = Math.round(Number(usd) * Number(settings.cabin_markup) * MICRO);
+  if (!(price > 0) || !Number.isSafeInteger(price * 360)) return null;
+  const voices = options(model.options?.voices, 'name');
+  const codes = options(model.options?.languages, 'code');
+  const languages = model.options?.languages == null ? CABIN_LANGUAGES :
+    CABIN_LANGUAGES.filter(([code]) => codes.includes(code));
+  return { credit_micro_per_min: price, voices, languages };
+}
+
+module.exports = { liveUrl, authHeaders, liveModels, quote };
