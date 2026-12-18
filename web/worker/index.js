@@ -48,9 +48,9 @@ function intEnv(name, def, min, max) {
 }
 const JOB_CONCURRENCY = intEnv('WORKER_JOB_CONCURRENCY', 2, 1, 32);
 const UNIT_CONCURRENCY = intEnv('WORKER_UNIT_CONCURRENCY', 3, 1, 32);
-// Trần token ra cho mỗi lượt gọi AI (tuỳ chọn). Không đặt thì dùng mặc định của lib (65535, đủ cho trang dày nhất).
-// Đặt thấp hơn để giới hạn chi phí tối đa của một trang, qua đó giới hạn mức âm khi khách hết credit giữa chừng.
-const MAX_OUTPUT_TOKENS = intEnv('WORKER_MAX_OUTPUT_TOKENS', 0, 0, 1_000_000);
+// Trần token ra cho mỗi lượt gọi AI. Mặc định 16384: đo thực tế trang A4 dày nhất (bảng, công thức) chỉ tới
+// ~1,6–3,6k token kể cả suy nghĩ, nên trần này chỉ chặn model chạy lặp tốn tiền. 0 = dùng mặc định của lib (65535).
+const MAX_OUTPUT_TOKENS = intEnv('WORKER_MAX_OUTPUT_TOKENS', 16384, 0, 1_000_000);
 // "omit": không gửi tham số (proxy/model không nhận reasoning_effort). Giá trị khác, kể cả "none"
 // (tắt suy nghĩ ở Gemini 2.5/3), gửi nguyên: bỏ trường đi thì model lại suy nghĩ ở mức mặc định, tốn hơn.
 const REASONING_EFFORT = (process.env.AI_REASONING_EFFORT || 'low').trim().toLowerCase();
@@ -86,7 +86,8 @@ function sniffImageMime(buf) {
 /**
  * Model Gemini 3/4 luôn suy nghĩ và token suy nghĩ tính vào token ra — tức
  * là vào tiền của khách. Dịch không cần suy luận sâu nên hạ xuống "low".
- * Proxy bỏ qua tham số này với model không hỗ trợ (nó tự đổi sang mức gần nhất).
+ * Đừng đặt "minimal": model GPT trả lỗi 400 với mức này (chỉ nhận low trở lên); đo thực tế
+ * model Gemini mặc định cũng không tốn token suy nghĩ ở "low" nên "minimal" không rẻ hơn.
  */
 class ProxyProvider extends OpenAICompatibleProvider {
   _buildBaseChatBody(messages) {
