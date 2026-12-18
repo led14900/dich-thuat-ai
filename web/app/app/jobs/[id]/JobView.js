@@ -7,6 +7,7 @@ import { parseLive } from '@/components/liveText';
 import { knownDone, mergeUnits, liveHave, mergeLive } from '@/components/jobDelta';
 import { Spinner, IconDownload, IconFile, IconBack } from '@/components/Icons';
 import { getDoc, putDocIfNewer, deleteDoc, askPersist, saveBlob } from '@/components/localDocs';
+import { isCompleteDoc } from '@/components/docRank';
 import { credit, num, dt, usd, parseUtc, STATUS, KIND, MODE_LABEL } from '@/components/format';
 
 const isActive = (s) => s === 'queued' || s === 'running';
@@ -171,7 +172,8 @@ export default function JobView({ id }) {
     } catch (e) {
       // Tab khác có thể đã lưu xong rồi máy chủ xoá bản gốc: dùng bản trong trình duyệt nếu đủ.
       const other = await getDoc(uid, j.id).catch(() => null);
-      if (other && other.units_done >= j.units_done) doc = other;
+      // Cùng trạng thái mới dùng: units_done đếm cả phần lỗi, bản "failed" không thay được bản "done".
+      if (other && other.units_done >= j.units_done && other.status === j.status) doc = other;
       else {
         if (current()) {
           setStoreErr(purged
@@ -188,7 +190,7 @@ export default function JobView({ id }) {
     setStoreErr('');
     setLocal(doc);
     // Chỉ báo máy chủ xoá khi bản vừa lưu có đủ mọi trang máy chủ đang giữ.
-    if (!purged && j.status === 'done' && doc.units_done >= j.units_done) await purgeServer();
+    if (!purged && j.status === 'done' && isCompleteDoc(doc) && doc.units_done >= j.units_done) await purgeServer();
   }, []);
 
   async function removeLocal() {

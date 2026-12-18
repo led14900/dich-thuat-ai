@@ -1,6 +1,7 @@
 import { handler, requireAdmin, json } from '@/server/session';
 import { getDb, tx } from '@/server/db';
 import { listModels } from '@/server/billing';
+import { pickUsage } from '@/server/admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,8 @@ export const POST = handler(async () => {
   } catch {
     return json({ error: 'Không kết nối được proxy AI' }, 502);
   }
-  if (!mr.ok) return json({ error: `Proxy trả lỗi ${mr.status}: ${(await mr.text()).slice(0, 300)}` }, 502);
+  // Không chép thân lỗi của proxy ra trình duyệt (có thể chứa thông tin nội bộ của proxy).
+  if (!mr.ok) return json({ error: `Proxy AI trả lỗi ${mr.status}` }, 502);
   let data;
   try {
     data = await mr.json();
@@ -56,7 +58,9 @@ export const POST = handler(async () => {
     // Proxy/CDN trả trang HTML lỗi kèm mã 200: báo lỗi proxy, không phải lỗi máy chủ của site.
     return json({ error: 'Proxy AI trả về dữ liệu không đọc được' }, 502);
   }
-  const ids = (data?.data || []).map(m => m.id).filter(id => /^(google|codex)\//.test(id));
+  if (!Array.isArray(data?.data)) return json({ error: 'Proxy AI trả về danh sách model sai định dạng' }, 502);
+  const list = data.data.filter(m => typeof m?.id === 'string');
+  const ids = list.map(m => m.id).filter(id => /^(google|codex)\//.test(id));
   // Bỏ model ảnh / video / nhạc / giọng nói — không dùng để dịch văn bản.
   const chatIds = ids.filter(id => !/image|banana|imagen|veo|lyria|tts|live|transcribe|embedding|music|video|audio/i.test(id));
   const ins = getDb().prepare('INSERT OR IGNORE INTO models(id, label, enabled, sort_order) VALUES (?, ?, 0, 200)');
@@ -66,7 +70,7 @@ export const POST = handler(async () => {
     `UPDATE models SET input_price_per_m = ?, output_price_per_m = ?
      WHERE id = ? AND enabled = 0 AND input_price_per_m = 0 AND output_price_per_m = 0`
   );
-  const byId = Object.fromEntries((data?.data || []).map(m => [m.id, m]));
+  const byId = Object.fromEntries(list.map(m => [m.id, m]));
   let added = 0, priced = 0;
   // Một transaction: lỗi giữa chừng không để lại danh sách thêm dở.
   tx(() => {
@@ -76,7 +80,8 @@ export const POST = handler(async () => {
       if (p) priced += Number(setPrice.run(p.input, p.output, id).changes);
     }
   });
+  // Chỉ trả các con số hạn mức / đã dùng, không trả nguyên phản hồi /key của proxy về trình duyệt.
   let key = null;
-  if (kr && kr.ok) key = await kr.json().catch(() => null);
+  if (kr && kr.ok) key = pickUsage(await kr.json().catch(() => null));
   return json({ ok: true, added, priced, total: chatIds.length, key, models: listModels() });
 });

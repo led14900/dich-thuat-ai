@@ -21,7 +21,9 @@ export const GET = handler(async (req) => {
     // Chốt tỷ giá cho mã QR này: số credit báo ở đây là số được cộng khi tiền về đúng số tiền.
     const quote = createTopupRequest(u.id, amount);
     return json({ ...info, vnd_per_credit: quote.vnd_per_credit, amount, qr: qrUrl(info, amount),
-      credit: amount / quote.vnd_per_credit, request_id: quote.id });
+      credit: amount / quote.vnd_per_credit, request_id: quote.id,
+      // Tạo lại QR cùng số tiền thì dùng lại yêu cầu cũ: khoản khác đã về từ trước không được báo như tiền mới.
+      other_micro: topupStatus(u.id, quote.id)?.other_micro || 0 });
   }
   return json(info);
 });

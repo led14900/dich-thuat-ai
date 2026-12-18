@@ -157,20 +157,16 @@ function Switch({ on, onClick, disabled, label, title }) {
   );
 }
 
-/** Thông tin khoá API từ nhà cung cấp (VD OpenRouter /key): chỉ hiện hạn mức và đã dùng, không in nguyên đối tượng. */
+/** Hạn mức và số đã dùng của khoá API (máy chủ đã rút gọn bằng pickUsage trong server/admin.js). */
 export function keySummary(k) {
-  const x = k?.data || k;
-  if (!x || typeof x !== 'object') return '';
+  if (!k || typeof k !== 'object') return '';
   const parts = [];
-  const u = x.usage;
-  if (u && typeof u === 'object') {
-    // Gateway par.airender.vn: usage = { today: { usd, requests }, month: {...}, total: {...} }.
-    if (u.today?.usd != null) parts.push(`hôm nay ${usdNum(u.today.usd)} (${Number(u.today.requests) || 0} lượt)`);
-    if (u.month?.usd != null) parts.push(`tháng này ${usdNum(u.month.usd)}`);
-  } else if (u != null) parts.push(`đã dùng ${usdNum(u)}`); // OpenRouter: usage là một số
-  if (x.limit != null && typeof x.limit !== 'object') parts.push(`hạn mức ${usdNum(x.limit)}`);
-  if (x.limit_remaining != null) parts.push(`còn ${usdNum(x.limit_remaining)}`);
-  if (x.balance != null && typeof x.balance !== 'object') parts.push(`số dư ${usdNum(x.balance)}`);
+  if (k.todayUsd != null) parts.push(`hôm nay ${usdNum(k.todayUsd)}${k.todayRequests != null ? ` (${k.todayRequests} lượt)` : ''}`);
+  if (k.monthUsd != null) parts.push(`tháng này ${usdNum(k.monthUsd)}`);
+  if (k.todayUsd == null && k.monthUsd == null && k.totalUsd != null) parts.push(`đã dùng ${usdNum(k.totalUsd)}`);
+  if (k.limitUsd != null) parts.push(`hạn mức ${usdNum(k.limitUsd)}`);
+  if (k.remainingUsd != null) parts.push(`còn ${usdNum(k.remainingUsd)}`);
+  if (k.balanceUsd != null) parts.push(`số dư ${usdNum(k.balanceUsd)}`);
   return parts.length ? ` Khoá API: ${parts.join(', ')}.` : '';
 }
 const usdNum = (n) => (Number.isFinite(Number(n)) ? '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '?');

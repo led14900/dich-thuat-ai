@@ -74,6 +74,17 @@ test('delta: đọc danh sách trang và phần chữ hiện dần', () => {
   const { parseIdxRanges, parseHave, liveDelta } = require('../server/delta');
   assert.deepStrictEqual([...parseIdxRanges('0-3,7,x,9-8')], [0, 1, 2, 3, 7]);
   assert.strictEqual(parseIdxRanges(null).size, 0);
+  // Kẹp theo số trang của job.
+  assert.deepStrictEqual([...parseIdxRanges('0-99,200', 3)], [0, 1, 2]);
+  assert.strictEqual(parseIdxRanges('0-3', 0).size, 0);
+  // Chuỗi lặp lại một khoảng lớn (DoS): phải trả về ngay.
+  const evil = Array(2500).fill('0-99998').join(',');
+  let t0 = Date.now();
+  assert.strictEqual(parseIdxRanges(evil).size, 99_999);
+  assert.ok(Date.now() - t0 < 500, `quá chậm: ${Date.now() - t0} ms`);
+  t0 = Date.now();
+  assert.strictEqual(parseIdxRanges(evil, 40).size, 40);
+  assert.ok(Date.now() - t0 < 50, `quá chậm: ${Date.now() - t0} ms`);
   const have = parseHave('2.abc.5,bad,3.zz.1');
   assert.deepStrictEqual(have.get(2), { id: 'abc', len: 5 });
   const row = { idx: 2, live_stage: 'translate', live_id: 'abc', live_text: 'Hello world' };

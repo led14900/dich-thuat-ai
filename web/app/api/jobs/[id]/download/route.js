@@ -4,6 +4,7 @@ import { Readable } from 'stream';
 import { handler, requireUser, json } from '@/server/session';
 import { getJobForUser } from '@/server/ingest';
 import { jobDir } from '@/server/db';
+import { downloadName, contentDisposition } from '@/server/filename';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +22,8 @@ export const GET = handler(async (req, { params }) => {
   const format = new URL(req.url).searchParams.get('format') === 'md' ? 'md' : 'docx';
   const [file, type] = TYPES[format];
   const full = path.join(jobDir(job.id), file);
-  const base = (job.file_name || 'ban-dich').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '')
-    .trim().replace(/^\.+|\.+$/g, '').slice(0, 80) || 'ban-dich';
-  const name = `${base} - ${job.target_lang}.${format}`;
+  // Dựng header trước khi mở file: lỗi ở đây không để lại file handle chưa đóng.
+  const disposition = contentDisposition(downloadName(job.file_name, job.target_lang, format), `ban-dich.${format}`);
   // Mở file MỘT lần rồi lấy kích thước và stream từ chính handle đó: worker có thể thay file (rename)
   // hoặc purge xoá thư mục giữa các bước; file đã mở vẫn đọc trọn, Content-Length khớp nội dung.
   let fh;
@@ -45,7 +45,7 @@ export const GET = handler(async (req, { params }) => {
     headers: {
       'Content-Length': String(size),
       'Content-Type': type,
-      'Content-Disposition': `attachment; filename="ban-dich.${format}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Content-Disposition': disposition,
       'Cache-Control': 'private, no-store',
     },
   });

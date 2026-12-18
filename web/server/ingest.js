@@ -325,4 +325,4 @@ function getJobForUser(jobId, userId, isAdmin = false) {
   return job;
 }
 
-module.exports = { createJob, getJobForUser, chunkMarkdown, LANGUAGES, MODES, UserError };
+module.exports = { createJob, getJobForUser, chunkMarkdown, LANGUAGES, MODES, UserError, MAX_ACTIVE_JOBS };

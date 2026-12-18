@@ -36,6 +36,8 @@ function _applyLedger(d, { userId, kind, amountMicro, jobId = null, note = null,
   const user = d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(userId);
   if (!user) throw new Error('Không tìm thấy người dùng');
   const after = user.balance_micro + amountMicro;
+  // Số không an toàn (1e10 credit, NaN…) làm sai lệch số dư mà không báo lỗi.
+  if (!Number.isSafeInteger(amountMicro) || !Number.isSafeInteger(after)) throw new Error('Số tiền không hợp lệ');
   // Chỉ chặn khoản TRỪ làm số dư âm. Khoản cộng cho tài khoản đang âm (trả dần dư nợ) luôn hợp lệ.
   if (amountMicro < 0 && after < 0 && !allowNegative) {
     throw new Error('Số dư không đủ');
@@ -81,15 +83,18 @@ function getUserByEmail(email) {
 
 /** Admin cộng (+) hoặc trừ (−) credit. */
 function adminAdjust(userId, amountMicro, note, adminEmail, opId = null) {
-  if (!Number.isFinite(amountMicro) || amountMicro === 0) throw new Error('Số credit không hợp lệ');
+  if (!Number.isSafeInteger(amountMicro) || amountMicro === 0) throw new Error('Số credit không hợp lệ');
   // opId: mã thao tác do trình duyệt tạo. Mất mạng rồi bấm lại cùng thao tác thì không cộng/trừ lần hai.
-  const ref = opId && /^[\w-]{8,64}$/.test(opId) ? `admin:${opId}` : null;
+  // Mã sai định dạng thì từ chối (bỏ qua mã sẽ khiến bấm lại bị cộng/trừ hai lần).
+  if (opId && !/^[\w-]{8,64}$/.test(opId)) throw new Error('Mã thao tác không hợp lệ');
+  const ref = opId ? `admin:${opId}` : null;
   return tx((d) => {
     if (ref) {
       const prev = d.prepare('SELECT user_id, amount_micro, balance_after_micro FROM ledger WHERE ref = ?').get(ref);
       if (prev) {
         if (prev.user_id !== userId || prev.amount_micro !== amountMicro) throw new Error('Mã thao tác đã dùng cho điều chỉnh khác');
-        return prev.balance_after_micro;
+        // Gửi lại thao tác đã ghi: trả số dư hiện tại (có thể đã có giao dịch khác xen giữa), không phải số dư lúc đó.
+        return d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(userId).balance_micro;
       }
     }
     return _applyLedger(d, { userId, kind: 'admin_adjust', amountMicro, note: note || null, ref, createdBy: adminEmail });
@@ -158,20 +163,29 @@ function getModel(id) {
   return getDb().prepare('SELECT * FROM models WHERE id = ?').get(id);
 }
 
+/** Cờ bật/tắt: chỉ nhận boolean, 0/1 hoặc chuỗi '0'/'1'/'true'/'false' (không ép theo truthiness: '0' không thành bật). */
+function flag(v, name) {
+  if (v == null || v === false || v === 0 || v === '0' || v === 'false') return 0;
+  if (v === true || v === 1 || v === '1' || v === 'true') return 1;
+  throw new Error(`Giá trị ${name} không hợp lệ`);
+}
+
 function saveModel(m) {
+  const vision = flag(m.vision, 'vision');
+  const enabled = flag(m.enabled, 'enabled');
   const inP = Number(m.input_price_per_m);
   const outP = Number(m.output_price_per_m);
   if (!/^[a-z0-9]+\/[\w.\-:()]+$/i.test(m.id || '')) throw new Error('Model ID phải có tiền tố, VD google/gemini-3.8-flash');
   if (!Number.isFinite(inP) || !Number.isFinite(outP) || inP < 0 || outP < 0) throw new Error('Giá không hợp lệ');
   // Bật model giá 0 = cho dịch miễn phí bằng tiền của bạn. Chặn để tránh nhầm.
-  if (m.enabled && (inP <= 0 || outP <= 0)) throw new Error(`Nhập giá vào/ra lớn hơn 0 trước khi bật ${m.id}`);
+  if (enabled && (inP <= 0 || outP <= 0)) throw new Error(`Nhập giá vào/ra lớn hơn 0 trước khi bật ${m.id}`);
   getDb().prepare(
     `INSERT INTO models(id, label, description, input_price_per_m, output_price_per_m, vision, enabled, sort_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET label = excluded.label, description = excluded.description,
        input_price_per_m = excluded.input_price_per_m, output_price_per_m = excluded.output_price_per_m,
        vision = excluded.vision, enabled = excluded.enabled, sort_order = excluded.sort_order`
-  ).run(m.id, m.label || m.id, m.description || null, inP, outP, m.vision ? 1 : 0, m.enabled ? 1 : 0, sortOrderOf(m.sort_order));
+  ).run(m.id, m.label || m.id, m.description || null, inP, outP, vision, enabled, sortOrderOf(m.sort_order));
   // Admin thêm lại model đã xoá: bỏ khỏi danh sách "đã xoá" để bảng giá mới được cập nhật nó như thường.
   forgetDeleted(m.id);
 }

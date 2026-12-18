@@ -15,7 +15,7 @@ export const GET = handler(async (req, { params }) => {
   // (Dịch tiếp chỉ đưa trang lỗi/chưa dịch về hàng đợi; máy chủ xoá nội dung thì content_purged_at được đặt),
   // nên chỉ gửi lại phần đổi: tránh tải lại toàn bộ Markdown mỗi khi xong thêm một trang ở tài liệu dài.
   // Trang bỏ qua có same: 1 (không có markdown/sections_json). Không có known thì trả đầy đủ như trước.
-  const known = job.content_purged_at ? new Set() : parseIdxRanges(new URL(req.url).searchParams.get('known'));
+  const known = job.content_purged_at ? new Set() : parseIdxRanges(new URL(req.url).searchParams.get('known'), job.units_total);
   const units = getDb().prepare(
     `SELECT idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error
      FROM job_units WHERE job_id = ? ORDER BY idx`

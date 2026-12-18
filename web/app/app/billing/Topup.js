@@ -70,7 +70,8 @@ export default function Topup({ onPaid, email }) {
     let alive = true, timer, fails = 0, inFlight = false;
     const started = Date.now();
     const schedule = (ms) => { clearTimeout(timer); if (alive && !document.hidden) timer = setTimeout(check, ms); };
-    let otherSeen = 0;
+    // Khoản khác đã về trước khi hiện QR này (máy chủ trả kèm lúc tạo QR) thì không báo lại.
+    let otherSeen = Number(qr.other_micro) || 0;
     // Số dư và lịch sử ở trang Credit lấy từ /api/me: tải lại khi có tiền về.
     // force: lúc đã nhận đúng tiền thì QR vừa đóng (vòng hỏi này đã dừng) nhưng vẫn phải cập nhật số dư.
     const refreshMe = async (force) => {

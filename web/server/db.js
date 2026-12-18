@@ -315,6 +315,8 @@ function getDb() {
   // Chỉ gán biến dùng chung khi khởi tạo xong: lỗi giữa chừng thì lần gọi sau làm lại từ đầu.
   const conn = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
   try {
+    // lower() của SQLite chỉ đổi chữ ASCII ('ĐẶNG' → 'ĐẶng'): tìm kiếm trong trang quản trị dùng ulower().
+    conn.function('ulower', { deterministic: true }, v => (v == null ? null : String(v).normalize('NFC').toLowerCase()));
     conn.exec('PRAGMA busy_timeout = 5000;');
     conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     // Web và worker cùng khởi động trên database mới: khoá ghi trước khi đọc schema rồi nâng cấp,
@@ -368,4 +370,10 @@ function jobDir(jobId) {
   return path.join(DATA_DIR, 'jobs', String(jobId));
 }
 
-module.exports = { getDb, tx, getSetting, setSetting, jobDir, DATA_DIR, MICRO, DEFAULT_SETTINGS };
+/**
+ * Đầu ngày hôm nay theo giờ Việt Nam (UTC+7), ở dạng giờ UTC như cột created_at.
+ * datetime('now', 'start of day') là đầu ngày UTC, tức 07:00 sáng giờ Việt Nam.
+ */
+const VN_TODAY = "datetime('now', '+7 hours', 'start of day', '-7 hours')";
+
+module.exports = { VN_TODAY, getDb, tx, getSetting, setSetting, jobDir, DATA_DIR, MICRO, DEFAULT_SETTINGS };

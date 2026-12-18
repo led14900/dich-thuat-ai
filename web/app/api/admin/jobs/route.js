@@ -1,5 +1,6 @@
 import { handler, requireAdmin, json } from '@/server/session';
-import { getDb } from '@/server/db';
+import { getDb, VN_TODAY } from '@/server/db';
+import { searchPattern } from '@/server/admin';
 import { pageArgs } from '@/server/paging';
 
 export const dynamic = 'force-dynamic';
@@ -17,13 +18,13 @@ export const GET = handler(async (req) => {
   await requireAdmin();
   const { page, size, offset } = pageArgs(req, { size: 50 });
   const sp = new URL(req.url).searchParams;
-  const raw = (sp.get('q') || '').trim().toLowerCase();
+  const like = searchPattern(sp.get('q'));
   const conds = [];
   const st = STATUS_FILTER[sp.get('status')] ?? '';
   if (st) conds.push(st);
-  if (raw) conds.push("(lower(u.email) LIKE :q ESCAPE '\\' OR lower(COALESCE(j.file_name, '')) LIKE :q ESCAPE '\\')");
+  if (like) conds.push("(ulower(u.email) LIKE :q ESCAPE '\\' OR ulower(COALESCE(j.file_name, '')) LIKE :q ESCAPE '\\')");
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-  const params = raw ? { q: `%${raw.replace(/[\\%_]/g, '\\$&')}%` } : {};
+  const params = like ? { q: like } : {};
   const db = getDb();
   const jobs = db.prepare(
     `SELECT j.id, u.email, j.kind, j.status, j.file_name, j.model_id, j.mode, j.source_lang, j.target_lang,
@@ -37,7 +38,7 @@ export const GET = handler(async (req) => {
   // Số liệu đầu trang: đếm theo trạng thái (cho các nút lọc), hôm nay, 30 ngày, và theo model 30 ngày.
   const byStatus = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM jobs GROUP BY status').all().map(r => [r.status, r.n]));
   const stats = db.prepare(
-    `SELECT SUM(created_at >= datetime('now', 'start of day')) AS today,
+    `SELECT SUM(created_at >= ${VN_TODAY}) AS today,
        SUM(status = 'failed' AND created_at >= datetime('now', '-1 day')) AS failed_day,
        COALESCE(SUM(CASE WHEN created_at >= datetime('now', '-30 days') THEN cost_micro END), 0) AS month_cost,
        COALESCE(SUM(CASE WHEN created_at >= datetime('now', '-30 days') THEN units_done END), 0) AS month_units,

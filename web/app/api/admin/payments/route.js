@@ -1,5 +1,5 @@
 import { handler, requireAdmin, json } from '@/server/session';
-import { getDb } from '@/server/db';
+import { getDb, VN_TODAY } from '@/server/db';
 import { assignPayment } from '@/server/payments';
 import { pageArgs } from '@/server/paging';
 
@@ -24,7 +24,7 @@ export const GET = handler(async (req) => {
        SUM(status = 'matched') AS n,
        COALESCE(SUM(CASE WHEN status = 'matched' AND created_at >= datetime('now', '-30 days') THEN amount_vnd END), 0) AS month_vnd,
        SUM(status = 'matched' AND created_at >= datetime('now', '-30 days')) AS month_n,
-       COALESCE(SUM(CASE WHEN status = 'matched' AND created_at >= datetime('now', 'start of day') THEN amount_vnd END), 0) AS today_vnd,
+       COALESCE(SUM(CASE WHEN status = 'matched' AND created_at >= ${VN_TODAY} THEN amount_vnd END), 0) AS today_vnd,
        COALESCE(SUM(CASE WHEN status = 'matched' THEN credit_micro END), 0) AS credit_micro,
        SUM(status = 'unmatched') AS unmatched, SUM(status = 'ignored') AS ignored, COUNT(*) AS all_n
      FROM payments`

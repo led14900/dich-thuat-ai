@@ -3,7 +3,7 @@ const CredentialsProvider = require('next-auth/providers/credentials').default;
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { upsertUserOnLogin, getUserByEmail, isAdminEmail } = require('./billing');
+const { upsertUserOnLogin, isAdminEmail } = require('./billing');
 const { DATA_DIR } = require('./db');
 
 /**
@@ -83,12 +83,10 @@ const authOptions = {
       const u = upsertUserOnLogin({ email: user.email, name: user.name, image: user.image });
       return !u.is_blocked;
     },
+    // Máy chủ luôn tra lại user theo email (server/session.js sessionUser), không đọc id từ phiên:
+    // không truy vấn DB ở đây cho mỗi request.
     async session({ session }) {
-      if (session?.user?.email) {
-        const u = getUserByEmail(session.user.email);
-        session.user.id = u?.id;
-        session.user.isAdmin = isAdminEmail(session.user.email);
-      }
+      if (session?.user?.email) session.user.isAdmin = isAdminEmail(session.user.email);
       return session;
     },
   },

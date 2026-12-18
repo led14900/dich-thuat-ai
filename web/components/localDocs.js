@@ -4,6 +4,8 @@
  * (mỗi user một database "dichai-u<id>"). Máy chủ xoá bản dịch sau khi lưu xong ở đây.
  * Bản ghi: { id, file_name, kind, mode, target_lang, units, docx: Blob, md: Blob, saved_at }
  */
+import { shouldReplaceDoc } from './docRank';
+
 const STORE = 'docs';
 
 function open(userId) {
@@ -61,7 +63,8 @@ export async function putDocIfNewer(userId, doc) {
     const g = s.get(rec.id);
     g.onsuccess = () => {
       const cur = g.result;
-      if (cur && cur.units_done > rec.units_done) kept = cur;
+      // Bản đang có tốt hơn (nhiều phần dịch xong hơn, hoặc bằng nhau mà đã hoàn tất) thì giữ.
+      if (!shouldReplaceDoc(cur, rec)) kept = cur;
       else s.put(rec);
     };
     return g;

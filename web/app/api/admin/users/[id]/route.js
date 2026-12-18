@@ -22,7 +22,11 @@ export const POST = handler(async (req, { params }) => {
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: 'Yêu cầu không hợp lệ' }, 400);
   if (body.action === 'adjust') {
-    const amount = fromCredit(body.credit);
+    // Chỉ nhận số (hoặc chuỗi số): Number(true) = 1, Number([5]) = 5 sẽ thành điều chỉnh ngoài ý muốn.
+    const raw = body.credit;
+    const okType = (typeof raw === 'number' && Number.isFinite(raw)) || (typeof raw === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(raw));
+    const amount = okType ? fromCredit(raw) : NaN;
+    if (!Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > 1e12) return json({ error: 'Số credit không hợp lệ' }, 400);
     try {
       const balance = adminAdjust(Number(id), amount, String(body.note || '').slice(0, 300), admin.email, body.opId ? String(body.opId) : null);
       return json({ ok: true, balance_micro: balance });

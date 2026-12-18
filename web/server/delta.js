@@ -6,17 +6,27 @@
  * Tham số hỏng hay quá dài thì bỏ qua: trả bản đầy đủ như trước, không báo lỗi.
  */
 
-/** "0-3,7" → Set {0,1,2,3,7}; giới hạn để chuỗi lạ không làm máy chủ dựng tập khổng lồ. */
+/**
+ * "0-3,7" → Set {0,1,2,3,7}; giới hạn để chuỗi lạ không làm máy chủ dựng tập khổng lồ.
+ * max: số trang của job (chỉ số hợp lệ 0..max-1). Tổng số bước lặp bị chặn theo max, nên chuỗi lặp lại
+ * cùng một khoảng lớn nhiều lần ("0-99998,0-99998,…") không thể giữ event loop hàng giây.
+ */
 function parseIdxRanges(s, max = 100_000) {
   const out = new Set();
   if (!s || typeof s !== 'string' || s.length > 20_000) return out;
+  max = Math.max(0, Math.min(100_000, Math.floor(Number(max) || 0)));
+  if (max === 0) return out;
+  let budget = max * 2;
   for (const part of s.split(',')) {
     const m = /^(\d{1,6})(?:-(\d{1,6}))?$/.exec(part.trim());
     if (!m) continue;
     const a = Number(m[1]);
-    const b = m[2] === undefined ? a : Number(m[2]);
-    if (b < a || b - a > max) continue;
-    for (let i = a; i <= b && out.size < max; i++) out.add(i);
+    const b = Math.min(m[2] === undefined ? a : Number(m[2]), max - 1);
+    if (b < a) continue;
+    for (let i = a; i <= b; i++) {
+      if (--budget < 0) return out;
+      out.add(i);
+    }
   }
   return out;
 }
