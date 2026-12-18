@@ -31,7 +31,7 @@ function session(client, req, dev, clock) {
   let userId, settings, live, info;
   let ended = false, starting = false, warned = false, awaitingPong = false;
   let started, lastAudio, balance = 0, paid = 0;
-  let startTimer, heartbeat, ticker;
+  let startTimer, heartbeat, ticker, drained;
   const frameTimes = [];
   const text = transcripts(send);
 
@@ -50,7 +50,9 @@ function session(client, req, dev, clock) {
 
   function seconds() {
     if (!paid) return 0;
-    return Math.min(paid * 60, Math.max(1, Math.ceil((clock.now() - started) / 1000)));
+    // Không đội tiền sang khối kế tiếp chỉ vì timer idle chạy trễ vài ms.
+    const cutoff = Math.min(clock.now(), lastAudio + settings.cabin_idle_seconds * 1000);
+    return Math.min(paid * 60, Math.max(1, Math.ceil((cutoff - started) / 1000)));
   }
 
   // Cùng một lối ra cho stop, close, lỗi, hết tiền, quản trị và SIGTERM.
@@ -61,7 +63,7 @@ function session(client, req, dev, clock) {
     clock.clearTimeout(ticker);
     clock.clearTimeout(heartbeat);
     release(id);
-    try { live?.close(); } catch { /* vẫn phải chốt tiền */ }
+    try { drained = live?.close(); } catch { /* vẫn phải chốt tiền */ }
     let bill = { seconds: 0, charged_micro: 0, balance_micro: balance };
     if (paid) {
       try {
@@ -93,9 +95,9 @@ function session(client, req, dev, clock) {
 
   function charge() {
     const result = prepay(info, paid + 1);
+    balance = result.balance ?? 0;
     if (result.error) return end(result.error);
     paid++;
-    balance = result.balance;
   }
 
   function status(elapsed) {
@@ -134,6 +136,7 @@ function session(client, req, dev, clock) {
   }
 
   function ready(resumed) {
+    if (client.readyState !== WebSocket.OPEN) return end('disconnect');
     if (!paid) {
       started = lastAudio = clock.now();
       charge();
@@ -218,7 +221,11 @@ function session(client, req, dev, clock) {
     client.resume();
   })).catch(() => end(E.UNAUTHORIZED));
 
-  return end;
+  // Chỉ shutdown cần chờ bắt tay đóng phía Live; chốt tiền vẫn đồng bộ.
+  return function shutdown() {
+    end('disconnect');
+    return drained;
+  };
 }
 
 function createRelay({ dev = false, clock = realClock } = {}) {
@@ -240,8 +247,8 @@ function createRelay({ dev = false, clock = realClock } = {}) {
 
   function shutdown() {
     stopping = true;
-    for (const end of clients.values()) end('disconnect');
-    return new Promise(resolve => wss.close(resolve));
+    const upstreams = Array.from(clients.values(), shutdownSession => shutdownSession());
+    return Promise.all([...upstreams, new Promise(resolve => wss.close(resolve))]);
   }
 
   return { upgrade, shutdown };

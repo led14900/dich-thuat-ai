@@ -85,6 +85,7 @@ beforeEach(async () => {
   auth = await cookie(user.email);
   Object.assign(mock, {
     setups: [], connections: [], pauseSetup: false, rejectSetup: false, modelsError: false, overlapping: false,
+    ignorePing: false,
   });
 });
 
@@ -196,7 +197,7 @@ test('Cabin: chưa thu trước setup_complete, kiểm lại số dư trong tran
   assert.equal(account(user.id).balance_micro, user.balance_micro);
   setBalance(0);
   mock.connections[0].send({ type: 'setup_complete' });
-  await error(c, 'insufficient_credit');
+  assert.equal((await error(c, 'insufficient_credit')).balance_micro, 0);
   assert.equal(account(user.id).balance_micro, 0);
 });
 
@@ -315,6 +316,37 @@ test('Cabin: error rồi đóng 1011, nối lại 3 lần cách 1/2/4 giây rồ
   assert.equal(bill.seconds, 7);
   assert.equal(mock.setups.length, 4);
   assert.equal(mock.overlapping, false);
+});
+
+test('Cabin: ping cả hai phía mỗi 25 giây, mất pong upstream thì dừng và hoàn', async () => {
+  mock.ignorePing = true;
+  const c = await open();
+  const upstreamPing = once(mock.connections[0].ws, 'ping');
+  const clientPing = once(c.ws, 'ping');
+  await clock.advance(25000);
+  await Promise.all([upstreamPing, clientPing]);
+  await clock.advance(25000);
+  const bill = await error(c, 'upstream');
+  assert.equal(bill.seconds, 50);
+  assert.equal(bill.charged_micro, 30667);
+});
+
+test('Cabin: gặp lỗi xác thực 1008 khi đang nối lại, không thử lại hay chuyển thông tin lỗi', async () => {
+  const c = await open();
+  mock.pauseSetup = true;
+  mock.connections[0].ws.close(1011);
+  await c.next('reconnecting');
+  await clock.advance(1000);
+  await until(() => mock.setups.length === 2);
+  const second = mock.connections[1];
+  second.send({ type: 'error', code: 'invalid_api_key', error: 'Chi tiết nhạy cảm' });
+  second.ws.close(1008);
+  const err = await c.next('error');
+  assert.equal(err.code, 'upstream');
+  assert.doesNotMatch(err.message, /nhạy cảm/);
+  assert.equal((await c.next('ended')).reason, 'upstream');
+  await clock.advance(10000);
+  assert.equal(mock.setups.length, 2);
 });
 
 test('Cabin: bỏ qua tình trạng nối lại nếu người dùng dừng trong lúc chờ', async () => {

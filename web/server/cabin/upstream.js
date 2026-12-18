@@ -11,7 +11,7 @@ const MAX_PCM = 5 * CABIN_AUDIO_IN_RATE * 2;
 
 function liveConnection(setup, { guard, ready, receive, reconnecting, failed, clock }) {
   let socket, timer, token;
-  let connected = false, stopped = false, retries = 0;
+  let connected = false, stopped = false, awaitingPong = false, retries = 0;
   const pending = [];
   let bytes = 0;
 
@@ -44,13 +44,10 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
     stopped = true;
     clock.clearTimeout(timer);
     pending.length = 0;
+    if (!socket || socket.readyState === WebSocket.CLOSED) return;
+    const drained = new Promise(resolve => socket.once('close', resolve));
     closeSocket();
-  }
-
-  function retry() {
-    if (retries >= BACKOFF.length) return failed();
-    if (!retries) reconnecting();
-    timer = clock.setTimeout(guard(connect), BACKOFF[retries++]);
+    return drained;
   }
 
   function connect() {
@@ -59,7 +56,9 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
       headers: authHeaders(), handshakeTimeout: 10000, closeTimeout: 1500,
       perMessageDeflate: false, maxPayload: 8 * 1024 * 1024,
     });
-    let goAway = false, errored = false;
+    let goAway = false, errored = false, inUse = false;
+    awaitingPong = false;
+    ws.on('pong', guard(() => { awaitingPong = false; }));
     ws.on('error', guard(() => {
       // ws luôn phát close sau lỗi (kể cả lỗi bắt tay). Không chuyển tiếp err.message.
       errored = true;
@@ -88,10 +87,12 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
           break;
         case 'go_away':
           goAway = true;
+          if (!retries) reconnecting();
           closeSocket();
           break;
         case 'error':
           // ProxyAI gửi error trước mã đóng. Chờ mã thật (1011 có thể nối lại).
+          inUse = m.code === 'session_in_use';
           errored = true;
           connected = false;
           clock.clearTimeout(timer);
@@ -106,13 +107,21 @@ function liveConnection(setup, { guard, ready, receive, reconnecting, failed, cl
       clock.clearTimeout(timer);
       socket = null;
       connected = false;
-      if (goAway || code === 1011 || retries) retry();
-      else failed();
+      // Không thử lại lỗi cấu hình, khoá hoặc kích thước khung với cùng setup.
+      const permanent = [1007, 1008, 1009].includes(code) && !inUse;
+      if (permanent || retries >= BACKOFF.length) return failed();
+      if (!goAway && code !== 1011 && !retries) return failed();
+      if (!goAway && !retries) reconnecting();
+      timer = clock.setTimeout(guard(connect), BACKOFF[retries++]);
     }));
   }
 
   function ping() {
-    if (socket?.readyState === WebSocket.OPEN) socket.ping();
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    // TCP có thể mất đường truyền mà chưa báo close. Không tiếp tục thu phút mới.
+    if (awaitingPong) return socket.terminate();
+    awaitingPong = true;
+    socket.ping();
   }
 
   return { connect, input, close, ping };

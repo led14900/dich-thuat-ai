@@ -21,7 +21,7 @@ async function mockLive(port) {
     res.end(JSON.stringify({ data: mock.models }));
   });
 
-  const wss = new WebSocketServer({ server, path: '/v1/live' });
+  const wss = new WebSocketServer({ server, path: '/v1/live', autoPong: false });
   wss.on('connection', (ws, req) => {
     if (wss.clients.size > 1) mock.overlapping = true;
     const conn = {
@@ -29,6 +29,7 @@ async function mockLive(port) {
       send(m) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); },
     };
     mock.connections.push(conn);
+    ws.on('ping', data => { if (!mock.ignorePing) ws.pong(data); });
     ws.on('error', () => { mock.errors++; });
     ws.on('message', raw => {
       const m = JSON.parse(raw);

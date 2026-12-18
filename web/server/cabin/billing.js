@@ -15,7 +15,7 @@ function prepay(session, minute) {
   return tx(d => {
     const user = account(userId);
     if (!user || user.is_blocked) return { error: E.UNAUTHORIZED };
-    if (user.balance_micro < price) return { error: E.INSUFFICIENT_CREDIT };
+    if (user.balance_micro < price) return { error: E.INSUFFICIENT_CREDIT, balance: user.balance_micro };
     if (minute === 1) {
       d.prepare(`INSERT INTO cabin_sessions(id, user_id, model, mode, source, target_lang, credit_micro_per_min)
                  VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, userId, model, mode, source, target_lang, price);

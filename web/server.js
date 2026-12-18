@@ -4,7 +4,6 @@ const { once } = require('node:events');
 require('./server/env').loadEnv();
 const dev = process.argv.includes('--dev');
 process.env.NODE_ENV = dev ? 'development' : 'production';
-const next = require('next');
 const { CABIN_WS_PATH } = require('./server/cabin/protocol');
 const { closeOrphans } = require('./server/cabin/billing');
 
@@ -60,6 +59,7 @@ async function serve(app, port) {
 }
 
 if (require.main === module) {
+  const next = require('next');
   const port = Number(process.env.PORT || (dev ? 3100 : 3000));
   serve(next({ dev, port, dir: __dirname }), port).catch(err => {
     console.error('[web] Không khởi động được máy chủ:', err.code || 'startup_error');
