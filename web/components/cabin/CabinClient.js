@@ -55,9 +55,11 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     }
   }, [userId]);
 
+  const { languages, voices } = config;
+
   const cabin = useCabinSocket({
     initialBalanceMicro,
-    languages: config.languages,
+    languages,
     onSessionFinished: handleSessionFinished,
   });
 
@@ -104,7 +106,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     ? cabin.minutesLeft
     : (effectivePrice > 0 ? Math.floor(effectiveBalance / effectivePrice) : null);
   const insufficientBeforeStart = !cabin.isActive && configLoaded && config.enabled && effectivePrice > 0 && effectiveBalance < effectivePrice;
-  const targetLangLabel = langLabel(targetLang, config.languages);
+  const targetLangLabel = langLabel(targetLang, languages);
   const hideOnPhone = cabin.isActive ? 'max-sm:hidden' : '';
 
   function handleStartOrStop() {
@@ -259,7 +261,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
               onChange={(e) => setTargetLang(e.target.value)}
               className="input disabled:bg-paper disabled:text-muted"
             >
-              {config.languages.map((item) => {
+              {languages.map((item) => {
                 const [code, label] = Array.isArray(item) ? item : [item.code, item.label || item.code];
                 return <option key={code} value={code}>{label}</option>;
               })}
@@ -272,12 +274,12 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
             <select
               id={`${uid}-voice`}
               value={voice}
-              disabled={cabin.isActive || !config.voices.length}
+              disabled={cabin.isActive || !voices.length}
               onChange={(e) => setVoice(e.target.value)}
               className="input disabled:bg-paper disabled:text-muted"
             >
               <option value="">Mặc định</option>
-              {config.voices.map((v) => (
+              {voices.map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
             </select>
@@ -325,8 +327,15 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           </p>
         )}
 
+        {!cabin.isActive && (
+          <p className="mt-3 rounded-lg bg-accent/5 px-3 py-2 text-xs text-ink">
+            {source === 'tab' ? <><b>Dịch đồng thời:</b> phụ đề và giọng đọc chạy theo từng cụm lời nói trong tab, không cần chờ hết câu.</>
+                : <><b>Dịch theo câu:</b> nói hết một câu rồi dừng khoảng 1 giây, AI sẽ đọc bản dịch câu đó.</>}
+          </p>
+        )}
+
         {source === 'tab' && !cabin.isActive && (
-          <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+          <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs text-muted">
             Khi trình duyệt mở hộp chọn tab (Zoom, Google Meet, YouTube…), bạn hãy chọn tab cần dịch và tick <b>Chia sẻ âm thanh tab</b>.
           </p>
         )}
@@ -399,7 +408,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       <CabinHistory
         userId={userId}
         refreshKey={historyRefreshKey}
-        languages={config.languages}
+        languages={languages}
       />
 
       {/* Lớp phủ phụ đề toàn màn hình */}

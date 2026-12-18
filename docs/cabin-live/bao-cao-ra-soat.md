@@ -45,3 +45,4 @@ Gộp `cabin-backend` (GPT-6.3 Astra, xhigh, 44 lượt) và `cabin-frontend` (G
 - Nối lại: ProxyAI báo phiên cũ vẫn đang mở (`session_in_use` / "already connected") thì mở phiên mới không dùng `session_token`.
 - Giao diện: sửa lỗi hàng điều khiển bị bóp (class `lg:col-span-*` dính liền biến nên Tailwind không sinh); bố cục 12 cột chuyển sang từ 1280 px, dưới đó 2 cột.
 - `scripts/probe-live.js` gửi đúng khung setup relay dùng (đổi model bằng `CABIN_PROBE_MODEL`).
+- Âm thanh tab dịch đồng thời cũng bằng `gemini-live-1` (không dùng `*-live-translate`): chỉ dẫn "simultaneous interpreter", `activity_handling: NO_INTERRUPTION` để tiếng mới không cắt bản dịch đang đọc, VAD chốt cụm sau 300 ms với `end_of_speech_sensitivity: 1`. Micro giữ dịch theo câu (600 ms).

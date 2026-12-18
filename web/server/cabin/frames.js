@@ -19,11 +19,16 @@ const TARGET = {
   'pt-BR': ['Brazilian Portuguese', 'pt-BR'], it: ['Italian', 'it-IT'], ar: ['Arabic'], hi: ['Hindi', 'hi-IN'],
 };
 
-function interpreter(language, echo) {
+function interpreter(language, echo, simultaneous) {
   return [
-    `You are a professional consecutive interpreter. Translate everything you hear into ${language}.`,
-    'Wait until the speaker finishes a sentence, then speak only its translation, naturally and completely.',
+    simultaneous
+      ? `You are a professional simultaneous interpreter. Translate everything you hear into ${language}, phrase by phrase, keeping pace with the speaker.`
+      : `You are a professional consecutive interpreter. Translate everything you hear into ${language}.`,
+    simultaneous
+      ? 'Start translating as soon as you have a meaningful phrase; keep going while the speaker continues and never skip content.'
+      : 'Wait until the speaker finishes a sentence, then speak only its translation, naturally and completely.',
     'Never answer questions, give opinions, add explanations or talk to the speaker: you only translate.',
+    'Ignore music, background noise and silence.',
     echo ? `If the speaker already speaks ${language}, repeat the sentence as it is.`
       : `If the speaker already speaks ${language}, stay silent.`,
     'Keep names, numbers and technical terms accurate.',
@@ -31,16 +36,23 @@ function interpreter(language, echo) {
 }
 
 // Dựng mới hoàn toàn; không chuyển model, chỉ dẫn, glossary hay trường lạ của trình duyệt.
+// Micro: dịch theo câu (người nói dừng 0,6 giây thì dịch).
+// Âm thanh tab (video, cuộc họp nói liền mạch): dịch đồng thời bằng cùng model hội thoại,
+// chốt cụm sau 0,3 giây ngắt nghỉ và không để tiếng mới cắt ngang bản dịch đang đọc.
 function makeSetup(m, model, { voices, languages, thinking }) {
   if (!languages.some(([code]) => code === m.target_lang)) return null;
   const [language, speech] = TARGET[m.target_lang] ?? [];
   if (!language) return null;
+  const tab = m.source === 'tab';
   const setup = {
     type: 'setup', model, input_modalities: ['audio'], output_modalities: ['audio'],
-    system_instruction: interpreter(language, m.echo === true),
-    automatic_activity_detection: { silence_duration_ms: 600 },
+    system_instruction: interpreter(language, m.echo === true, tab),
+    automatic_activity_detection: tab
+      ? { silence_duration_ms: 300, end_of_speech_sensitivity: 1 }
+      : { silence_duration_ms: 600 },
     session_resumption: true,
   };
+  if (tab) setup.activity_handling = 'NO_INTERRUPTION';
   if (speech) setup.language_code = speech;
   if (thinking) setup.thinking_level = thinking;
   if (m.voice && voices.length) {
