@@ -25,7 +25,6 @@ const ICONS = {
   scan: <><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" /><path d="M4 12h16" /></>,
   token: <><circle cx="12" cy="12" r="8" /><path d="M9.5 9.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.7c0 2.4-5 1.2-5 3.7 0 1 1 1.7 2.5 1.7s2.5-.6 2.5-1.6M12 6.5v1.4M12 16v1.5" /></>,
   shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
-  video: <><rect x="2" y="5" width="14" height="14" rx="2" /><path d="m16 10 6-3v10l-6-3M6 15h6" /></>,
 };
 const Ico = ({ name, className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{ICONS[name]}</svg>
@@ -49,12 +48,12 @@ const FEATURES = [
 function buildFaq({ vnd, market, ttl, video }) {
   const promo = vnd > 0 && market > vnd ? ` Đang khuyến mại: 100 credit chỉ ${(100 * vnd).toLocaleString('vi-VN')}đ.` : '';
   return [
-    ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
+    ['Dịch tài liệu nhận file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
     ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
     ['Có dịch được video không?', 'Có, ở mục Thuyết minh video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng thuyết minh. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
     ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
-      'Giọng thuyết minh được ghép vào video, khi xem bạn tự kéo to nhỏ tiếng gốc và giọng thuyết minh cho hợp phòng họp, loa hay tai nghe.',
+      'Khi xem, bạn chỉnh riêng âm lượng tiếng gốc và giọng thuyết minh. Chọn Giọng AI hoặc giọng Việt thì tải được file đã ghép giọng (.mp4, .m4a).',
       video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
       video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt - VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
       video.clone ? ' Bạn cũng có thể ghi âm 8 giây để thuyết minh bằng chính giọng mình.' : '',
@@ -85,7 +84,8 @@ export default async function Home() {
   const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
   const cta = user ? '/app' : '/login';
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
-  const video = { separation: separationAvailable(), vieneu: vieneuAvailable(), clone: vieneuAvailable() && cloneAvailable() };
+  const vieneu = vieneuAvailable();
+  const video = { separation: separationAvailable(), vieneu, clone: vieneu && cloneAvailable() };
   const FAQ = buildFaq({ vnd, market, ttl, video });
   const STEPS = steps(bonus);
   const PAIRS = langPairs();
@@ -118,7 +118,7 @@ export default async function Home() {
             <p className="mt-4 text-sm text-muted">
               <span className="badge mr-1.5 bg-accent text-white">Mới</span>
               <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">
-                {video.clone ? 'Thuyết minh video bằng chính giọng của bạn' : video.vieneu ? 'Thuyết minh video giọng Việt, tách nhạc nền' : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
+                {video.clone ? 'Thuyết minh video bằng chính giọng của bạn' : video.vieneu ? (video.separation ? 'Thuyết minh video giọng Việt, tách nhạc nền' : 'Thuyết minh video bằng giọng Việt') : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
               </Link>
             </p>
             {bonus > 0 && !user && (
