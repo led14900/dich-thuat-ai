@@ -80,9 +80,6 @@ export default function Platforms() {
       <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
         {BASE.map(([icon, label]) => <li key={label} className="flex items-center gap-2">{icon}{label}</li>)}
       </ul>
-      <p className="mt-4 text-center text-xs text-muted/80">
-        Tên và logo thuộc chủ sở hữu tương ứng. Dịch AI không liên kết với các hãng này.
-      </p>
     </section>
   );
 }
