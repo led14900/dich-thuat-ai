@@ -152,6 +152,12 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá ngay;
   không ai lấy thì xoá sau `video_result_ttl_hours` (mặc định 2 giờ, Quản trị → Cài đặt). Máy chủ không giữ file ghép trọn bộ.
   Đĩa cần trống khi chạy: khoảng gấp đôi dung lượng video gốc (file gốc + kết quả từng phần), giải phóng khi xong.
+- **Tách nhạc nền** (Demucs `htdemucs`, 2 luồng giọng/nhạc): khách chọn khi tạo video giọng AI; giọng sạch dùng để chép lời,
+  nhạc nền trộn với giọng thuyết minh (bỏ giọng gốc). Image cài sẵn bản PyTorch CPU (nặng thêm ~1 GB); máy chủ không có GPU
+  nên chạy hoàn toàn bằng CPU, mỗi phần có thể lâu hơn vài phút. Không tốn credit AI. Tắt cho khách: Quản trị → Cài đặt →
+  `video_separation` = 0. Không cài vào image: `WITH_DEMUCS=0` trong `.env` ở thư mục gốc repo rồi build lại.
+  Biến: `VIDEO_DEMUCS_BIN` (đường dẫn lệnh demucs khi chạy ngoài Docker), `VIDEO_DEMUCS_MODEL` (mặc định `htdemucs`),
+  `VIDEO_FFMPEG_THREADS` (số luồng CPU cho ffmpeg và Demucs, mặc định một nửa số nhân).
 - Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
   Giọng AI mã hoá lại video 720p (libx264 veryfast) cho từng phần: tốn CPU, máy yếu thì chỉnh `WORKER_JOB_CONCURRENCY`.
 - `VIDEO_TEXT_REASONING`: mức suy nghĩ model dịch phụ đề (mặc định `minimal` cho Gemini, `low` cho GPT; `omit` để không gửi).

@@ -9,6 +9,7 @@ export const VIDEO_STATUS = {
 
 export const STAGES = [
   ['fetch', 'Lấy âm thanh'],
+  ['separate', 'Tách nhạc nền'],
   ['transcribe', 'Chép lời'],
   ['translate', 'Dịch'],
   ['voice', 'Tạo giọng AI'],

@@ -34,7 +34,7 @@ const VOICES = [
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
 
-export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5 }) {
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false }) {
   const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
@@ -43,7 +43,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const [file, setFile] = useState(null);
   const [duration, setDuration] = useState(null);
   const [drag, setDrag] = useState(false);
-  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore' });
+  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', separate: false });
   const [keepLocal, setKeepLocal] = useState(true);
   const [room, setRoom] = useState(null); // { ok, free } cho file đang chọn
   const [est, setEst] = useState(null);   // { estimateMicro, durationSec, title, hasCaptions } | { error }
@@ -229,6 +229,23 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               {AI_VOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
+        )}
+        {opts.voice === 'ai' && separation && (
+          <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={opts.separate}
+              onChange={(e) => setOpts((o) => ({ ...o, separate: e.target.checked }))} />
+            <span>
+              Tách nhạc nền <span className="text-muted">(chậm hơn, không tốn thêm credit)</span>
+              <span className="block text-xs text-muted">
+                Bỏ giọng nói gốc, giữ nhạc và tiếng động rồi ghép giọng thuyết minh, nghe như phim lồng tiếng. Chép lời cũng chính xác hơn với video nhạc to.
+              </span>
+              {opts.separate && (
+                <span className="mt-1 block text-xs text-amber-800">
+                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: mỗi phần có thể lâu hơn vài phút.
+                </span>
+              )}
+            </span>
+          </label>
         )}
       </div>
       {opts.voice === 'browser' && hasVoice === false && (

@@ -2,7 +2,11 @@
 # Xem log: docker compose logs -f
 services:
   web:
-    build: .
+    build:
+      context: .
+      # Tách nhạc nền (Demucs, chạy CPU). Tắt: đặt WITH_DEMUCS=0 trong file .env ở thư mục gốc repo rồi build lại.
+      args:
+        WITH_DEMUCS: ${WITH_DEMUCS:-1}
     image: dich-ai:latest
     env_file: web/.env
     environment:

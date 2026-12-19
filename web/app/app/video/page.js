@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { currentUser } from '@/components/currentUser.server';
 import { LANGUAGES } from '@/server/ingest';
 import { getSetting } from '@/server/db';
+import { separationAvailable } from '@/server/video';
 import VideoForm from './VideoForm';
 import VideoList from './VideoList';
 
@@ -19,7 +20,8 @@ export default async function VideoHome() {
       <VideoForm userId={user.id} languages={LANGUAGES} balance={user.balance_micro}
         maxMb={Number(getSetting('video_max_upload_mb')) || 500}
         maxMinutes={Number(getSetting('video_max_minutes')) || 120}
-        partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))} />
+        partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))}
+        separation={separationAvailable()} />
       <VideoList userId={user.id} />
     </main>
   );

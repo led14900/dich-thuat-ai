@@ -129,3 +129,10 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   giọng AI: phát track thuyết minh đồng bộ hoặc xem luôn mp4 đã ghép. Danh sách câu bên cạnh, bấm câu để tua tới.
   Nút tải .srt/.vtt (bản dịch / song ngữ), .docx, .m4a, .mp4.
 - Trang công khai/landing nhắc tính năng mới; ghi rõ không hỗ trợ Netflix và dịch vụ có DRM.
+
+## Tách nhạc nền (bổ sung)
+
+- Tuỳ chọn `separate` khi tạo job giọng AI (form: ô "Tách nhạc nền", chỉ hiện khi admin bật `video_separation` và máy chủ có
+  lệnh `demucs`). Mỗi phần: cắt âm thanh phần → Demucs `--two-stems=vocals` → `vocals.wav` dùng để chép lời,
+  `no_vocals.wav` thay tiếng gốc khi trộn (hạ nhẹ 0,6 lúc đang đọc thay vì 0,2). File tách để trong thư mục tạm của phần,
+  dùng lại khi thử lại, xoá khi phần xong. Chạy bằng CPU, không tính tiền. `job.separate` trong API; stage mới `separate`.

@@ -71,9 +71,9 @@ const ytdlpBin = () => process.env.YTDLP_BIN || 'yt-dlp';
 // Tham số thêm cho mọi lần gọi yt-dlp (VD "--js-runtimes node" hay proxy riêng). Tách theo dấu cách.
 const ytdlpExtra = () => String(process.env.YTDLP_EXTRA_ARGS ?? '').split(/\s+/).filter(Boolean);
 
-function run(bin, args, { timeout = 60_000, signal, maxBuffer = 64 * 1024 * 1024 } = {}) {
+function run(bin, args, { timeout = 60_000, signal, maxBuffer = 64 * 1024 * 1024, env } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout, signal, maxBuffer, encoding: 'utf8' }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout, signal, maxBuffer, encoding: 'utf8', env: env ? { ...process.env, ...env } : undefined }, (err, stdout, stderr) => {
       if (err) { err.stdout = stdout; err.stderr = stderr; return reject(err); }
       resolve({ stdout, stderr });
     });
@@ -186,6 +186,24 @@ function videoSettings() {
   };
 }
 
+// ── Tách nhạc nền (Demucs) ───────────────────────────────────────────────
+// Image Docker cài sẵn lệnh demucs (Dockerfile, WITH_DEMUCS=1). Chạy ngoài Docker: VIDEO_DEMUCS_BIN trỏ tới lệnh demucs.
+let demucsCache = { at: 0, bin: null };
+function demucsBin() {
+  if (Date.now() - demucsCache.at < 60_000) return demucsCache.bin;
+  let bin = null;
+  const want = process.env.VIDEO_DEMUCS_BIN || 'demucs';
+  const candidates = want.includes('/') ? [want]
+    : String(process.env.PATH || '').split(path.delimiter).filter(Boolean).map(d => path.join(d, want));
+  for (const c of candidates) {
+    try { fs.accessSync(c, fs.constants.X_OK); bin = c; break; } catch { /* thử thư mục khác */ }
+  }
+  demucsCache = { at: Date.now(), bin };
+  return bin;
+}
+/** Khách được chọn "Tách nhạc nền": admin bật và máy chủ có Demucs. */
+const separationAvailable = () => getSetting('video_separation') !== '0' && !!demucsBin();
+
 /** Giá chốt vào job lúc tạo (USD / 1M token), như job tài liệu: admin đổi giá giữa chừng không ảnh hưởng job đang chạy. */
 function currentPrices() {
   const s = videoSettings();
@@ -254,7 +272,9 @@ function validateOptions(o) {
   const voice = String(o.voice || 'none');
   if (!VOICES.includes(voice)) throw new VideoError('Kiểu giọng thuyết minh không hợp lệ.');
   const aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) ? String(o.aiVoice) : 'Kore';
-  return { sourceLang, targetLang, voice, aiVoice };
+  // Tách nhạc nền chỉ có nghĩa khi ghép giọng AI (bỏ giọng gốc, giữ nhạc).
+  const separate = voice === 'ai' && ['1', 'true', 'on', true, 1].includes(o.separate);
+  return { sourceLang, targetLang, voice, aiVoice, separate };
 }
 
 // ── Cắt câu phụ đề ────────────────────────────────────────────────────────
@@ -569,6 +589,7 @@ function precheckCreate(user, { active = true } = {}) {
 async function createVideoJob(user, input, opts) {
   precheckCreate(user);
   const o = validateOptions(opts);
+  if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
   const s = videoSettings();
   const prices = currentPrices();
 
@@ -622,11 +643,11 @@ async function createVideoJob(user, input, opts) {
       const id = Number(r.lastInsertRowid);
       d.prepare(
         `INSERT INTO video_jobs(job_id, source_kind, video_id, url, title, file_mime, has_video, voice, ai_voice,
-           duration_sec, part_seconds, used_captions, text_model, prices_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           duration_sec, part_seconds, used_captions, text_model, prices_json, separate)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(id, src.kind, src.videoId || null, src.url || null, src.title || src.name, src.mime || null, src.hasVideo,
         o.voice, o.voice === 'ai' ? o.aiVoice : null, durationSec, s.partSeconds, useCaptions ? 1 : 0, prices.textModel,
-        JSON.stringify(prices));
+        JSON.stringify(prices), o.separate ? 1 : 0);
       dir = jobDir(id);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
@@ -702,6 +723,7 @@ function jobSummary(row, parts) {
     target_lang: row.target_lang,
     voice: row.voice,
     ai_voice: row.ai_voice,
+    separate: !!row.separate,
     used_captions: !!row.used_captions,
     cost_micro: row.cost_micro,
     estimate_micro: row.estimate_micro,
@@ -720,7 +742,7 @@ function jobSummary(row, parts) {
 }
 
 const VIEW_SQL = `SELECT j.*, v.source_kind, v.video_id, v.url, v.title, v.file_mime, v.has_video, v.voice, v.ai_voice,
-  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json
+  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json, v.separate
   FROM jobs j JOIN video_jobs v ON v.job_id = j.id`;
 
 function getVideoJob(jobId) {
@@ -888,6 +910,7 @@ function uploadTmpDir() {
 
 module.exports = {
   VideoError, LANG_CODES, VOICES,
+  demucsBin, separationAvailable,
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,

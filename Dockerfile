@@ -8,6 +8,24 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils ca-certificates ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
+# Demucs: tách giọng / nhạc nền cho Thuyết minh video ("Tách nhạc nền"). Chạy bằng CPU (PyTorch bản CPU, không cần GPU).
+# Image nặng thêm khoảng 1 GB, build lâu hơn lần đầu. Không muốn cài: --build-arg WITH_DEMUCS=0
+# (hoặc WITH_DEMUCS=0 trong .env, docker-compose.yml chuyển vào) — ô chọn tự ẩn khi máy chủ không có demucs.
+# Model htdemucs (~80 MB) tải sẵn lúc build để lúc chạy không cần mạng.
+# Đặt trước bước yt-dlp: yt-dlp lấy bản mới nhất mỗi lần build, để sau thì lớp Demucs không bị cài lại.
+ARG WITH_DEMUCS=1
+ENV TORCH_HOME=/opt/demucs/models
+RUN if [ "$WITH_DEMUCS" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+   && rm -rf /var/lib/apt/lists/* \
+   && python3 -m venv /opt/demucs \
+   && /opt/demucs/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+   && /opt/demucs/bin/pip install --no-cache-dir demucs==4.0.1 soundfile \
+   && /opt/demucs/bin/python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
+   && chmod -R a+rX /opt/demucs \
+   && ln -s /opt/demucs/bin/demucs /usr/local/bin/demucs; \
+    fi
+
 # yt-dlp: bản chạy độc lập chính thức (không cần Python). Mặc định lấy bản mới nhất lúc build;
 # ghim phiên bản: --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux
 # Cập nhật không cần build lại: YTDLP_AUTO_UPDATE=1 (docker-entrypoint.sh chạy yt-dlp -U lúc khởi động). Xem web/DEPLOY.md.

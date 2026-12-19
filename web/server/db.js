@@ -162,6 +162,8 @@ const DEFAULT_SETTINGS = {
   video_part_seconds: '300',
   // Kết quả video (phụ đề, file từng phần) chờ trình duyệt lưu tối đa bao lâu; trình duyệt lưu xong là xoá ngay.
   video_result_ttl_hours: '2',
+  // 1 = cho khách chọn "Tách nhạc nền" (cần Demucs trong image, xem Dockerfile); 0 = ẩn.
+  video_separation: '1',
   video_text_model: 'google/gemini-3.5-flash-lite',
   video_transcribe_model: 'google/gemini-transcribe-1',
   video_tts_model: 'google/gemini-3.8-flash-tts',
@@ -355,6 +357,9 @@ function migrate(db) {
     acked_at    TEXT,
     PRIMARY KEY (job_id, n)
   )`);
+  // Tách nhạc nền (Demucs) khi ghép giọng AI: giữ nhạc/tiếng động, bỏ giọng gốc.
+  const vjCols = db.prepare('PRAGMA table_info(video_jobs)').all().map(c => c.name);
+  if (!vjCols.includes('separate')) db.exec('ALTER TABLE video_jobs ADD COLUMN separate INTEGER NOT NULL DEFAULT 0');
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.
   db.prepare("UPDATE settings SET value = 'google/gemini-live-1' WHERE key = 'cabin_model' AND value IN ('google/gemini-4-live-translate', 'google/gemini-3.5-live-translate-preview')").run();

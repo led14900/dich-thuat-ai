@@ -14,6 +14,7 @@ process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
 require('module').Module._initPaths();
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dich-video-test-'));
 process.env.YTDLP_BIN = path.join(__dirname, 'fake-yt-dlp.js');
+process.env.VIDEO_DEMUCS_BIN = path.join(__dirname, 'fake-demucs.js');
 process.env.YTDLP_EXTRA_ARGS = '';
 process.env.AI_API_KEY = 'test-key';
 
@@ -325,6 +326,38 @@ test('worker: phần lỗi ở bước ghép → thử lại dùng lại chép l
     assert.strictEqual(getDb().prepare("SELECT COUNT(*) AS n FROM ledger WHERE ref = ?").get(`video:${r.jobId}:0`).n, 1);
     assert.ok(!fs.existsSync(path.join(jobDir(r.jobId), 'work')));
   } finally { V.partPath = orig; }
+});
+
+test('worker: tách nhạc nền (Demucs) khi ghép giọng AI; admin tắt thì không cho chọn', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const log = path.join(os.tmpdir(), `demucs-${process.pid}.log`);
+  fs.rmSync(log, { force: true });
+  process.env.FAKE_DEMUCS_LOG = log;
+  try {
+    const u = user('vid8@gmail.com', 50);
+    assert.strictEqual(V.separationAvailable(), true);
+    // Chỉ có nghĩa với giọng AI: giọng trình duyệt thì bỏ qua lựa chọn.
+    assert.strictEqual(V.validateOptions({ voice: 'browser', separate: '1' }).separate, false);
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/sepsepsep01' }, { targetLang: 'Vietnamese', voice: 'ai', separate: '1' });
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    const view = V.jobView(row);
+    assert.strictEqual(view.job.separate, true);
+    assert.ok(view.cues.length > 0);
+    assert.ok(view.job.parts.every(p => p.audio && p.video));
+    // Mỗi phần tách một lần, có giới hạn luồng CPU.
+    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    assert.strictEqual(calls.length, view.job.parts.length);
+    assert.ok(Number(calls[0]) >= 1);
+    setSetting('video_separation', '0');
+    assert.strictEqual(V.separationAvailable(), false);
+    await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/sepsepsep02' }, { targetLang: 'Vietnamese', voice: 'ai', separate: '1' }), /tách nhạc nền/);
+  } finally {
+    setSetting('video_separation', '1');
+    delete process.env.FAKE_DEMUCS_LOG;
+    fs.rmSync(log, { force: true });
+  }
 });
 
 test('worker: giọng AI, đoạn không có lời → phần vẫn xong (không gắn phụ đề rỗng)', media, async () => {

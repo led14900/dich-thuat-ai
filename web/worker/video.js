@@ -21,8 +21,10 @@ const TTS_CONCURRENCY = 4;
 const SAMPLE_RATE = 24000;
 const MAX_TEMPO = 1.35;
 const DUCK = 0.2; // ≈ -14 dB
+const SEP_DUCK = 0.6; // nhạc nền đã tách giọng: chỉ hạ nhẹ khi đang đọc thuyết minh
 const BATCH = 40;
 const CONTEXT_CUES = 3;
+const DEMUCS_MODEL = process.env.VIDEO_DEMUCS_MODEL || 'htdemucs';
 // Mã hoá video 720p cho mỗi phần rất tốn CPU: giới hạn luồng để không chiếm hết máy (tài liệu vẫn chạy được).
 const FFMPEG_THREADS = Math.min(16, Math.max(1, Number.parseInt(process.env.VIDEO_FFMPEG_THREADS, 10) || Math.max(1, Math.floor(require('os').cpus().length / 2))));
 
@@ -542,8 +544,38 @@ function finish(jobId, status, error, warning = null) {
   });
 }
 
+/**
+ * Tách giọng / nhạc nền của một phần bằng Demucs (htdemucs, 2 luồng). Kết quả để trong thư mục keep của phần
+ * nên lần thử lại không phải tách lại. → { vocals, background } (wav, bắt đầu từ 0 của phần).
+ */
+async function separatePart(ctx, part, keep) {
+  const { job, signal } = ctx;
+  const vocals = path.join(keep, 'vocals.wav');
+  const background = path.join(keep, 'no_vocals.wav');
+  if (fs.existsSync(vocals) && fs.existsSync(background)) return { vocals, background };
+  const bin = V.demucsBin();
+  if (!bin) throw safeError('Máy chủ chưa cài công cụ tách nhạc nền. Hãy tạo lại video và bỏ chọn "Tách nhạc nền".');
+  getDb().prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run('separate', job.id, part.n);
+  const input = path.join(keep, 'input.wav');
+  await ff(['-ss', String(part.start_sec), '-t', String(part.end_sec - part.start_sec), '-i', ctx.media,
+    '-vn', '-ac', '2', '-ar', '44100', input], { signal });
+  const out = path.join(keep, 'demucs');
+  // Giới hạn luồng CPU như ffmpeg để máy chủ vẫn chạy được việc khác.
+  const threads = String(FFMPEG_THREADS);
+  await V.run(bin, ['--two-stems=vocals', '-n', DEMUCS_MODEL, '-o', out, '--filename', '{stem}.{ext}', '-j', '1', input], {
+    signal, timeout: 2 * 60 * 60_000,
+    env: { OMP_NUM_THREADS: threads, MKL_NUM_THREADS: threads, TORCH_NUM_THREADS: threads },
+  });
+  const dir = path.join(out, DEMUCS_MODEL);
+  fs.renameSync(path.join(dir, 'vocals.wav'), vocals);
+  fs.renameSync(path.join(dir, 'no_vocals.wav'), background);
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.rmSync(input, { force: true });
+  return { vocals, background };
+}
+
 /** Chép lời (hoặc lấy phụ đề YouTube có sẵn) rồi dịch các câu của một phần. Cộng chi phí vào usage. */
-async function transcribeAndTranslate(ctx, part, tmp, usage) {
+async function transcribeAndTranslate(ctx, part, tmp, usage, vocals = null) {
   const { job, prices, signal } = ctx;
   const d = getDb();
   const n = part.n;
@@ -559,7 +591,9 @@ async function transcribeAndTranslate(ctx, part, tmp, usage) {
     cues = ctx.captions.filter(c => (n === 0 || c.start >= start) && (c.start < end || last)).map(c => ({ ...c }));
   } else {
     const clip = path.join(tmp, 'clip.m4a');
-    await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.audio, '-ac', '1', '-c:a', 'aac', '-b:a', '64k', clip], { signal });
+    // Đã tách giọng: file giọng đã cắt đúng phần (bắt đầu từ 0). Chưa tách: cắt từ âm thanh gốc.
+    const cut = vocals ? ['-i', vocals] : ['-ss', String(start), '-t', String(partDur), '-i', ctx.audio];
+    await ff([...cut, '-ac', '1', '-c:a', 'aac', '-b:a', '64k', clip], { signal });
     const r = await withRetry(() => transcribe(clip, { model: prices.transcribeModel, language: job.source_lang, signal }), { signal });
     usage.transcribeIn = r.inputTokens || Math.ceil((r.seconds || partDur) * prices.audioTokensPerSec);
     usage.transcribeOut = r.outputTokens;
@@ -602,12 +636,15 @@ async function processPart(ctx, part) {
   fs.mkdirSync(keep, { recursive: true });
   let ok = false;
   try {
+    // Tách nhạc nền (chỉ khi ghép giọng AI): giọng sạch để chép lời, nhạc nền để trộn với giọng thuyết minh.
+    let stems = null;
+    if (v.separate && v.voice === 'ai' && ctx.media) stems = await separatePart(ctx, part, keep);
     let cues;
     if (memo.cues) {
       cues = memo.cues.map(c => ({ ...c }));
       Object.assign(usage, memo.usage);
     } else {
-      cues = await transcribeAndTranslate(ctx, part, tmp, usage);
+      cues = await transcribeAndTranslate(ctx, part, tmp, usage, stems?.vocals);
       memo.cues = cues.map(c => ({ ...c }));
       memo.usage = { ...usage };
     }
@@ -654,8 +691,13 @@ async function processPart(ctx, part) {
         ? `volume='if(${ranges.map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`).join('+')},${DUCK},1)':eval=frame`
         : 'volume=1';
       const outA = path.join(tmp, 'mix.m4a');
-      await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.media, '-i', voiceWav, '-filter_complex',
-        `[0:a]aresample=48000,${vol}[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0[m]`,
+      // Có nhạc nền đã tách: không còn giọng gốc nên chỉ hạ nhẹ nhạc khi đang đọc. Không tách: hạ mạnh tiếng gốc.
+      const bgVol = stems
+        ? (ranges.length ? `volume='if(${ranges.map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`).join('+')},${SEP_DUCK},1)':eval=frame` : 'volume=1')
+        : vol;
+      const bgIn = stems ? ['-i', stems.background] : ['-ss', String(start), '-t', String(partDur), '-i', ctx.media];
+      await ff([...bgIn, '-i', voiceWav, '-filter_complex',
+        `[0:a]aresample=48000,${bgVol}[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0[m]`,
         '-map', '[m]', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outA], { signal });
 
       if (ctx.hasVideo) {
