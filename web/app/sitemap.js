@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export default function sitemap() {
   const SITE = siteUrl();
   // Ngày nội dung đổi lần cuối (cố định): không báo cho máy tìm kiếm là trang vừa đổi mỗi lần đọc sitemap.
-  const now = new Date('2026-12-17');
+  const now = new Date('2026-12-19');
   return [
     { url: `${SITE}/`, lastModified: now, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE}/login`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },

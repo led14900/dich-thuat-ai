@@ -127,11 +127,11 @@ export default async function Home() {
           <div className="min-w-0">
             <span className="badge bg-accent/10 text-accent-deep">Tài liệu · Cuộc họp · Video</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
-              Dịch bằng AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
+              Dịch AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
-              Một tài khoản, ba công cụ: dịch file giữ nguyên định dạng, phiên dịch trực tiếp khi họp, lồng tiếng video YouTube.
-              Trả theo mức dùng, không thuê bao.
+              {BRAND} là website dịch bằng AI với ba công cụ trong một tài khoản: dịch file giữ nguyên định dạng,
+              phiên dịch trực tiếp khi họp, lồng tiếng video YouTube. Trả theo mức dùng, không thuê bao.
             </p>
             <ul className="mt-6 grid gap-2 sm:grid-cols-3">
               {TOOLS.map(({ href, Icon, title, desc }) => (
@@ -171,7 +171,7 @@ export default async function Home() {
         <div className="marquee flex w-max gap-3" aria-hidden="true">
           {[...PAIRS, ...PAIRS].map(([a, b], k) => (
             <span key={k} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2">
-              {a}<svg viewBox="0 0 20 10" className="h-2.5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M1 5h17M14 1l4 4-4 4" /></svg>
+              {a}<span className="text-accent">→</span>
               <b className="font-semibold text-white">{b}</b><span className="ml-3 text-white/25">•</span>
             </span>
           ))}
@@ -340,15 +340,37 @@ function langPairs() {
   return pairs;
 }
 
-/** Dữ liệu có cấu trúc cho Google: ứng dụng web + câu hỏi thường gặp. */
+/** Dữ liệu có cấu trúc: tổ chức, website, ứng dụng web và câu hỏi thường gặp. */
 function jsonLd(FAQ, bonus) {
   const site = siteUrl();
+  const org = `${site}/#org`;
   const data = [
+    {
+      // Thực thể thương hiệu: công cụ tìm kiếm và trợ lý AI gắn đúng tên, logo, trang Dịch Cabin vào một chủ thể.
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      '@id': org,
+      name: BRAND,
+      alternateName: `${BRAND} – Airender`,
+      url: site,
+      logo: `${site}/icon-512.png`,
+      parentOrganization: { '@type': 'Organization', name: 'Airender' },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      '@id': `${site}/#website`,
+      name: BRAND,
+      url: site,
+      inLanguage: 'vi',
+      publisher: { '@id': org },
+    },
     {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
       name: BRAND,
       url: site,
+      publisher: { '@id': org },
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: 'vi',

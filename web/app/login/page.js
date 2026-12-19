@@ -6,6 +6,7 @@ import { getSetting } from '@/server/db';
 import { BRAND } from '@/components/format';
 import LogoMark from '@/components/LogoMark';
 import LoginButtons from './LoginButtons';
+import Photo from '@/components/Photo';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +62,9 @@ export default async function LoginPage({ searchParams }) {
   return (
     <main className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-16">
       <section className="order-2 md:order-1">
+        <Photo name="login" width={1200} height={750} sizes="(min-width: 768px) 520px, 100vw"
+          alt="Bàn làm việc với laptop, tài liệu in, điện thoại và tai nghe"
+          className="mb-6 aspect-[8/5] w-full rounded-2xl bg-paper object-cover shadow-sm" />
         <p className="text-2xl font-bold">Dịch tài liệu, giọng nói và video bằng AI</p>
         <ul className="mt-5 space-y-3 text-muted">
           {BENEFITS.map(b => (

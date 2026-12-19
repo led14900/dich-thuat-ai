@@ -3,6 +3,7 @@ import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-prom
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 import { DICH_CABIN_FEATURES } from '@/components/dich-cabin/dich-cabin-app-logo-features-and-store-link';
 import { BRAND } from '@/components/format';
+import Photo from '@/components/Photo';
 
 // Trang giới thiệu app Android "Dịch Cabin" (công khai).
 const TITLE = 'Dịch Cabin – Ứng dụng phiên dịch AI trực tiếp trên Android';
@@ -41,6 +42,9 @@ export default function DichCabinPage() {
 
       <section className="wrap py-14 sm:py-20">
         <h2 className="text-center text-3xl font-bold">Làm được gì</h2>
+        <Photo name="app" sizes="(min-width: 1024px) 1000px, 100vw"
+          alt="Điện thoại đặt giữa hai người đang trao đổi, phiên dịch trực tiếp cuộc nói chuyện"
+          className="mx-auto mt-8 aspect-[2/1] w-full max-w-5xl rounded-2xl bg-paper object-cover shadow-sm" />
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {DICH_CABIN_FEATURES.map(([t, d]) => (
             <div key={t} className="card p-6">

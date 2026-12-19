@@ -1,8 +1,9 @@
 import Link from 'next/link';
+import Photo from '@/components/Photo';
 
 /**
  * Trang chủ: ba công cụ dịch trong một tài khoản (tài liệu, Cabin trực tiếp, lồng tiếng video).
- * Thuần server component, hình minh hoạ bằng CSS (không tải thêm JS). Hiệu ứng lặp tắt trên điện thoại (globals.css).
+ * Thuần server component; ảnh minh hoạ WebP trong public/img, tải lười.
  */
 
 const href = (user, path) => (user ? path : `/login?callbackUrl=${encodeURIComponent(path)}`);
@@ -15,79 +16,19 @@ function Check() {
   );
 }
 
-/** Tài liệu: trang giấy, tia quét chạy dọc, dòng dịch hiện dần. */
-function DocArt() {
-  return (
-    <div className="relative mx-auto h-36 w-28 overflow-hidden rounded-lg border border-line bg-white shadow-sm" aria-hidden>
-      <div className="space-y-1.5 p-3">
-        <div className="h-2 w-3/4 rounded bg-ink/70" />
-        {[90, 100, 80, 95].map((w, k) => <div key={k} className="h-1.5 rounded bg-slate-200" style={{ width: `${w}%` }} />)}
-        <div className="mt-2 grid grid-cols-3 gap-1">{Array.from({ length: 6 }, (_, k) => <div key={k} className="h-3 rounded-sm bg-accent/15" />)}</div>
-        {[85, 70].map((w, k) => <div key={k} className="h-1.5 rounded bg-blue-300/70" style={{ width: `${w}%` }} />)}
-      </div>
-      <div className="scan-line absolute inset-x-0 top-6 h-6 bg-gradient-to-b from-transparent via-accent/25 to-transparent" />
-    </div>
-  );
-}
-
-/** Cabin: micro, sóng âm và phụ đề trực tiếp. */
-function CabinArt() {
-  return (
-    <div className="mx-auto w-full max-w-[15rem]" aria-hidden>
-      <div className="flex items-center justify-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-full bg-ink text-white ring-4 ring-accent/20">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-        </span>
-        <div className="flex h-10 items-center gap-[3px]">
-          {[40, 75, 55, 95, 60, 85, 45, 70, 35, 65, 50].map((h, k) => (
-            <span key={k} className="eq-bar w-[4px] rounded-full bg-accent" style={{ height: `${h}%`, animationDelay: `${(k % 5) * -0.18}s` }} />
-          ))}
-        </div>
-      </div>
-      <div className="mt-4 space-y-1.5 rounded-lg bg-ink px-3 py-2 text-left text-[11px] leading-snug">
-        <p className="text-white/55">Let&apos;s review the quarterly numbers…</p>
-        <p className="font-medium text-white">Cùng xem lại số liệu quý này…<span className="caret-blink ml-0.5 text-accent">▍</span></p>
-      </div>
-    </div>
-  );
-}
-
-/** Video: khung phát, phụ đề đổi qua lại giữa lời gốc và bản dịch, thanh tiến độ theo phần. */
-function VideoArt() {
-  return (
-    <div className="mx-auto w-full max-w-[15rem] overflow-hidden rounded-lg bg-ink shadow-sm" aria-hidden>
-      <div className="relative grid aspect-video place-items-center bg-gradient-to-br from-ink via-[#123a63] to-[#0e6f6c]">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15 ring-1 ring-white/30">
-          <svg viewBox="0 0 24 24" className="ml-0.5 h-5 w-5 text-white" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
-        </span>
-        <div className="absolute inset-x-2 bottom-2 grid text-center text-[11px] font-medium leading-tight">
-          <span className="sub-swap col-start-1 row-start-1 rounded bg-black/70 px-1.5 py-0.5 text-white">Xin chào, hôm nay mình sẽ…</span>
-          <span className="sub-swap sub-swap-2 col-start-1 row-start-1 rounded bg-black/70 px-1.5 py-0.5 text-white/80">Hi, today I&apos;m going to…</span>
-        </div>
-      </div>
-      <div className="flex gap-1 p-2">
-        <span className="h-1.5 flex-1 rounded-full bg-emerald-400" />
-        <span className="h-1.5 flex-1 rounded-full bg-emerald-400" />
-        <span className="progress-active h-1.5 flex-1 rounded-full bg-accent" />
-        <span className="h-1.5 flex-1 rounded-full bg-white/20" />
-      </div>
-    </div>
-  );
-}
-
 const PRODUCTS = [
   {
-    key: 'doc', title: 'Dịch tài liệu', tag: 'PDF · Word · Ảnh', art: DocArt, path: '/app', cta: 'Dịch tài liệu',
+    key: 'doc', title: 'Dịch tài liệu', tag: 'PDF · Word · Ảnh', img: 'doc', alt: 'Người dùng so bản in với bản dịch song ngữ hai cột trên laptop', path: '/app', cta: 'Dịch tài liệu',
     desc: 'Tải file lên, nhận file Word đã dịch giữ nguyên bảng, tiêu đề và công thức.',
     points: ['Đọc được bản scan, ảnh chụp', 'Song ngữ 2 cột hoặc chỉ bản dịch', 'Dịch tiếp khi hết credit, không tính lại'],
   },
   {
-    key: 'cabin', title: 'Dịch Cabin trực tiếp', tag: 'Micro · Âm thanh tab', art: CabinArt, path: '/app/cabin', cta: 'Mở Dịch Cabin',
+    key: 'cabin', title: 'Dịch Cabin trực tiếp', tag: 'Micro · Âm thanh tab', img: 'cabin', alt: 'Cuộc họp trực tuyến có phụ đề dịch trực tiếp trên laptop', path: '/app/cabin', cta: 'Mở Dịch Cabin',
     desc: 'Phiên dịch giọng nói ngay trên trình duyệt: họp, hội thảo, gọi video, xem livestream.',
     points: ['Nói vào micro, nghe AI đọc bản dịch', 'Thu âm thanh tab (Zoom, Meet, YouTube): phụ đề trực tiếp', 'Toàn màn hình, lưu lịch sử phiên'],
   },
   {
-    key: 'video', title: 'Lồng tiếng video', tag: 'YouTube · File video', art: VideoArt, path: '/app/video', cta: 'Thử lồng tiếng video', fresh: true,
+    key: 'video', title: 'Lồng tiếng video', tag: 'YouTube · File video', img: 'video', alt: 'Xem video trên điện thoại với phụ đề và giọng lồng tiếng', path: '/app/video', cta: 'Thử lồng tiếng video', fresh: true,
     desc: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và lồng tiếng.',
   },
 ];
@@ -114,12 +55,12 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
         </p>
         <div className="mt-10 grid gap-5 lg:grid-cols-3">
           {PRODUCTS.map((p, k) => {
-            const Art = p.art;
             return (
               <article key={p.key} style={{ '--d': `${k * 110}ms` }}
                 className={`reveal card group relative flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 sm:p-6 ${p.fresh ? 'ring-2 ring-accent/40' : ''}`}>
                 {p.fresh && <span className="badge absolute right-4 top-4 bg-accent text-white">Mới</span>}
-                <div className="grid h-44 place-items-center rounded-xl bg-paper"><Art /></div>
+                <Photo name={p.img} alt={p.alt} sizes="(min-width: 1024px) 380px, (min-width: 640px) 600px, 100vw"
+                  className="aspect-[3/2] w-full rounded-xl bg-paper object-cover" />
                 <span className="mt-5 text-xs font-semibold uppercase tracking-wide text-accent-deep">{p.tag}</span>
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>
                 <p className="mt-2 text-sm text-muted">{p.desc}</p>

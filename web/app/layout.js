@@ -15,33 +15,35 @@ const font = Be_Vietnam_Pro({
 });
 
 const SITE = siteUrl();
-const DESCRIPTION = 'Dịch PDF, Word, ảnh bằng AI giữ nguyên định dạng; phiên dịch giọng nói trực tiếp khi họp; lồng tiếng video YouTube có phụ đề và giọng đọc. Trả theo mức dùng, không thuê bao.';
+// Tên thương hiệu đứng đầu: người tìm "Dịch AI" thấy ngay đúng trang.
+const TITLE = `${BRAND} – Dịch tài liệu, giọng nói và video bằng AI`;
+const DESCRIPTION = 'Dịch AI dịch PDF, Word, ảnh giữ định dạng; phiên dịch trực tiếp khi họp; lồng tiếng video YouTube có phụ đề. Trả theo mức dùng, không thuê bao.';
 
 export const metadata = {
   metadataBase: new URL(SITE),
   // iPhone/iPad: "Thêm vào MH chính" mở toàn màn hình như ứng dụng, tên ngắn dưới biểu tượng.
   appleWebApp: { capable: true, title: BRAND, statusBarStyle: 'default' },
   title: {
-    default: `Dịch tài liệu, giọng nói và video bằng AI | ${BRAND}`,
+    default: TITLE,
     template: `%s | ${BRAND}`,
   },
   description: DESCRIPTION,
   applicationName: BRAND,
-  keywords: ['dịch tài liệu', 'dịch PDF', 'dịch file Word', 'dịch tài liệu bằng AI', 'dịch song ngữ', 'dịch PDF scan', 'dịch hợp đồng', 'dịch tiếng Anh sang tiếng Việt', 'dịch tài liệu có công thức toán', 'dịch LaTeX'],
+  keywords: ['Dịch AI', 'dịch tài liệu bằng AI', 'dịch PDF', 'dịch PDF scan', 'dịch file Word', 'dịch song ngữ', 'dịch tài liệu có công thức toán', 'phiên dịch trực tiếp', 'dịch cuộc họp', 'dịch livestream', 'lồng tiếng video', 'thuyết minh video YouTube', 'dịch phụ đề video'],
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
     locale: 'vi_VN',
     url: '/',
     siteName: BRAND,
-    title: `Dịch tài liệu, giọng nói và video bằng AI | ${BRAND}`,
+    title: TITLE,
     description: DESCRIPTION,
   },
   twitter: {
     card: 'summary_large_image',
     // Dùng chung ảnh OpenGraph (twitter-image.png trùng hệt nên đã bỏ).
     images: ['/opengraph-image.png'],
-    title: `Dịch tài liệu, giọng nói và video bằng AI | ${BRAND}`,
+    title: TITLE,
     description: DESCRIPTION,
   },
   robots: { index: true, follow: true },
