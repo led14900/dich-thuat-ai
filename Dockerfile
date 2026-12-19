@@ -12,7 +12,6 @@ RUN apt-get update \
 # Image nặng thêm khoảng 1 GB, build lâu hơn lần đầu. Không muốn cài: --build-arg WITH_DEMUCS=0
 # (hoặc WITH_DEMUCS=0 trong .env, docker-compose.yml chuyển vào) — ô chọn tự ẩn khi máy chủ không có demucs.
 # Model htdemucs (~80 MB) tải sẵn lúc build để lúc chạy không cần mạng.
-# Đặt trước bước yt-dlp: yt-dlp lấy bản mới nhất mỗi lần build, để sau thì lớp Demucs không bị cài lại.
 ARG WITH_DEMUCS=1
 ENV TORCH_HOME=/opt/demucs/models
 RUN if [ "$WITH_DEMUCS" = "1" ]; then \
@@ -28,15 +27,6 @@ RUN if [ "$WITH_DEMUCS" = "1" ]; then \
    && ln -s /opt/demucs/bin/demucs /usr/local/bin/demucs; \
     fi
 
-# yt-dlp: bản chạy độc lập chính thức (không cần Python). Mặc định lấy bản mới nhất lúc build;
-# ghim phiên bản: --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux
-# Cập nhật không cần build lại: YTDLP_AUTO_UPDATE=1 (docker-entrypoint.sh chạy yt-dlp -U lúc khởi động). Xem web/DEPLOY.md.
-ARG YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
-ADD ${YTDLP_URL} /usr/local/bin/yt-dlp
-RUN chmod 755 /usr/local/bin/yt-dlp
-# YouTube cần chạy JavaScript để lấy link tải: dùng Node có sẵn trong image (yt-dlp mặc định chỉ tìm Deno).
-ENV YTDLP_EXTRA_ARGS="--js-runtimes node"
-
 WORKDIR /app
 COPY web/package.json web/package-lock.json ./web/
 RUN cd web && npm ci --no-audit --no-fund
@@ -46,6 +36,25 @@ COPY web ./web
 
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd web && DATA_DIR=/tmp/build-data npm run build && rm -rf /tmp/build-data
+
+# yt-dlp: bản chạy độc lập chính thức (không cần Python). Mặc định lấy bản mới nhất lúc build;
+# đặt sau npm ci/build để bản yt-dlp mới không làm build lại app.
+# ghim phiên bản: --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux
+# Cập nhật không cần build lại: YTDLP_AUTO_UPDATE=1 (docker-entrypoint.sh chạy yt-dlp -U lúc khởi động). Xem web/DEPLOY.md.
+ARG TARGETARCH
+ARG YTDLP_URL=
+RUN URL="$YTDLP_URL"; \
+    if [ -z "$URL" ]; then \
+      case "${TARGETARCH:-amd64}" in \
+        amd64) F=yt-dlp_linux ;; arm64) F=yt-dlp_linux_aarch64 ;; \
+        *) echo "yt-dlp: chưa hỗ trợ kiến trúc $TARGETARCH, đặt YTDLP_URL" >&2; exit 1 ;; \
+      esac; \
+      URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/$F"; \
+    fi; \
+    node -e "fetch(process.argv[1]).then(async r=>{if(!r.ok)throw new Error('HTTP '+r.status);require('fs').writeFileSync('/usr/local/bin/yt-dlp',Buffer.from(await r.arrayBuffer()))}).catch(e=>{console.error(e.message);process.exit(1)})" "$URL" \
+ && chmod 755 /usr/local/bin/yt-dlp
+# YouTube cần chạy JavaScript để lấy link tải: dùng Node có sẵn trong image (yt-dlp mặc định chỉ tìm Deno).
+ENV YTDLP_EXTRA_ARGS="--js-runtimes node"
 
 # Thư mục cache của Next ghi lúc chạy: giao cho user node (app không chạy bằng root, xem docker-entrypoint.sh).
 RUN chown -R node:node /app/web/.next

@@ -13,6 +13,8 @@ if [ "$(id -u)" = "0" ]; then
   if [ "${YTDLP_AUTO_UPDATE:-0}" = "1" ] && command -v yt-dlp >/dev/null 2>&1; then
     timeout 60 yt-dlp -U >/dev/null 2>&1 || echo "Không cập nhật được yt-dlp, dùng bản hiện có."
   fi
+  # setpriv không đổi HOME: để /root thì yt-dlp (cache chữ ký YouTube) không ghi được.
+  export HOME=/home/node
   exec setpriv --reuid=node --regid=node --init-groups -- "$@"
 fi
 exec "$@"

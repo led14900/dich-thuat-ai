@@ -135,7 +135,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   - YouTube đổi cách chặn thường xuyên, nên cập nhật yt-dlp: build lại image (`docker compose build --pull && docker compose up -d`)
     lấy bản mới nhất; hoặc thêm `YTDLP_AUTO_UPDATE=1` vào `web/.env` để mỗi lần container khởi động tự chạy `yt-dlp -U`;
     hoặc cập nhật ngay không khởi động lại: `docker compose exec -u root worker yt-dlp -U` (và `web`). Ghim phiên bản:
-    `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux`.
+    `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux` (máy ARM64: `yt-dlp_linux_aarch64`).
   - `YTDLP_EXTRA_ARGS` (mặc định trong image `--js-runtimes node`: YouTube cần chạy JavaScript, image có Node): tham số thêm
     cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ.
     `YTDLP_BIN`: đường dẫn yt-dlp khác (test dùng `test/fake-yt-dlp.js`). Chạy ngoài Docker thì tự cài ffmpeg và yt-dlp vào PATH.

@@ -705,7 +705,8 @@ async function runJob(job) {
   }
 }
 
-function runVideo(job) {
+// async: lỗi khi nạp module cũng thành Promise bị từ chối, .finally() vẫn trả lượt.
+async function runVideo(job) {
   return require('./video').runVideoJob(job, { isStopping: () => stopping, log });
 }
 
@@ -774,7 +775,8 @@ async function main() {
           running++;
           // Thuyết minh video có quy trình riêng (worker/video.js); tài liệu giữ nguyên runJob.
           (job.kind === 'video' ? runVideo(job) : runJob(job))
-            .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, e))
+            // video: lỗi tiến trình con có thể mang lệnh/URL/stderr của khách, chỉ ghi loại lỗi
+            .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, job.kind === 'video' ? `${e?.name || 'Error'} ${e?.code || ''}`.trim() : e))
             .finally(() => { running--; });
         }
         claimFails = 0;
