@@ -75,7 +75,7 @@ docker run --rm -v dich-thuat-ai_dich-data:/data -v C:\backup-dich:/backup alpin
 docker compose start
 ```
 
-Bản sao lưu có thể còn tài liệu của khách chưa tới hạn xoá và khoá ký phiên đăng nhập: giữ ở nơi chỉ bạn truy cập được, xoá bản cũ định kỳ (VD giữ 7 bản gần nhất).
+Bản sao lưu có thể còn tài liệu, video và phụ đề của khách chưa tới hạn xoá (kể cả trong SQLite), cookie YouTube nếu đặt trong `/data`, và khoá ký phiên đăng nhập: giữ ở nơi chỉ bạn truy cập được, xoá bản cũ định kỳ (VD giữ 7 bản gần nhất).
 
 ## Việc cần làm lần đầu sau khi chạy
 
@@ -132,18 +132,21 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
 
 - **Công cụ trong image Docker**: `ffmpeg`/`ffprobe` (apt) và `yt-dlp` (bản chạy độc lập chính thức tải từ GitHub lúc build,
   `/usr/local/bin/yt-dlp`). Cả web (báo giá, đọc thông tin YouTube) và worker đều cần.
-  - YouTube đổi cách chặn thường xuyên, nên cập nhật yt-dlp: build lại image (`docker compose build --pull && docker compose up -d`)
-    lấy bản mới nhất; hoặc thêm `YTDLP_AUTO_UPDATE=1` vào `web/.env` để mỗi lần container khởi động tự chạy `yt-dlp -U`;
+  - YouTube đổi cách chặn thường xuyên, nên cập nhật yt-dlp: build lại image không dùng cache (`docker compose build --no-cache; docker compose up -d`,
+    `--pull` thôi không đủ vì bước tải yt-dlp vẫn lấy từ cache); hoặc thêm `YTDLP_AUTO_UPDATE=1` vào `web/.env` để mỗi lần container khởi động tự chạy `yt-dlp -U`;
     hoặc cập nhật ngay không khởi động lại: `docker compose exec -u root worker yt-dlp -U` (và `web`). Ghim phiên bản:
-    `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux` (máy ARM64: `yt-dlp_linux_aarch64`).
+    `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux` (máy ARM64: `yt-dlp_linux_aarch64`)
+    rồi `docker compose up -d`; lần build sau phải truyền lại tham số này, và đừng bật `YTDLP_AUTO_UPDATE` khi đã ghim.
   - `YTDLP_EXTRA_ARGS` (mặc định trong image `--js-runtimes node`: YouTube cần chạy JavaScript, image có Node): tham số thêm
-    cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ.
+    cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ (file cookie là phiên đăng nhập:
+    dùng tài khoản phụ, và nhớ nó nằm trong bản sao lưu `/data`; yt-dlp ghi lại file này sau mỗi lần gọi).
     `YTDLP_BIN`: đường dẫn yt-dlp khác (test dùng `test/fake-yt-dlp.js`). Chạy ngoài Docker thì tự cài ffmpeg và yt-dlp vào PATH.
 - **Quản trị → Cài đặt → Thuyết minh video**: độ dài tối đa (`video_max_minutes`, 120 phút), dung lượng tải lên
-  (`video_max_upload_mb`, 500 MB), độ dài mỗi phần (`video_part_seconds`, 300 giây, 60–600), model dịch
+  (`video_max_upload_mb`, 500 MB; file gửi trong một request, nên qua Cloudflare gói Free/Pro (giới hạn 100 MB mỗi request) hãy đặt
+  ≤ 95 MB, gói Business 200 MB), độ dài mỗi phần (`video_part_seconds`, 300 giây, 60–600), model dịch
   (`video_text_model`, mặc định `google/gemini-3.5-flash-lite`, giá lấy ở Model & giá), model chép lời
   (`video_transcribe_model`, `google/gemini-transcribe-1`), model giọng AI (`video_tts_model`, `google/gemini-3.8-flash-tts`),
-  giá chép lời (2,5 / 15 USD mỗi 1M token vào/ra, âm thanh 25 token/giây ≈ 0,43 USD/giờ), giá giọng AI (0,5 / 10: chữ vào, âm thanh ra
+  giá chép lời (2,5 / 15 USD mỗi 1M token vào/ra; âm thanh 25 token/giây = 0,225 USD/giờ phần vào, cộng chữ ra ≈ 0,43 USD/giờ tổng), giá giọng AI (0,5 / 10: chữ vào, âm thanh ra
   tính 25 token/giây — kiểm lại với bảng giá ProxyAI), hệ số giá bán `video_markup` (1).
 - **Tính tiền**: báo giá theo độ dài lúc tạo (số dư phải đủ, thiếu thì báo 402); tiền thật trừ khi **mỗi phần** xong (một dòng
   sổ cái `charge`, ref `video:<job>:<phần>`, không trừ hai lần khi worker chạy lại). Huỷ/hết credit giữa chừng: chỉ trả các phần đã xong.
@@ -151,7 +154,9 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
 - **Lưu trữ**: file tải lên, âm thanh/video tải từ YouTube và file trung gian (`data/jobs/<id>/work`) xoá ngay khi job kết thúc.
   Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá ngay;
   không ai lấy thì xoá sau `video_result_ttl_hours` tính từ lúc phần xong (mặc định 2 giờ, tối đa 6, Quản trị → Cài đặt). Máy chủ không giữ file ghép trọn bộ.
-  Đĩa cần trống khi chạy: khoảng gấp đôi dung lượng video gốc (file gốc + kết quả từng phần), giải phóng khi xong.
+  Hạn tính riêng cho từng phần: video dài (tách nhạc, VieNeu, chờ duyệt) có thể chạy quá 2 giờ, khách cần mở trang video để trình duyệt
+  lưu dần từng phần. Đĩa cần trống khi chạy: file gốc + file trung gian của các phần đang chạy (tách nhạc tạo WAV lớn)
+  + kết quả các phần chưa ack (mp4 720p, m4a); file gốc và trung gian xoá khi job kết thúc.
 - **Tách nhạc nền** (Demucs `htdemucs`, 2 luồng giọng/nhạc): khách chọn khi tạo video giọng AI; giọng sạch dùng để chép lời,
   nhạc nền trộn với giọng thuyết minh (bỏ giọng gốc). Image cài sẵn bản PyTorch CPU (nặng thêm ~1 GB); máy chủ không có GPU
   nên chạy hoàn toàn bằng CPU, mỗi phần có thể lâu hơn vài phút. Không tốn credit AI. Tắt cho khách: Quản trị → Cài đặt →
@@ -161,16 +166,18 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
 - **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh) và `p<n>.bg.m4a`
   (nhạc nền/tiếng gốc), trình duyệt tự trộn theo hai thanh kéo. Xoá khi trình duyệt ack như các file khác.
 - **Giọng Việt - VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt - VieNeu" khi dịch sang tiếng Việt,
-  tính credit giọng như Giọng AI (Gemini), cộng một lượt AI phiên âm từ tiếng Anh. Chạy **một** dịch vụ API VieNeu trên
+  tính credit giọng như Giọng AI (Gemini); bật `video_vieneu_respell` thì cộng thêm phí model dịch gợi ý cách đọc cho các câu có từ cần phiên âm. Chạy **một** dịch vụ API VieNeu trên
   máy chủ, mọi ứng dụng dùng chung:
   - Đã cài VieNeu trên Windows (tiết kiệm đĩa nhất, không thêm image): trong thư mục VieNeu-TTS chạy
     `$env:HOST="0.0.0.0"; $env:PORT="8000"; uv run python -m apps.openai_speech` (để chạy nền: Task Scheduler lúc khởi động).
     Chưa cài: `docker compose -f docker/docker-compose.yml --profile api-cpu up -d` trong repo VieNeu-TTS.
   - Kiểm tra: mở `http://localhost:8000/health`. Ứng dụng chạy thẳng trên Windows gọi `http://localhost:8000/v1`.
   - Dịch AI: thêm `VIENEU_URL=http://host.docker.internal:8000/v1` vào `web/.env` rồi `docker compose up -d`.
-    Nếu đặt `VIENEU_API_KEY` cho VieNeu thì ghi cùng khoá vào `web/.env`. Đừng mở cổng 8000 ra internet (tường lửa Windows).
+    Nếu đặt `VIENEU_API_KEY` cho VieNeu thì ghi cùng khoá vào `web/.env`. Đừng mở cổng 8000 ra internet (tường lửa Windows); nên đặt `VIENEU_API_KEY` để máy khác trong mạng LAN không gọi được.
   - Quản trị → Cài đặt (công tắc): `video_vieneu`, `video_vieneu_respell` (AI gợi ý cách đọc từ tiếng Anh, tên riêng, viết tắt
-    trước khi đọc; phụ đề giữ nguyên), `video_vieneu_clone`. Khách có thể duyệt/sửa cách đọc từng phần trên trang video
+    trước khi đọc; phụ đề giữ nguyên), `video_vieneu_clone` (giọng riêng: chỉ từ đoạn ghi âm khách tự ghi/tải lên và xác nhận là giọng của chính mình, không lấy
+    giọng trong video; mẫu `voice-ref.wav` xoá khi job kết thúc, nhưng VieNeu giữ giọng đã tạo trong bộ nhớ tới khi khởi động lại
+    dịch vụ VieNeu vì API chưa có lệnh xoá). Khách có thể duyệt/sửa cách đọc từng phần trên trang video
     (chờ tối đa 5 phút, `VIDEO_REVIEW_WAIT_MS`, rồi tự đọc theo gợi ý) và giữ Từ điển cách đọc riêng trong trình duyệt. CPU đọc khoảng 2 lần nhanh hơn thời gian thực, một câu một lúc, nên worker đọc lần lượt.
   - VieNeu tắt hoặc lỗi: phần đó báo "Máy đọc giọng Việt (VieNeu) đang không chạy", thử lại được, không trừ tiền phần lỗi.
 - Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
