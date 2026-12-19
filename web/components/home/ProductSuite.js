@@ -59,7 +59,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
               <article key={p.key} style={{ '--d': `${k * 110}ms` }}
                 className={`reveal card group relative flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 sm:p-6 ${p.fresh ? 'ring-2 ring-accent/40' : ''}`}>
                 {p.fresh && <span className="badge absolute right-4 top-4 bg-accent text-white">Mới</span>}
-                <div className="grid aspect-[3/2] place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-paper to-accent/10 p-3">
+                <div className="aspect-[3/2] overflow-hidden rounded-xl bg-gradient-to-br from-paper to-accent/10 p-3">
                   <Illustration name={p.img} alt={p.alt} motion="bob" delay={k * -1.6} sizes="(min-width: 1024px) 360px, (min-width: 640px) 560px, 90vw"
                     className="h-full w-full object-contain transition duration-500 group-hover:scale-105" />
                 </div>
