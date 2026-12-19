@@ -7,9 +7,10 @@
  * Phiên bản 1:
  * - store "videos" (keyPath id): { id, title, source, duration_sec, source_lang, target_lang, voice, ai_voice,
  *   cost_micro, created_at, saved_at, part_seconds, complete, parts: [{ n, start, end, status, saved,
- *   audio: 'local'|'remote'|false, video: 'local'|'remote'|false }], cues: [...] }
+ *   audio|video|voice|bg: 'local'|'remote'|false (thiếu = false, bản cũ không có voice/bg) }], cues: [...] }
  * - store "blobs" (keyPath key = "<id>|<kind>|<part>", index "vid"): { key, vid, kind, part, blob, name }
- *   kind: 'audio' (.m4a thuyết minh), 'video' (.mp4 đã ghép), 'original' (file gốc người dùng chọn, part = 0).
+ *   kind: 'audio' (.m4a thuyết minh đã trộn), 'video' (.mp4 đã ghép), 'voice' (chỉ giọng thuyết minh), 'bg' (nhạc nền),
+ *   'original' (file gốc người dùng chọn, part = 0). Thêm kind không đổi cấu trúc store.
  * Đổi cấu trúc thì nâng VERSION và chuyển dữ liệu cũ trong onupgradeneeded, không xoá kho của khách.
  */
 export { askPersist, saveBlob } from './localDocs';

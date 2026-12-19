@@ -360,6 +360,9 @@ function migrate(db) {
   // Tách nhạc nền (Demucs) khi ghép giọng AI: giữ nhạc/tiếng động, bỏ giọng gốc.
   const vjCols = db.prepare('PRAGMA table_info(video_jobs)').all().map(c => c.name);
   if (!vjCols.includes('separate')) db.exec('ALTER TABLE video_jobs ADD COLUMN separate INTEGER NOT NULL DEFAULT 0');
+  // Giọng AI: thêm hai track riêng (giọng thuyết minh, nhạc nền/tiếng gốc) để trình duyệt tự chỉnh âm lượng từng track.
+  const vpCols = db.prepare('PRAGMA table_info(video_parts)').all().map(c => c.name);
+  if (!vpCols.includes('has_stems')) db.exec('ALTER TABLE video_parts ADD COLUMN has_stems INTEGER NOT NULL DEFAULT 0');
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.
   db.prepare("UPDATE settings SET value = 'google/gemini-live-1' WHERE key = 'cabin_model' AND value IN ('google/gemini-4-live-translate', 'google/gemini-3.5-live-translate-preview')").run();

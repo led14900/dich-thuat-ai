@@ -136,3 +136,13 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   lệnh `demucs`). Mỗi phần: cắt âm thanh phần → Demucs `--two-stems=vocals` → `vocals.wav` dùng để chép lời,
   `no_vocals.wav` thay tiếng gốc khi trộn (hạ nhẹ 0,6 lúc đang đọc thay vì 0,2). File tách để trong thư mục tạm của phần,
   dùng lại khi thử lại, xoá khi phần xong. Chạy bằng CPU, không tính tiền. `job.separate` trong API; stage mới `separate`.
+
+## Chỉnh âm lượng nhạc nền / giọng thuyết minh (bổ sung)
+
+- Job giọng AI: mỗi phần có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh, mono 64k) và `p<n>.bg.m4a` (nhạc nền đã tách,
+  hoặc tiếng gốc khi không tách; đã hạ sẵn lúc đang đọc, stereo 96k). Cột `video_parts.has_stems`; API phần có `voice`, `bg`;
+  tải qua `GET /api/video/:id/audio?part=n&track=voice|bg`. Ack xoá cả hai như các file khác.
+- Trình duyệt lưu `voice`, `bg` vào IndexedDB (kind mới, không đổi cấu trúc store) và tự trộn: thẻ video/YouTube tắt tiếng,
+  hai thẻ audio đồng bộ theo thời gian hình. Hai thanh kéo "Nhạc nền"/"Tiếng gốc" và "Thuyết minh", nhớ trong localStorage
+  `dichai-video-mix`. iPhone không cho đặt volume thẻ audio: lần đầu kéo thì chuyển sang Web Audio (GainNode).
+- Bản ghi cũ không có hai track: phát như trước (bản đã trộn), không hiện thanh kéo.

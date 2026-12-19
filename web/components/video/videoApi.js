@@ -45,9 +45,13 @@ export async function deleteVideoJob(id) {
   return json(r, 'Không xoá được, thử lại sau.');
 }
 
-/** URL file kết quả trên máy chủ (kind: 'audio' | 'media'). */
-export const resultUrl = (id, kind, part) =>
-  `/api/video/${encodeURIComponent(id)}/${kind}${Number.isInteger(part) ? `?part=${part}` : ''}`;
+/**
+ * URL file của phần trên máy chủ. kind: 'audio' (đã trộn) | 'video' (mp4 đã ghép) | 'voice' (chỉ giọng) | 'bg' (nhạc nền).
+ */
+export const resultUrl = (id, kind, part) => {
+  const base = `/api/video/${encodeURIComponent(id)}/${kind === 'video' ? 'media' : 'audio'}?part=${Number(part) || 0}`;
+  return kind === 'voice' || kind === 'bg' ? `${base}&track=${kind}` : base;
+};
 
 /**
  * Mở tải file kết quả: trả { size, blob() } để kiểm tra dung lượng trước khi đọc hết nội dung.

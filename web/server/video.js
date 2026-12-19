@@ -691,8 +691,11 @@ function partsOf(jobId) {
   return getDb().prepare('SELECT * FROM video_parts WHERE job_id = ? ORDER BY n').all(jobId);
 }
 
+/** File của phần n. kind: 'audio' (đã trộn), 'video' (mp4 đã ghép), 'voice' (chỉ giọng thuyết minh), 'bg' (nhạc nền/tiếng gốc). */
+const PART_KINDS = ['audio', 'video', 'voice', 'bg'];
 function partPath(jobId, n, kind) {
-  return path.join(jobDir(jobId), 'parts', `p${n}.${kind === 'video' ? 'mp4' : 'm4a'}`);
+  const name = kind === 'video' ? `p${n}.mp4` : kind === 'voice' || kind === 'bg' ? `p${n}.${kind}.m4a` : `p${n}.m4a`;
+  return path.join(jobDir(jobId), 'parts', name);
 }
 
 function jobSummary(row, parts) {
@@ -733,7 +736,8 @@ function jobSummary(row, parts) {
     purged: !!row.content_purged_at,
     part_seconds: row.part_seconds,
     parts: parts.map(p => ({ n: p.n, start: p.start_sec, end: p.end_sec, status: p.status,
-      audio: !!p.has_audio && !p.acked_at, video: !!p.has_video && !p.acked_at, acked: !!p.acked_at })),
+      audio: !!p.has_audio && !p.acked_at, video: !!p.has_video && !p.acked_at,
+      voice: !!p.has_stems && !p.acked_at, bg: !!p.has_stems && !p.acked_at, acked: !!p.acked_at })),
     parts_done: doneParts,
     ready_until: readyUntil,
     // Không giữ file trọn bộ trên máy chủ (bộ nhớ máy chủ có hạn): trình duyệt lưu và tải từng phần.
@@ -783,12 +787,12 @@ function listVideos(userId, { size, offset }) {
 function ackPart(jobId, n) {
   const changed = tx((d) => {
     const r = d.prepare(
-      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0, acked_at = datetime('now')
+      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0, has_stems = 0, acked_at = datetime('now')
        WHERE job_id = ? AND n = ? AND status = 'done' AND acked_at IS NULL`
     ).run(jobId, n);
     return Number(r.changes) === 1;
   });
-  if (changed) for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, n, k), { force: true });
+  if (changed) for (const k of PART_KINDS) fs.rmSync(partPath(jobId, n, k), { force: true });
   maybePurgeAll(jobId);
   return changed;
 }

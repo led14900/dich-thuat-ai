@@ -289,9 +289,22 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   const p0 = view.job.parts[0];
   const dur0 = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4]).toString());
   assert.ok(Math.abs(dur0 - (p0.end - p0.start)) < 0.6, `p0.mp4 ${dur0}s, phần ${p0.end - p0.start}s`);
-  // Ack phần 0 → xoá ngay file phần 0; ack hết → xoá cả job.
+  // Hai track riêng (giọng thuyết minh, nhạc nền) để trình duyệt chỉnh âm lượng: dài bằng phần, giọng là mono.
+  assert.ok(p0.voice && p0.bg);
+  const voiceF = V.partPath(r.jobId, 0, 'voice');
+  const bgF = V.partPath(r.jobId, 0, 'bg');
+  const probe = (f, what) => execFileSync('ffprobe', ['-v', 'error', '-show_entries', what, '-of', 'csv=p=0', f]).toString().trim();
+  assert.strictEqual(probe(voiceF, 'stream=channels'), '1');
+  assert.strictEqual(probe(bgF, 'stream=channels'), '2');
+  assert.ok(Math.abs(Number(probe(bgF, 'format=duration')) - (p0.end - p0.start)) < 0.6);
+  res = await V.mediaResponse(new Request(`http://x/api/video/${r.jobId}/audio?part=0&track=voice`), row, 'voice');
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(Number(res.headers.get('content-length')), fs.statSync(voiceF).size);
+  await res.arrayBuffer();
+  // Ack phần 0 → xoá ngay mọi file phần 0; ack hết → xoá cả job.
   V.ackPart(r.jobId, 0);
-  assert.ok(!fs.existsSync(mp4));
+  assert.ok(!fs.existsSync(mp4) && !fs.existsSync(voiceF) && !fs.existsSync(bgF));
+  assert.ok(!V.jobView(V.getVideoJob(r.jobId)).job.parts[0].voice);
   for (const p of view.job.parts) V.ackPart(r.jobId, p.n);
   assert.ok(V.getVideoJob(r.jobId).content_purged_at);
   assert.ok(!fs.existsSync(jobDir(r.jobId)));

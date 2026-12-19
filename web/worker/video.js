@@ -699,6 +699,13 @@ async function processPart(ctx, part) {
       await ff([...bgIn, '-i', voiceWav, '-filter_complex',
         `[0:a]aresample=48000,${bgVol}[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0[m]`,
         '-map', '[m]', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outA], { signal });
+      // Hai track riêng (cùng mức như bản trộn) để trình duyệt chỉnh to nhỏ nhạc nền và giọng thuyết minh.
+      const outVoice = path.join(tmp, 'voice.m4a');
+      const outBg = path.join(tmp, 'bg.m4a');
+      await ff(['-i', voiceWav, '-af', 'aresample=48000,volume=1.6', '-ac', '1', '-c:a', 'aac', '-b:a', '64k',
+        '-movflags', '+faststart', outVoice], { signal });
+      await ff([...bgIn, '-af', `aresample=48000,${bgVol}`, '-t', String(partDur), '-ac', '2', '-c:a', 'aac', '-b:a', '96k',
+        '-movflags', '+faststart', outBg], { signal });
 
       if (ctx.hasVideo) {
         stage('mux');
@@ -721,6 +728,8 @@ async function processPart(ctx, part) {
         hasVid = 1;
       }
       fs.renameSync(outA, V.partPath(job.id, n, 'audio'));
+      fs.renameSync(outVoice, V.partPath(job.id, n, 'voice'));
+      fs.renameSync(outBg, V.partPath(job.id, n, 'bg'));
       hasAudio = 1;
     }
 
@@ -728,9 +737,9 @@ async function processPart(ctx, part) {
     const cost = V.usageCost(usage, prices);
     tx((t) => {
       const r = t.prepare(
-        `UPDATE video_parts SET status = 'done', stage = NULL, cues_json = ?, has_audio = ?, has_video = ?, cost_micro = ?
+        `UPDATE video_parts SET status = 'done', stage = NULL, cues_json = ?, has_audio = ?, has_video = ?, has_stems = ?, cost_micro = ?
          WHERE job_id = ? AND n = ? AND status = 'running'`
-      ).run(JSON.stringify(cues), hasAudio, hasVid, cost, job.id, n);
+      ).run(JSON.stringify(cues), hasAudio, hasVid, hasAudio, cost, job.id, n);
       if (Number(r.changes) !== 1) return;
       t.prepare('UPDATE jobs SET units_done = units_done + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, cost_micro = cost_micro + ? WHERE id = ?')
         .run(usage.transcribeIn + usage.textIn + usage.ttsIn, usage.transcribeOut + usage.textOut + usage.ttsOut, cost, job.id);

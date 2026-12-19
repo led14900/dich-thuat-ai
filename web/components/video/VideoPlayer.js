@@ -51,6 +51,47 @@ const CueList = memo(function CueList({ cues, curIdx, listRef, seekRef, userScro
   );
 });
 
+const MIX_KEY = 'dichai-video-mix';
+function loadMix() {
+  try {
+    const m = JSON.parse(localStorage.getItem(MIX_KEY) || '{}');
+    const ok = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 1);
+    return { voice: ok(m.voice), bg: ok(m.bg) };
+  } catch { return { voice: 1, bg: 1 }; }
+}
+
+/** iPhone/iPad không cho đặt volume của thẻ audio: khi đó đi qua Web Audio (GainNode), tạo trong lúc người dùng thao tác. */
+const gains = new WeakMap();
+let audioCtx = null;
+function setLevel(el, x, gesture = false) {
+  if (!el) return;
+  const g = gains.get(el);
+  if (g) { g.gain.value = x; return; }
+  el.volume = x;
+  if (!gesture || Math.abs(el.volume - x) < 0.01) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx ||= new AC();
+    const node = audioCtx.createGain();
+    audioCtx.createMediaElementSource(el).connect(node).connect(audioCtx.destination);
+    node.gain.value = x;
+    gains.set(el, node);
+    audioCtx.resume?.().catch(() => {});
+  } catch { /* trình duyệt không hỗ trợ: giữ âm lượng mặc định */ }
+}
+
+function Level({ label, value, onChange }) {
+  return (
+    <label className="flex min-h-11 items-center gap-3">
+      <span className="w-24 shrink-0 text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+      <input type="range" min="0" max="100" step="5" value={Math.round(value * 100)} aria-label={label}
+        onChange={(e) => onChange(Number(e.target.value) / 100)} className="h-2 min-w-0 flex-1 accent-[#0e9f9a]" />
+      <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums">{Math.round(value * 100)}%</span>
+    </label>
+  );
+}
+
 function Seg({ label, value, options, onChange }) {
   return (
     <div className="flex items-center gap-2">
@@ -65,6 +106,21 @@ function Seg({ label, value, options, onChange }) {
   );
 }
 
+/** Nạp và giữ một track âm thanh khớp thời gian hình. Trả true khi track đang phát. */
+function syncTrack(el, kind, p, t, paused, jumped, resolveUrl) {
+  const key = `${kind}|${p.n}`;
+  if (el.dataset.key !== key) {
+    el.dataset.key = key;
+    resolveUrl(kind, p.n).then((url) => { if (el.dataset.key === key && url) el.src = url; });
+    return false;
+  }
+  if (!el.src || el.readyState < 1) return false;
+  const want = t - p.start;
+  if (needsResync(want, el.currentTime) || jumped) { try { el.currentTime = want; } catch {} }
+  if (!paused && el.paused) el.play().catch(() => {});
+  return !paused && !el.paused;
+}
+
 export default function VideoPlayer({ rec, cues, parts, ready, complete, resolveUrl, originalUrl, onPickOriginal }) {
   const source = rec.source || {};
   const hasPartFile = (k) => (parts || []).some((p) => p[k] === 'local' || p[k] === 'remote');
@@ -74,7 +130,9 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const mode = source.kind === 'youtube' ? 'youtube'
     : rec.voice === 'ai' && (hasPartFile('video') || (source.hasVideo === false && !originalUrl && hasPartFile('audio'))) ? 'parts'
     : originalUrl ? 'file' : 'none';
-  const aiTrack = mode !== 'parts' && hasPartFile('audio');
+  // Hai track riêng (giọng thuyết minh + nhạc nền/tiếng gốc): trình duyệt tự trộn, chỉnh to nhỏ từng track.
+  const hasStems = rec.voice === 'ai' && hasPartFile('voice') && hasPartFile('bg');
+  const aiTrack = mode !== 'parts' && (hasPartFile('audio') || hasStems);
   const canSpeak = supportsSpeech();
   const voiceOptions = [['off', 'Tắt'], ...(canSpeak ? [['browser', 'Giọng trình duyệt']] : []), ...(aiTrack ? [['ai', 'Giọng AI']] : [])];
   const initialVoice = rec.voice === 'ai' && aiTrack ? 'ai' : rec.voice === 'browser' && canSpeak ? 'browser' : 'off';
@@ -86,17 +144,29 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const [ytErr, setYtErr] = useState('');
   const [fs, setFs] = useState(false);
   const [partLabel, setPartLabel] = useState('');
+  const [mix, setMix] = useState({ voice: 1, bg: 1 });
+  useEffect(() => { setMix(loadMix()); }, []);
+  const changeMix = (k, x) => {
+    setMix((m) => {
+      const next = { ...m, [k]: x };
+      try { localStorage.setItem(MIX_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    // Đặt ngay trong lúc kéo (thao tác của người dùng: iPhone mới cho bật Web Audio).
+    setLevel(k === 'bg' ? bgRef.current : audioRef.current, x, true);
+  };
   const hasVoice = useHasVoice(speechLang(rec.target_lang), voice === 'browser');
 
   const boxRef = useRef(null);
   const videoRef = useRef(null);
-  const audioRef = useRef(null);
+  const audioRef = useRef(null); // giọng AI: bản đã trộn, hoặc chỉ giọng thuyết minh khi có hai track riêng
+  const bgRef = useRef(null);    // nhạc nền/tiếng gốc (khi có hai track riêng)
+  const muted = useRef(null);    // đang tắt tiếng trình phát gốc vì track AI đang phát: { was } (trạng thái trước đó)
   const ytHost = useRef(null);
   const yt = useRef(null);       // YT.Player khi đã sẵn sàng
   const listRef = useRef(null);
   const userScrollAt = useRef(0);
   const curPart = useRef(null);  // phần đang nạp vào <video> (mode 'parts')
-  const audioPart = useRef(null); // phần âm thanh AI đang nạp
   const gated = useRef(false);   // đang tự dừng chờ phần sau
   const speech = useRef({ last: -1, utter: null, since: 0 });
   const duck = useRef({ on: false, base: 1 });
@@ -105,7 +175,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
   // Giá trị mới nhất cho vòng lặp (không khởi động lại vòng lặp mỗi lần đổi).
   const live = useRef({});
-  live.current = { cues, parts, ready, voice, lang: speechLang(rec.target_lang), resolveUrl, mode, partKind };
+  live.current = { cues, parts, ready, voice, lang: speechLang(rec.target_lang), resolveUrl, mode, partKind, mix };
 
   // ── Adapter ─────────────────────────────────────────────────────────────
   const loadPart = useCallback(async (p, offset = 0, autoplay = false) => {
@@ -137,6 +207,8 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         seek: (t) => yt.current?.seekTo?.(t, true),
         getVol: () => { try { return (yt.current?.getVolume?.() ?? 100) / 100; } catch { return 1; } },
         setVol: (x) => yt.current?.setVolume?.(Math.round(x * 100)),
+        isMuted: () => { try { return !!yt.current?.isMuted?.(); } catch { return false; } },
+        setMuted: (on) => { try { if (on) yt.current?.mute?.(); else yt.current?.unMute?.(); } catch {} },
       };
     }
     const v = () => videoRef.current;
@@ -157,6 +229,8 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
       },
       getVol: () => v()?.volume ?? 1,
       setVol: (x) => { if (v()) v().volume = Math.max(0, Math.min(1, x)); },
+      isMuted: () => !!v()?.muted,
+      setMuted: (on) => { if (v()) v().muted = on; },
     };
   }, [mode, loadPart]);
 
@@ -217,7 +291,10 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
     try { window.speechSynthesis.speak(u); } catch { speech.current.utter = null; }
   }, []);
 
-  useEffect(() => { if (voice !== 'browser') stopSpeech(); if (voice !== 'ai') audioRef.current?.pause(); }, [voice, stopSpeech]);
+  useEffect(() => {
+    if (voice !== 'browser') stopSpeech();
+    if (voice !== 'ai' && mode !== 'parts') { audioRef.current?.pause(); bgRef.current?.pause(); }
+  }, [voice, mode, stopSpeech]);
 
   // ── Vòng lặp chính ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -261,44 +338,45 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         }
       }
 
-      // Track thuyết minh AI đồng bộ với hình (YouTube hoặc file gốc).
+      // Track thuyết minh AI đồng bộ với hình (YouTube, file gốc, hoặc mp4/m4a theo phần khi có hai track riêng).
+      const { mix } = live.current;
       const a = audioRef.current;
-      let aiOn = false; // track AI đang phát: track đã gồm tiếng gốc (đã hạ) + giọng thuyết minh
-      if (a && voice === 'ai' && mode !== 'parts') {
+      const b = bgRef.current;
+      const has = (p, k) => p?.[k] === 'local' || p?.[k] === 'remote';
+      let aiOn = false;   // track AI đang phát: tắt tiếng trình phát gốc (track đã gồm tiếng gốc, phát cả hai nghe vọng)
+      let stemsHere = false;
+      if (a && (voice === 'ai' || mode === 'parts')) {
         const p = partAt(parts, t);
-        const has = p && (p.audio === 'local' || p.audio === 'remote') && t >= p.start && t < p.end;
-        if (!has || paused) { if (!a.paused) a.pause(); }
-        if (has) {
-          if (audioPart.current?.n !== p.n) {
-            audioPart.current = p;
-            resolveUrl('audio', p.n).then((url) => {
-              if (audioPart.current?.n !== p.n || !url) return;
-              a.src = url;
-            });
-          } else if (a.src && a.readyState >= 1) {
-            const want = t - p.start;
-            if (needsResync(want, a.currentTime) || jumped) { try { a.currentTime = want; } catch {} }
-            if (!paused && a.paused) a.play().catch(() => {});
-            aiOn = !paused && !a.paused;
-          }
+        const inPart = p && t >= p.start && t < p.end;
+        stemsHere = !!(inPart && has(p, 'voice') && has(p, 'bg') && b);
+        const plan = stemsHere ? [[a, 'voice', mix.voice], [b, 'bg', mix.bg]]
+          : mode !== 'parts' && inPart && has(p, 'audio') ? [[a, 'audio', 1]] : [];
+        if (!stemsHere && b && !b.paused) b.pause();
+        if (!plan.length || paused) for (const [el] of plan.length ? plan : [[a]]) if (!el.paused) el.pause();
+        let on = plan.length > 0;
+        for (const [el, kind, level] of plan) {
+          setLevel(el, level);
+          on = syncTrack(el, kind, p, t, paused, jumped, resolveUrl) && on;
         }
+        aiOn = on && !paused;
       }
+      // mp4 theo phần có hai track riêng: luôn tắt tiếng thẻ video (tiếng trong mp4 là bản đã trộn).
+      const wantMute = aiOn || (mode === 'parts' && stemsHere);
+      if (wantMute && !muted.current) { muted.current = { was: adapter.isMuted() }; adapter.setMuted(true); }
+      else if (!wantMute && muted.current) { if (!muted.current.was) adapter.setMuted(false); muted.current = null; }
 
-      // Hạ âm lượng video khi đang có lời thuyết minh.
-      // Giọng AI: tắt hẳn tiếng của trình phát gốc, vì track AI đã có tiếng gốc (phát cả hai sẽ nghe vọng hai lần).
-      const wantDuck = !paused && ((voice === 'browser' && !!sp.utter) || aiOn);
-      const level = aiOn ? 0 : DUCK;
+      // Giọng trình duyệt: hạ âm lượng video khi đang đọc.
+      const wantDuck = !paused && voice === 'browser' && !!sp.utter;
       const d = duck.current;
-      if (wantDuck && (!d.on || d.level !== level)) {
-        if (!d.on) d.base = adapter.getVol();
-        adapter.setVol(d.base * level); d.on = true; d.level = level;
-      } else if (!wantDuck && d.on) { adapter.setVol(d.base); d.on = false; }
+      if (wantDuck && !d.on) { d.base = adapter.getVol(); adapter.setVol(d.base * DUCK); d.on = true; }
+      else if (!wantDuck && d.on) { adapter.setVol(d.base); d.on = false; }
     };
     const id = setInterval(tick, TICK_MS);
     return () => {
       clearInterval(id);
       stopSpeech();
       if (duck.current.on) { adapter.setVol(duck.current.base); duck.current.on = false; }
+      if (muted.current) { if (!muted.current.was) adapter.setMuted(false); muted.current = null; }
     };
   }, [adapter, mode, loadPart, speak, stopSpeech]);
 
@@ -420,7 +498,8 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
             </svg>
           </button>
         </div>
-        {aiTrack && <audio ref={audioRef} preload="auto" hidden />}
+        {(aiTrack || hasStems) && <audio ref={audioRef} preload="auto" hidden />}
+        {hasStems && <audio ref={bgRef} preload="auto" hidden />}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
           <Seg label="Phụ đề" value={subMode} onChange={setSubMode} options={[['translated', 'Bản dịch'], ['bilingual', 'Song ngữ'], ['off', 'Tắt']]} />
@@ -429,6 +508,12 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
             ? <span className="text-sm text-muted">Thuyết minh AI đã ghép trong video</span>
             : <Seg label="Thuyết minh" value={voice} onChange={setVoice} options={voiceOptions} />}
         </div>
+        {hasStems && (mode === 'parts' || voice === 'ai') && (
+          <div className="mt-2 grid max-w-2xl gap-x-6 sm:grid-cols-2" role="group" aria-label="Âm lượng">
+            <Level label={rec.separate ? 'Nhạc nền' : 'Tiếng gốc'} value={mix.bg} onChange={(x) => changeMix('bg', x)} />
+            <Level label="Thuyết minh" value={mix.voice} onChange={(x) => changeMix('voice', x)} />
+          </div>
+        )}
         <p className="mt-2 text-xs text-muted tabular-nums">
           {clock(now)}{total ? ` / ${clock(total)}` : ''}
           {mode === 'parts' && partLabel ? ` · ${partLabel}` : ''}
