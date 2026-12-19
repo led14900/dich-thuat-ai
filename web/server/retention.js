@@ -46,7 +46,7 @@ function purgeJob(jobId) {
     ).run(jobId);
     // Thuyết minh video: phụ đề từng phần; file phần nằm trong jobDir, xoá cùng thư mục bên dưới.
     d.prepare(
-      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0,
+      `UPDATE video_parts SET cues_json = NULL, readings_json = NULL, has_audio = 0, has_video = 0, has_stems = 0,
          acked_at = COALESCE(acked_at, datetime('now')) WHERE job_id = ?`
     ).run(jobId);
     return true;
@@ -111,7 +111,16 @@ function sweep() {
   each(d.prepare("SELECT id FROM jobs WHERE status = 'done' AND source_deleted_at IS NULL").all(), deleteSource, 'xoá file gốc');
   // Thiếu finished_at (dữ liệu cũ, trạng thái ghi dở) thì tính từ lúc tạo: không job nào được nằm lại vô thời hạn.
   // Video nặng (file âm thanh/video từng phần): hạn riêng, ngắn hơn tài liệu.
-  const vttl = Math.min(24, Math.max(1, Number(getSetting('video_result_ttl_hours')) || 2));
+  const vttl = Math.min(6, Math.max(1, Number(getSetting('video_result_ttl_hours')) || 2));
+  // Video còn chạy mà trình duyệt đã đóng: phần xong quá hạn thì xoá luôn (không chờ cả video xong).
+  const stale = d.prepare(
+    `SELECT p.job_id AS id, p.n FROM video_parts p JOIN jobs j ON j.id = p.job_id
+     WHERE j.status IN ('queued', 'running') AND p.status = 'done' AND p.acked_at IS NULL
+       AND COALESCE(p.done_at, j.created_at) < datetime('now', ?)`
+  ).all(`-${vttl} hours`);
+  for (const p of stale) {
+    try { require('./video').ackPart(p.id, p.n); } catch (e) { console.warn(`[retention] xoá phần ${p.n} video #${p.id} lỗi:`, e.message); }
+  }
   const old = d.prepare(
     `SELECT id FROM jobs WHERE status NOT IN ('queued', 'running') AND content_purged_at IS NULL
        AND COALESCE(finished_at, created_at) < datetime('now', CASE WHEN kind = 'video' THEN ? ELSE ? END)`

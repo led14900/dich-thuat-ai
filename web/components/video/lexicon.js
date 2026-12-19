@@ -1,6 +1,6 @@
 'use client';
 /**
- * Từ điển cách đọc của người dùng (Giọng Việt tự nhiên VieNeu): [{term, say}], lưu ở trình duyệt (localStorage),
+ * Từ điển cách đọc của người dùng (Giọng Việt - VieNeu): [{term, say}], lưu ở trình duyệt (localStorage),
  * gửi kèm mỗi job. Máy chủ chỉ giữ tới khi job xong.
  */
 const MAX = 500;

@@ -12,7 +12,7 @@ Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
 - `ready_until`: hết dãy phần liên tục đã xong; job đã kết thúc (`done`) thì bằng `duration_sec` (phần lỗi không có phụ đề).
 - `files.audio`/`files.video`: luôn `false`. Máy chủ bộ nhớ có hạn nên **không nối và không giữ file trọn bộ**: ack phần
   nào xoá file phần đó ngay; trình duyệt lưu và cho tải từng phần. `parts[].audio/video` là `false` sau khi phần đã ack.
-  Phần chưa ack tự xoá sau `video_result_ttl_hours` (mặc định 2 giờ, 1–24).
+  Phần chưa ack tự xoá sau `video_result_ttl_hours` tính từ lúc phần đó xong (mặc định 2 giờ, 1–6), kể cả khi video còn chạy.
 - `audio`/`media`: thêm `&download=1` để có tên file tải về. 404 = file phần không có/đã xoá, hoặc gọi không có
   `part`; 410 = máy chủ đã xoá mọi kết quả.
 - `POST /api/video` trả thêm mã lỗi 413 (file quá lớn), 503 (máy chủ thiếu yt-dlp / model dịch chưa cấu hình).
@@ -147,7 +147,7 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   `dichai-video-mix`. iPhone không cho đặt volume thẻ audio: lần đầu kéo thì chuyển sang Web Audio (GainNode).
 - Bản ghi cũ không có hai track: phát như trước (bản đã trộn), không hiện thanh kéo.
 
-## Giọng Việt tự nhiên VieNeu (bổ sung)
+## Giọng Việt - VieNeu (bổ sung)
 
 - Form gửi `voice=vieneu` + `vieneuVoice` (chỉ khi dịch sang tiếng Việt và `vieneuAvailable()`: setting `video_vieneu` ≠ 0 và có
   `VIENEU_URL`). Máy chủ lưu `voice='ai'`, `tts_engine='vieneu'`, `ai_voice` = tên giọng VieNeu; mọi luồng ghép, tách nhạc,

@@ -56,7 +56,7 @@ function buildFaq({ vnd, market, ttl, video }) {
     ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
       'Giọng thuyết minh được ghép vào video, khi xem bạn tự kéo to nhỏ tiếng gốc và giọng thuyết minh cho hợp phòng họp, loa hay tai nghe.',
       video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
-      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt tự nhiên VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
+      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt - VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
       video.clone ? ' Bạn cũng có thể ghi âm 8 giây để thuyết minh bằng chính giọng mình.' : '',
     ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],

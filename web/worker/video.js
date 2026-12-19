@@ -938,7 +938,7 @@ async function processPart(ctx, part) {
     const cost = V.usageCost(usage, prices);
     tx((t) => {
       const r = t.prepare(
-        `UPDATE video_parts SET status = 'done', stage = NULL, cues_json = ?, has_audio = ?, has_video = ?, has_stems = ?, cost_micro = ?
+        `UPDATE video_parts SET status = 'done', done_at = datetime('now'), stage = NULL, cues_json = ?, has_audio = ?, has_video = ?, has_stems = ?, cost_micro = ?
          WHERE job_id = ? AND n = ? AND status = 'running'`
       ).run(JSON.stringify(cues), hasAudio, hasVid, hasAudio, cost, job.id, n);
       if (Number(r.changes) !== 1) return;
@@ -949,7 +949,7 @@ async function processPart(ctx, part) {
         _applyLedger(t, {
           userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId: job.id, allowNegative: true, ref,
           note: `Video #${job.id}, phần ${n + 1}: ${Math.round(partDur)} giây`
-            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt tự nhiên VieNeu' : ', giọng AI') : ''}`,
+            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt - VieNeu' : ', giọng AI') : ''}`,
         });
       }
     });

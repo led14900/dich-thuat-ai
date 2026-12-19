@@ -3,7 +3,7 @@ import { getVideoJobForUser, submitReadings } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
-/** Người dùng duyệt cách đọc từ khó (Giọng Việt tự nhiên VieNeu): { part: n, readings: [{term, say}] }. */
+/** Người dùng duyệt cách đọc từ khó (Giọng Việt - VieNeu): { part: n, readings: [{term, say}] }. */
 export const POST = handler(async (req, { params }) => {
   const u = await requireUser();
   const { id } = await params;

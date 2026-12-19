@@ -35,7 +35,7 @@ export async function ackVideo(id, part) {
   }), 'Chưa báo được máy chủ xoá kết quả.');
 }
 
-/** Gửi cách đọc đã duyệt của phần n (Giọng Việt tự nhiên VieNeu). */
+/** Gửi cách đọc đã duyệt của phần n (Giọng Việt - VieNeu). */
 export async function submitReadings(id, part, readings) {
   return json(await fetch(`/api/video/${encodeURIComponent(id)}/readings`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part, readings }),

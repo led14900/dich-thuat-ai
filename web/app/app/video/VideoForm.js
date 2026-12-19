@@ -34,7 +34,7 @@ function mediaDuration(file) {
 const VOICES = [
   ['none', 'Không', 'Chỉ phụ đề'],
   ['browser', 'Giọng trình duyệt', 'Miễn phí, chỉ phát khi xem trên trang'],
-  ['vieneu', 'Giọng Việt tự nhiên VieNeu', ''],
+  ['vieneu', 'Giọng Việt - VieNeu', 'Đọc tự nhiên, tính credit như Giọng AI'],
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
 /** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
@@ -73,7 +73,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const drm = tab === 'youtube' && isDrmUrl(url);
   const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
   const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
-  // Giọng Việt tự nhiên VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
+  // Giọng Việt - VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
   const vieneuOk = vieneu && opts.targetLang === 'Vietnamese';
   const voiceList = VOICES.filter(([v]) => v !== 'vieneu' || vieneuOk);
   useEffect(() => { if (opts.voice === 'vieneu' && !vieneuOk) setOpts((o) => ({ ...o, voice: 'ai' })); }, [opts.voice, vieneuOk]);

@@ -393,7 +393,7 @@ test('VieNeu: chỉ tiếng Việt; cần VIENEU_URL; nhận ra từ cần phiê
     assert.strictEqual(W.needsRespell(t), true, t);
 });
 
-test('worker: giọng Việt tự nhiên VieNeu đọc lần lượt, phiên âm từ tiếng Anh, tính tiền giọng như Giọng AI', media, async () => {
+test('worker: giọng Việt - VieNeu đọc lần lượt, phiên âm từ tiếng Anh, tính tiền giọng như Giọng AI', media, async () => {
   process.env.FAKE_YT_DURATION = '20';
   const base = process.env.AI_BASE_URL;
   const count = async () => (await fetch(base.replace(/\/v1$/, '') + '/__count')).json();
@@ -417,7 +417,7 @@ test('worker: giọng Việt tự nhiên VieNeu đọc lần lượt, phiên âm
     const after = await count();
     assert.ok((after['/v1/audio/speech'] || 0) > (before['/v1/audio/speech'] || 0));
     const note = getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note;
-    assert.match(note, /giọng Việt tự nhiên VieNeu/);
+    assert.match(note, /giọng Việt - VieNeu/);
     assert.doesNotMatch(note, /giọng AI/);
     const job = getDb().prepare('SELECT output_tokens FROM jobs WHERE id = ?').get(r.jobId);
     assert.ok(job.output_tokens > 0);
@@ -622,4 +622,21 @@ test('hạn mức 10 việc đang chờ dùng chung với tài liệu; dọn qu�
   assert.strictEqual(d.prepare('SELECT cues_json FROM video_parts WHERE job_id = ?').get(r.jobId).cues_json, null);
   assert.strictEqual(d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND kind = 'pdf' AND content_purged_at IS NOT NULL").get(u.id).n, 0);
   assert.deepStrictEqual(V.listVideos(u.id, { size: 10, offset: 0 }).jobs.map(j => j.id), [r.jobId]);
+});
+
+test('dọn: phần xong quá hạn mà chưa lưu thì xoá ngay cả khi video còn chạy; phần mới giữ lại', () => {
+  const u = user('vid14@gmail.com', 5);
+  const d = getDb();
+  const jobId = Number(d.prepare(`INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
+    input_price_per_m, output_price_per_m, units_total, estimate_micro, status) VALUES (?, 'video', 'x', 'm', 'Vietnamese', 'auto', 'subtitle', 'default', 1, 1, 0, 0, 'running')`).run(u.id).lastInsertRowid);
+  d.prepare(`INSERT INTO video_jobs(job_id, source_kind, title, has_video, voice, ai_voice, duration_sec, part_seconds, used_captions, text_model, prices_json)
+    VALUES (?, 'youtube', 'x', 1, 'ai', 'Kore', 900, 300, 0, 'm', '{}')`).run(jobId);
+  d.prepare(`INSERT INTO video_parts(job_id, n, start_sec, end_sec, status, cues_json, has_audio, done_at) VALUES
+    (?, 0, 0, 300, 'done', '[]', 1, datetime('now', '-3 hours')), (?, 1, 300, 600, 'done', '[]', 1, datetime('now')), (?, 2, 600, 900, 'running', NULL, 0, NULL)`).run(jobId, jobId, jobId);
+  fs.mkdirSync(path.dirname(V.partPath(jobId, 0, 'audio')), { recursive: true });
+  for (const n of [0, 1]) fs.writeFileSync(V.partPath(jobId, n, 'audio'), 'x');
+  retention.sweep();
+  const parts = V.partsOf(jobId);
+  assert.ok(parts[0].acked_at && parts[0].cues_json === null && !fs.existsSync(V.partPath(jobId, 0, 'audio')));
+  assert.ok(!parts[1].acked_at && parts[1].cues_json === '[]' && fs.existsSync(V.partPath(jobId, 1, 'audio')));
 });

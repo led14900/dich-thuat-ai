@@ -250,7 +250,7 @@ export default function VideoView({ id, userId, langLabels }) {
   const target = langLabels[view.target_lang] || view.target_lang;
   const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
   const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
-  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt tự nhiên VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'review' || (job?.tts_engine === 'vieneu' && job?.review_readings)) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
+  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt - VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'review' || (job?.tts_engine === 'vieneu' && job?.review_readings)) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
   const stageName = (stages.find(([k]) => k === job?.stage) || [])[1] || STAGE_LABEL[job?.stage];
   // Đọc giọng (Giọng AI, VieNeu): câu đã đọc / tổng số câu của phần đang chạy.
   const sp = job?.stage_progress;
@@ -415,7 +415,7 @@ function Downloads({ id, userId, rec, job, complete }) {
   );
 }
 
-/** Duyệt cách đọc từ khó của một phần trước khi Giọng Việt tự nhiên VieNeu đọc. Quá hạn thì máy chủ tự đọc theo gợi ý. */
+/** Duyệt cách đọc từ khó của một phần trước khi Giọng Việt - VieNeu đọc. Quá hạn thì máy chủ tự đọc theo gợi ý. */
 function ReviewReadings({ id, userId, review, parts }) {
   const [list, setList] = useState(() => (Array.isArray(review.readings) ? review.readings : []));
   const [keep, setKeep] = useState(true);

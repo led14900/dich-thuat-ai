@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Sổ cái: mọi thay đổi số dư đều có một dòng ở đây.
 -- kind: signup_bonus | admin_adjust | topup | charge | cabin | refund
--- Tiền dịch tài liệu = SUM(jobs.cost_micro); tiền Cabin sau hoàn = SUM(cabin_sessions.charged_micro).
+-- Tiền dịch tài liệu = SUM(jobs.cost_micro) với kind != 'video' (video: kind = 'video'); tiền Cabin sau hoàn = SUM(cabin_sessions.charged_micro).
 CREATE TABLE IF NOT EXISTS ledger (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id             INTEGER NOT NULL REFERENCES users(id),
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 -- status: queued | running | done | failed | cancelled | out_of_credit
--- kind: pdf | image | docx | text
+-- kind: pdf | image | docx | text | video
 CREATE TABLE IF NOT EXISTS jobs (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id          INTEGER NOT NULL REFERENCES users(id),
@@ -324,7 +324,7 @@ function migrate(db) {
   }
 
   // Thuyết minh video: job là dòng jobs kind='video'; thông tin riêng và kết quả từng phần ở hai bảng phụ.
-  // Kết quả (cues_json, file phần) chỉ giữ tới khi trình duyệt ack hoặc quá result_ttl_hours (retention.purgeJob).
+  // Kết quả (cues_json, file phần) chỉ giữ tới khi trình duyệt ack hoặc quá video_result_ttl_hours (retention.purgeJob).
   db.exec(`CREATE TABLE IF NOT EXISTS video_jobs (
     job_id        INTEGER PRIMARY KEY REFERENCES jobs(id),
     source_kind   TEXT NOT NULL,
@@ -375,6 +375,8 @@ function migrate(db) {
   if (!vpCols.includes('readings_json')) db.exec('ALTER TABLE video_parts ADD COLUMN readings_json TEXT');
   if (!vpCols.includes('readings_ok')) db.exec('ALTER TABLE video_parts ADD COLUMN readings_ok INTEGER');
   if (!vpCols.includes('review_until')) db.exec('ALTER TABLE video_parts ADD COLUMN review_until INTEGER');
+  // Lúc phần xong: dọn phần không ai lưu theo hạn riêng của từng phần, kể cả khi video còn đang chạy.
+  if (!vpCols.includes('done_at')) db.exec('ALTER TABLE video_parts ADD COLUMN done_at TEXT');
   if (!vpCols.includes('has_stems')) db.exec('ALTER TABLE video_parts ADD COLUMN has_stems INTEGER NOT NULL DEFAULT 0');
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.

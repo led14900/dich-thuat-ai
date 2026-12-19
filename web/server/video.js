@@ -317,7 +317,7 @@ function validateOptions(o) {
   // 'clone' chỉ dành cho VieNeu (giọng ghi âm của người dùng), không gửi sang Giọng AI.
   let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) && o.aiVoice !== CLONE ? String(o.aiVoice) : 'Kore';
   if (voice === 'vieneu') {
-    if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt tự nhiên VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
+    if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt - VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
     voice = 'ai';
     engine = 'vieneu';
     const want = String(o.vieneuVoice || o.aiVoice || '');
@@ -674,7 +674,7 @@ async function createVideoJob(user, input, opts) {
   precheckCreate(user);
   const o = validateOptions(opts);
   if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
-  if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt tự nhiên VieNeu. Hãy chọn giọng khác rồi thử lại.');
+  if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt - VieNeu. Hãy chọn giọng khác rồi thử lại.');
   // Clone giọng: cần đoạn ghi âm và lời xác nhận đây là giọng của người dùng (hoặc người đó đã đồng ý).
   let refWav = null;
   const wantClone = o.aiVoice === CLONE && o.engine === 'vieneu';

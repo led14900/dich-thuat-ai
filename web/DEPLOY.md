@@ -150,7 +150,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   Phần lỗi thử lại 2 lần, vẫn lỗi thì bỏ qua (không tính tiền), job xong kèm cảnh báo. Dùng phụ đề sẵn có của YouTube thì không tính phí chép lời.
 - **Lưu trữ**: file tải lên, âm thanh/video tải từ YouTube và file trung gian (`data/jobs/<id>/work`) xoá ngay khi job kết thúc.
   Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá ngay;
-  không ai lấy thì xoá sau `video_result_ttl_hours` (mặc định 2 giờ, Quản trị → Cài đặt). Máy chủ không giữ file ghép trọn bộ.
+  không ai lấy thì xoá sau `video_result_ttl_hours` tính từ lúc phần xong (mặc định 2 giờ, tối đa 6, Quản trị → Cài đặt). Máy chủ không giữ file ghép trọn bộ.
   Đĩa cần trống khi chạy: khoảng gấp đôi dung lượng video gốc (file gốc + kết quả từng phần), giải phóng khi xong.
 - **Tách nhạc nền** (Demucs `htdemucs`, 2 luồng giọng/nhạc): khách chọn khi tạo video giọng AI; giọng sạch dùng để chép lời,
   nhạc nền trộn với giọng thuyết minh (bỏ giọng gốc). Image cài sẵn bản PyTorch CPU (nặng thêm ~1 GB); máy chủ không có GPU
@@ -160,7 +160,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   `VIDEO_FFMPEG_THREADS` (số luồng CPU cho ffmpeg và Demucs, mặc định một nửa số nhân).
 - **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh) và `p<n>.bg.m4a`
   (nhạc nền/tiếng gốc), trình duyệt tự trộn theo hai thanh kéo. Xoá khi trình duyệt ack như các file khác.
-- **Giọng Việt tự nhiên VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt tự nhiên VieNeu" khi dịch sang tiếng Việt,
+- **Giọng Việt - VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt - VieNeu" khi dịch sang tiếng Việt,
   tính credit giọng như Giọng AI (Gemini), cộng một lượt AI phiên âm từ tiếng Anh. Chạy **một** dịch vụ API VieNeu trên
   máy chủ, mọi ứng dụng dùng chung:
   - Đã cài VieNeu trên Windows (tiết kiệm đĩa nhất, không thêm image): trong thư mục VieNeu-TTS chạy

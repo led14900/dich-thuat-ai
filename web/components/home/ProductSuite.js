@@ -96,7 +96,7 @@ const PRODUCTS = [
 /** Điểm nổi bật của thẻ video theo tính năng máy chủ đang bật (không hứa tính năng đang tắt). */
 function videoPoints({ separation, vieneu, clone }) {
   return [
-    vieneu ? 'Giọng Việt tự nhiên VieNeu, bạn duyệt cách đọc từ tiếng Anh trước khi đọc' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
+    vieneu ? 'Giọng Việt - VieNeu, bạn duyệt cách đọc từ tiếng Anh trước khi đọc' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
     ...(vieneu && clone ? ['Đọc bằng chính giọng của bạn: chỉ cần ghi âm 8 giây'] : []),
     separation ? 'Tách nhạc nền, tự kéo to nhỏ nhạc và giọng thuyết minh khi xem' : 'Tự kéo to nhỏ tiếng gốc và giọng thuyết minh khi xem',
     'Video dài làm từng phần, xem ngay khi phần đầu xong',
