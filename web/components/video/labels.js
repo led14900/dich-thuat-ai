@@ -5,6 +5,7 @@ export const VIDEO_STATUS = {
   done: ['Hoàn tất', 'bg-emerald-50 text-emerald-700'],
   failed: ['Lỗi', 'bg-red-50 text-red-700'],
   canceled: ['Đã huỷ', 'bg-slate-100 text-slate-600'],
+  partial: ['Đã lưu một phần', 'bg-amber-50 text-amber-800'], // chỉ khi ngoại tuyến: bản lưu dở trên máy
 };
 
 export const STAGES = [

@@ -23,7 +23,7 @@ export default async function VideoHome() {
         partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))}
         separation={separationAvailable()} vieneu={vieneuAvailable()} clone={cloneAvailable()}
         respell={getSetting('video_vieneu_respell') !== '0'} />
-      <VideoList userId={user.id} />
+      <VideoList key={user.id} userId={user.id} />
     </main>
   );
 }
