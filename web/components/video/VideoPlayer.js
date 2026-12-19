@@ -107,14 +107,22 @@ function Seg({ label, value, options, onChange }) {
 }
 
 /** Nạp và giữ một track âm thanh khớp thời gian hình. Trả true khi track đang phát. */
-function syncTrack(el, kind, p, t, paused, jumped, resolveUrl) {
+function syncTrack(el, kind, p, t, paused, jumped, resolveUrl, rate = 1) {
   const key = `${kind}|${p.n}`;
   if (el.dataset.key !== key) {
+    if (Number(el.dataset.retryAt || 0) > Date.now()) return false;
     el.dataset.key = key;
-    resolveUrl(kind, p.n).then((url) => { if (el.dataset.key === key && url) el.src = url; });
+    // Bỏ nguồn cũ ngay: không phát nhầm phần trước trong lúc nạp phần mới.
+    if (el.getAttribute('src')) { el.pause(); el.removeAttribute('src'); try { el.load(); } catch {} }
+    resolveUrl(kind, p.n).catch(() => null).then((url) => {
+      if (el.dataset.key !== key) return;
+      if (url) { el.src = url; el.dataset.retryAt = ''; }
+      else { delete el.dataset.key; el.dataset.retryAt = String(Date.now() + 2000); } // chưa có file: thử lại sau
+    });
     return false;
   }
   if (!el.src || el.readyState < 1) return false;
+  if (el.playbackRate !== rate) { try { el.playbackRate = rate; } catch {} }
   const want = t - p.start;
   if (needsResync(want, el.currentTime) || jumped) { try { el.currentTime = want; } catch {} }
   if (!paused && el.paused) el.play().catch(() => {});
@@ -130,8 +138,9 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const mode = source.kind === 'youtube' ? 'youtube'
     : rec.voice === 'ai' && (hasPartFile('video') || (source.hasVideo === false && !originalUrl && hasPartFile('audio'))) ? 'parts'
     : originalUrl ? 'file' : 'none';
-  // Hai track riêng (giọng thuyết minh + nhạc nền/tiếng gốc): trình duyệt tự trộn, chỉnh to nhỏ từng track.
-  const hasStems = rec.voice === 'ai' && hasPartFile('voice') && hasPartFile('bg');
+  // Hai track riêng (giọng thuyết minh + nhạc nền/tiếng gốc) trên cùng một phần: trình duyệt tự trộn, chỉnh to nhỏ từng track.
+  const isFile = (x) => x === 'local' || x === 'remote';
+  const hasStems = rec.voice === 'ai' && (parts || []).some((p) => isFile(p.voice) && isFile(p.bg));
   const aiTrack = mode !== 'parts' && (hasPartFile('audio') || hasStems);
   const canSpeak = supportsSpeech();
   const voiceOptions = [['off', 'Tắt'], ...(canSpeak ? [['browser', 'Giọng trình duyệt']] : []), ...(aiTrack ? [['ai', 'Giọng AI']] : [])];
@@ -168,30 +177,40 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const userScrollAt = useRef(0);
   const curPart = useRef(null);  // phần đang nạp vào <video> (mode 'parts')
   const gated = useRef(false);   // đang tự dừng chờ phần sau
-  const speech = useRef({ last: -1, utter: null, since: 0 });
+  const speech = useRef({ last: -1, utter: null, since: 0, spoke: false });
+  const loadGen = useRef(0);     // lần nạp phần mới nhất: lần nạp cũ về muộn thì bỏ
   const duck = useRef({ on: false, base: 1 });
   const seekRef = useRef(null); // seekTo mới nhất: danh sách câu (memo) không phải vẽ lại theo mỗi nhịp đồng hồ
   const lastT = useRef({ t: 0, at: 0 });
 
   // Giá trị mới nhất cho vòng lặp (không khởi động lại vòng lặp mỗi lần đổi).
   const live = useRef({});
-  live.current = { cues, parts, ready, voice, lang: speechLang(rec.target_lang), resolveUrl, mode, partKind, mix };
+  live.current = { cues, parts, ready, complete, voice, lang: speechLang(rec.target_lang), resolveUrl, mode, partKind, mix };
 
   // ── Adapter ─────────────────────────────────────────────────────────────
-  const loadPart = useCallback(async (p, offset = 0, autoplay = false) => {
+  const loadPart = useCallback(async (p, offset = 0, autoplay = false, gen = ++loadGen.current) => {
     const v = videoRef.current;
     if (!v || !p) return;
-    const url = await live.current.resolveUrl(live.current.partKind, p.n);
-    if (!url) { // phần lỗi, không có file: nhảy qua phần sau
+    const url = await live.current.resolveUrl(live.current.partKind, p.n).catch(() => null);
+    if (gen !== loadGen.current || videoRef.current !== v) return; // đã có lần nạp/tua mới hơn
+    if (!url) { // phần lỗi, không có file: nhảy qua phần sau, chưa có thì chờ
       const next = (live.current.parts || []).find((x) => x.n === p.n + 1);
-      if (next && partSettled(next)) return loadPart(next, 0, autoplay);
+      if (next && partSettled(next)) return loadPart(next, 0, autoplay, gen);
+      gated.current = true;
       return;
     }
     curPart.current = p;
     setPartLabel(`Phần ${p.n + 1}/${live.current.parts.length}`);
     if (v.src !== url) {
       v.src = url;
-      await new Promise((res) => { v.addEventListener('loadedmetadata', res, { once: true }); v.addEventListener('error', res, { once: true }); });
+      const ok = await new Promise((res) => {
+        const done = (r) => () => { v.removeEventListener('loadedmetadata', yes); v.removeEventListener('error', no); res(r); };
+        const yes = done(true), no = done(false);
+        v.addEventListener('loadedmetadata', yes, { once: true });
+        v.addEventListener('error', no, { once: true });
+      });
+      if (gen !== loadGen.current) return;
+      if (!ok) { curPart.current = null; return; } // nạp lỗi: lần sau nạp lại
     }
     try { v.currentTime = Math.max(0, offset); } catch {}
     if (autoplay) v.play().catch(() => {});
@@ -204,7 +223,8 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         paused: () => { try { return yt.current?.getPlayerState?.() !== 1; } catch { return true; } },
         play: () => yt.current?.playVideo?.(),
         pause: () => yt.current?.pauseVideo?.(),
-        seek: (t) => yt.current?.seekTo?.(t, true),
+        seek: (t) => { yt.current?.seekTo?.(t, true); return false; },
+        rate: () => { try { return yt.current?.getPlaybackRate?.() || 1; } catch { return 1; } },
         getVol: () => { try { return (yt.current?.getVolume?.() ?? 100) / 100; } catch { return 1; } },
         setVol: (x) => yt.current?.setVolume?.(Math.round(x * 100)),
         isMuted: () => { try { return !!yt.current?.isMuted?.(); } catch { return false; } },
@@ -218,15 +238,18 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
       paused: () => !v() || v().paused,
       play: () => v()?.play().catch(() => {}),
       pause: () => v()?.pause(),
-      seek: (t) => {
-        if (!v()) return;
+      // play: muốn phát sau khi tua. Trả true nếu đã giao việc phát cho loadPart (đổi phần).
+      seek: (t, play) => {
+        if (!v()) return false;
         if (mode === 'parts') {
           const p = partAt(live.current.parts, t);
-          if (!p) return;
-          if (p.n !== curPart.current?.n) return loadPart(p, t - p.start, !v().paused);
+          if (!p) return false;
+          if (p.n !== curPart.current?.n) { loadPart(p, t - p.start, play ?? !v().paused); return true; }
           v().currentTime = Math.max(0, t - p.start);
         } else v().currentTime = t;
+        return false;
       },
+      rate: () => v()?.playbackRate || 1,
       getVol: () => v()?.volume ?? 1,
       setVol: (x) => { if (v()) v().volume = Math.max(0, Math.min(1, x)); },
       isMuted: () => !!v()?.muted,
@@ -267,8 +290,10 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   }, [mode, parts, loadPart]);
 
   // ── Giọng trình duyệt ───────────────────────────────────────────────────
+  // Chỉ huỷ hàng đợi đọc (dùng chung cả trang) khi trình phát này đã từng đọc.
   const stopSpeech = useCallback(() => {
     speech.current.utter = null;
+    if (!speech.current.spoke) return;
     try { if (supportsSpeech()) window.speechSynthesis.cancel(); } catch {}
   }, []);
 
@@ -287,6 +312,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
     u.onend = done;
     u.onerror = done;
     speech.current.utter = u;
+    speech.current.spoke = true;
     speech.current.since = Date.now();
     try { window.speechSynthesis.speak(u); } catch { speech.current.utter = null; }
   }, []);
@@ -302,17 +328,18 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
       const { cues, parts, ready, voice, resolveUrl } = live.current;
       const t = adapter.time();
       const paused = adapter.paused();
+      const rate = adapter.rate?.() || 1;
       setNow(t);
 
       // Tua: thời gian nhảy khác nhịp chạy bình thường → bỏ câu đang đọc, đọc lại từ vị trí mới.
       const wall = Date.now();
-      const expected = lastT.current.t + (paused ? 0 : (wall - lastT.current.at) / 1000);
+      const expected = lastT.current.t + (paused ? 0 : (rate * (wall - lastT.current.at)) / 1000);
       const jumped = Math.abs(t - expected) > 1.5;
       lastT.current = { t, at: wall };
 
       // Chờ phần sau (file trên máy hoặc mp4 theo phần): tự dừng, phần mới về thì phát tiếp.
       if (mode === 'file' || mode === 'parts') {
-        if (!paused && t >= ready - 0.05) { adapter.pause(); gated.current = true; }
+        if (!live.current.complete && !paused && t >= ready - 0.05) { adapter.pause(); gated.current = true; }
         else if (gated.current && ready > t + 0.5) {
           gated.current = false;
           if (mode === 'parts' && curPart.current && t >= curPart.current.end - 0.3) {
@@ -356,7 +383,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         let on = plan.length > 0;
         for (const [el, kind, level] of plan) {
           setLevel(el, level);
-          on = syncTrack(el, kind, p, t, paused, jumped, resolveUrl) && on;
+          on = syncTrack(el, kind, p, t, paused, jumped, resolveUrl, rate) && on;
         }
         aiOn = on && !paused;
       }
@@ -390,14 +417,14 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
   // ── Toàn màn hình (cả khung, để phụ đề vẫn hiện) ─────────────────────────
   useEffect(() => {
-    const on = () => setFs(!!(document.fullscreenElement || document.webkitFullscreenElement));
+    const on = () => setFs(!!boxRef.current && (document.fullscreenElement || document.webkitFullscreenElement) === boxRef.current);
     document.addEventListener('fullscreenchange', on);
     document.addEventListener('webkitfullscreenchange', on);
     return () => { document.removeEventListener('fullscreenchange', on); document.removeEventListener('webkitfullscreenchange', on); };
   }, []);
   const toggleFs = () => {
     const box = boxRef.current;
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
+    if (box && (document.fullscreenElement || document.webkitFullscreenElement) === box) {
       (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
     } else if (box?.requestFullscreen) box.requestFullscreen().catch(() => {});
     else if (box?.webkitRequestFullscreen) box.webkitRequestFullscreen();
@@ -406,8 +433,14 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   };
 
   // Track VTT cho toàn màn hình kiểu iPhone (chỉ hiện khi đang toàn màn hình hệ thống).
-  const vttUrl = useMemo(() => (mode === 'file' && cues.length ? URL.createObjectURL(new Blob([buildVtt(cues, 'translated')], { type: 'text/vtt' })) : null), [mode, cues]);
-  useEffect(() => () => { if (vttUrl) URL.revokeObjectURL(vttUrl); }, [vttUrl]);
+  // Tạo/thu hồi object URL trong cùng effect (không tạo trong render: lần render bị bỏ sẽ rò rỉ URL).
+  const [vttUrl, setVttUrl] = useState(null);
+  useEffect(() => {
+    if (mode !== 'file' || !cues.length) { setVttUrl(null); return undefined; }
+    const u = URL.createObjectURL(new Blob([buildVtt(cues, 'translated')], { type: 'text/vtt' }));
+    setVttUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [mode, cues]);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -432,8 +465,8 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
   const seekTo = (t) => {
     gated.current = false;
-    adapter.seek(t);
-    if (adapter.paused()) adapter.play();
+    lastT.current = { t: -1e9, at: 0 }; // coi như tua: bỏ câu giọng trình duyệt đang đọc, kể cả khi tua ngắn
+    if (!adapter.seek(t, true) && adapter.paused()) adapter.play();
   };
 
   seekRef.current = seekTo;
@@ -450,9 +483,9 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         <div>
           <p className="font-semibold">Chưa có video trên máy này</p>
           <p className="mt-1 text-sm text-muted">Chọn lại đúng file video/âm thanh đã tải lên để xem kèm phụ đề.</p>
-          <label className="btn-ghost mt-4 cursor-pointer">
+          <label className="btn-ghost mt-4 cursor-pointer focus-within:ring-2 focus-within:ring-accent/40">
             Chọn file
-            <input type="file" accept="video/*,audio/*" hidden onChange={(e) => e.target.files?.[0] && onPickOriginal?.(e.target.files[0])} />
+            <input type="file" accept="video/*,audio/*" className="sr-only" onChange={(e) => e.target.files?.[0] && onPickOriginal?.(e.target.files[0])} />
           </label>
         </div>
       </div>
