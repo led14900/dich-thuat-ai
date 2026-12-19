@@ -23,7 +23,7 @@ function existingJob(userId, requestId) {
 
 /**
  * Tạo job thuyết minh (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, vieneuVoice,
- * separate ('true' = tách nhạc nền), requestId.
+ * separate ('true' = tách nhạc nền), requestId. Giọng riêng VieNeu: vieneuVoice='clone', cloneConsent='true', file voiceClip (≤ 2 MB).
  * File ghi thẳng ra đĩa theo luồng, dừng ngay khi vượt video_max_upload_mb.
  */
 export const POST = handler(async (req) => {
@@ -46,7 +46,7 @@ export const POST = handler(async (req) => {
       if (e instanceof VideoError) return json({ error: e.message }, e.status);
       throw e;
     }
-    const { fields, file } = form;
+    const { fields, file, clip } = form;
     const rid = String(fields.requestId || '');
     const requestId = /^[\w-]{8,64}$/.test(rid) ? rid : null;
     if (requestId) {
@@ -58,7 +58,7 @@ export const POST = handler(async (req) => {
     const input = file ? { kind: 'file', path: file.path, name: file.name, mime: file.mime } : { kind: 'youtube', url };
     const opts = {
       sourceLang: fields.sourceLang, targetLang: fields.targetLang, voice: fields.voice, aiVoice: fields.aiVoice,
-      vieneuVoice: fields.vieneuVoice, separate: fields.separate, requestId,
+      vieneuVoice: fields.vieneuVoice, separate: fields.separate, cloneConsent: fields.cloneConsent, voiceClip: clip, requestId,
     };
     try {
       const r = await createVideoJob(u, input, opts);

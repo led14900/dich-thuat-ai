@@ -424,6 +424,58 @@ test('worker: giọng Việt tự nhiên VieNeu đọc lần lượt, phiên âm
   } finally { delete process.env.VIENEU_URL; }
 });
 
+test('worker: giọng riêng VieNeu (clone) cần xác nhận, đọc bằng giọng clone, xoá giọng mẫu khi xong', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const base = process.env.AI_BASE_URL;
+  process.env.VIENEU_URL = base;
+  const wav = path.join(os.tmpdir(), `clip-${process.pid}.wav`);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', wav]);
+  try {
+    const u = user('vid10@gmail.com', 50);
+    const voiceClip = { name: 'giong.wav', mime: 'audio/wav', data: fs.readFileSync(wav) };
+    const opts = { targetLang: 'Vietnamese', voice: 'vieneu', vieneuVoice: 'clone', voiceClip };
+    await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0001' }, opts), /xác nhận/);
+    await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0001' },
+      { ...opts, cloneConsent: 'true', voiceClip: { data: fs.readFileSync(wav).subarray(0, 44 + 24000) } }), /ngắn|đọc được/);
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0002' }, { ...opts, cloneConsent: 'true' });
+    assert.ok(fs.existsSync(V.voiceRefPath(r.jobId)));
+    const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', V.voiceRefPath(r.jobId)]).toString());
+    assert.ok(dur > 5.5 && dur <= 8.05, `giọng mẫu ${dur}s`);
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    assert.strictEqual(row.ai_voice, 'clone');
+    assert.ok(!fs.existsSync(V.voiceRefPath(r.jobId)), 'giọng mẫu phải bị xoá khi job xong');
+    const { enrolled, spoken } = await (await fetch(base.replace(/\/v1$/, '') + '/__voices')).json();
+    const name = enrolled.find(x => x.startsWith(`dichai-${r.jobId}-`));
+    assert.ok(name, 'phải tạo giọng clone trên VieNeu');
+    assert.ok(spoken.includes(name), 'phải đọc bằng giọng clone');
+    assert.strictEqual(V.jobView(row).job.progress, 1);
+    setSetting('video_vieneu_clone', '0');
+    assert.strictEqual(V.cloneAvailable(), false);
+  } finally {
+    setSetting('video_vieneu_clone', '1');
+    delete process.env.VIENEU_URL;
+    fs.rmSync(wav, { force: true });
+  }
+});
+
+test('tiến độ: phần đang đọc giọng tính theo số câu đã đọc', () => {
+  const u = user('vid11@gmail.com', 5);
+  const d = getDb();
+  const jobId = Number(d.prepare(`INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
+    input_price_per_m, output_price_per_m, units_total, estimate_micro, status) VALUES (?, 'video', 'x', 'm', 'Vietnamese', 'auto', 'subtitle', 'default', 1, 1, 0, 0, 'running')`).run(u.id).lastInsertRowid);
+  d.prepare(`INSERT INTO video_jobs(job_id, source_kind, title, has_video, voice, ai_voice, duration_sec, part_seconds, used_captions, text_model, prices_json)
+    VALUES (?, 'youtube', 'x', 1, 'ai', 'Kore', 600, 300, 0, 'm', '{}')`).run(jobId);
+  d.prepare("INSERT INTO video_parts(job_id, n, start_sec, end_sec, status) VALUES (?, 0, 0, 300, 'done'), (?, 1, 300, 600, 'running')").run(jobId, jobId);
+  d.prepare("UPDATE video_parts SET stage = 'voice', stage_done = 0, stage_total = 40 WHERE job_id = ? AND n = 1").run(jobId);
+  const p0 = V.jobView(V.getVideoJob(jobId)).job;
+  d.prepare('UPDATE video_parts SET stage_done = 20 WHERE job_id = ? AND n = 1').run(jobId);
+  const p1 = V.jobView(V.getVideoJob(jobId)).job;
+  assert.deepStrictEqual(p1.stage_progress, { done: 20, total: 40 });
+  assert.ok(p1.progress > p0.progress && p1.progress < 1, `${p0.progress} → ${p1.progress}`);
+});
+
 test('worker: giọng AI, đoạn không có lời → phần vẫn xong (không gắn phụ đề rỗng)', media, async () => {
   process.env.FAKE_YT_DURATION = '1';
   try {

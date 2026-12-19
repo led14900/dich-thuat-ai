@@ -80,6 +80,8 @@ function videoTranslate(user) {
 
 // Đếm số lần gọi theo đường dẫn (test kiểm tra thử lại có gọi API lại không): GET /__count
 const calls = {};
+const enrolled = [];
+const spoken = [];
 http.createServer((req, res) => {
   if (req.url === '/__count') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(calls)); }
   calls[req.url] = (calls[req.url] || 0) + 1;
@@ -92,9 +94,18 @@ http.createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify(transcription(raw, req.headers['content-type'] || '')));
     }
+    // VieNeu: tạo giọng clone (multipart). Ghi lại tên giọng để test kiểm tra lượt đọc dùng đúng giọng.
+    if (req.url.endsWith('/voices') && req.method === 'POST') {
+      const name = /name="name"\r\n\r\n([^\r]*)/.exec(raw.toString('latin1'))?.[1] || '';
+      enrolled.push(name);
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ id: name, name }));
+    }
+    if (req.url === '/__voices') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ enrolled, spoken })); }
     if (req.url.endsWith('/audio/speech')) {
       let j = {};
       try { j = JSON.parse(body); } catch { /* bỏ qua */ }
+      if (j.voice) spoken.push(j.voice);
       // VieNeu xin PCM thô (không header WAV).
       if (j.response_format === 'pcm') { res.setHeader('Content-Type', 'audio/pcm'); return res.end(speechWav(j.input || '').subarray(44)); }
       res.setHeader('Content-Type', 'audio/wav');

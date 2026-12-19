@@ -249,10 +249,14 @@ export default function VideoView({ id, userId, langLabels }) {
   const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
   const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
   const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt tự nhiên VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
+  const stageName = (stages.find(([k]) => k === job?.stage) || [])[1] || STAGE_LABEL[job?.stage];
+  // Đọc giọng (Giọng AI, VieNeu): câu đã đọc / tổng số câu của phần đang chạy.
+  const sp = job?.stage_progress;
+  const detail = sp?.total > 0 ? `: câu ${sp.done}/${sp.total} (${Math.round((sp.done / sp.total) * 100)}%)` : '';
   const headline = status === 'queued' ? 'Đang xếp hàng, sắp bắt đầu…'
     : sum.total > 1 && sum.running.length
-      ? `Phần ${sum.running[0] + 1}/${sum.total} · ${STAGE_LABEL[job?.stage] || 'đang xử lý'}`
-      : `${STAGE_LABEL[job?.stage] || 'Đang xử lý'}…`;
+      ? `Phần ${sum.running[0] + 1}/${sum.total} · ${stageName || 'đang xử lý'}${detail}`
+      : `${stageName || 'Đang xử lý'}${detail}${detail ? '' : '…'}`;
   const showPlayer = cues.length > 0 || (rec && rec.parts?.some((p) => p.saved));
 
   return (
@@ -263,7 +267,7 @@ export default function VideoView({ id, userId, langLabels }) {
           <div className="min-w-0">
             <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={videoTitle(view)}>{videoTitle(view)}</h1>
             <p className="mt-1 text-sm text-muted">
-              {src.kind === 'youtube' ? 'YouTube' : 'File tải lên'} · {from} → {target} · {voiceLabel(job || view)}{(job?.separate ?? view.separate) ? ' · Tách nhạc nền' : ''}
+              {src.kind === 'youtube' ? 'YouTube' : 'File tải lên'} · {from} → {target} · {voiceLabel(job || view)}{(job || view).ai_voice === 'clone' ? ' · Giọng riêng' : ''}{(job?.separate ?? view.separate) ? ' · Tách nhạc nền' : ''}
               {view.duration_sec ? ` · ${clock(view.duration_sec)}` : ''}
             </p>
           </div>
@@ -289,6 +293,7 @@ export default function VideoView({ id, userId, langLabels }) {
             <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Tiến độ">
               {pct === 0 ? <div className="progress-indeterminate h-full" /> : <div className="progress-active h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
             </div>
+            {pct > 0 && <p className="mt-1 text-right text-xs text-muted tabular-nums">Tổng {pct}%</p>}
             {sum.total > 1 && (
               <>
                 <ul className="mt-3 flex flex-wrap gap-1" aria-label="Các phần">

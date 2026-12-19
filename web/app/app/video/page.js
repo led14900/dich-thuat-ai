@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { currentUser } from '@/components/currentUser.server';
 import { LANGUAGES } from '@/server/ingest';
 import { getSetting } from '@/server/db';
-import { separationAvailable, vieneuAvailable } from '@/server/video';
+import { separationAvailable, vieneuAvailable, cloneAvailable } from '@/server/video';
 import VideoForm from './VideoForm';
 import VideoList from './VideoList';
 
@@ -21,7 +21,7 @@ export default async function VideoHome() {
         maxMb={Number(getSetting('video_max_upload_mb')) || 500}
         maxMinutes={Number(getSetting('video_max_minutes')) || 120}
         partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))}
-        separation={separationAvailable()} vieneu={vieneuAvailable()} />
+        separation={separationAvailable()} vieneu={vieneuAvailable()} clone={cloneAvailable()} />
       <VideoList userId={user.id} />
     </main>
   );

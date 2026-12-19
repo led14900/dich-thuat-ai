@@ -212,6 +212,10 @@ const separationAvailable = () => getSetting('video_separation') !== '0' && !!de
 // VIENEU_URL, ví dụ http://host.docker.internal:8000/v1 (VieNeu chạy trên máy Windows, ngoài Docker).
 const vieneuUrl = () => String(process.env.VIENEU_URL || '').trim().replace(/\/+$/, '');
 const vieneuAvailable = () => getSetting('video_vieneu') !== '0' && /^https?:\/\//.test(vieneuUrl());
+/** Clone giọng từ đoạn ghi âm của chính người dùng (giọng mẫu chỉ giữ tới khi job xong). */
+const cloneAvailable = () => vieneuAvailable() && getSetting('video_vieneu_clone') !== '0';
+/** ai_voice của job dùng giọng clone. */
+const CLONE = 'clone';
 
 /** Giá chốt vào job lúc tạo (USD / 1M token), như job tài liệu: admin đổi giá giữa chừng không ảnh hưởng job đang chạy. */
 function currentPrices() {
@@ -287,7 +291,8 @@ function validateOptions(o) {
     if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt tự nhiên VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
     voice = 'ai';
     engine = 'vieneu';
-    aiVoice = VIENEU_VOICES.includes(String(o.vieneuVoice || o.aiVoice)) ? String(o.vieneuVoice || o.aiVoice) : VIENEU_VOICES[0];
+    const want = String(o.vieneuVoice || o.aiVoice || '');
+    aiVoice = want === CLONE ? CLONE : VIENEU_VOICES.includes(want) ? want : VIENEU_VOICES[0];
   }
   // Tách nhạc nền chỉ có nghĩa khi ghép giọng AI (bỏ giọng gốc, giữ nhạc).
   const separate = voice === 'ai' && ['1', 'true', 'on', true, 1].includes(o.separate);
@@ -469,6 +474,8 @@ const round3 = (x) => Math.round(x * 1000) / 1000;
  * file ghi thẳng ra đĩa (dir/upload) và dừng ngay khi vượt maxBytes.
  * @returns {Promise<{fields: Object<string,string>, file: null | {path, name, size, mime}}>}
  */
+const CLIP_MAX_BYTES = 2 * 1024 * 1024;
+
 async function readMultipart(req, { dir, maxBytes }) {
   const ct = req.headers.get('content-type') || '';
   const bm = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
@@ -476,6 +483,7 @@ async function readMultipart(req, { dir, maxBytes }) {
   const delim = Buffer.from(`\r\n--${(bm[1] || bm[2]).trim()}`);
   const fields = {};
   let file = null;
+  let clip = null;
   let ws = null;
   let part = null; // { name, filename, chunks?, size }
   let state = 'preamble';
@@ -485,6 +493,12 @@ async function readMultipart(req, { dir, maxBytes }) {
 
   const writeData = async (data) => {
     if (!data.length || !part) return;
+    if (part.clip) { // đoạn ghi âm giọng mẫu (clone giọng VieNeu): nhỏ, giữ trong bộ nhớ
+      part.size += data.length;
+      if (part.size > CLIP_MAX_BYTES) throw new VideoError('Đoạn ghi âm giọng quá lớn (tối đa 2 MB). Hãy dùng đoạn 3–8 giây.', 413);
+      part.chunks.push(data);
+      return;
+    }
     if (part.filename != null) {
       if (!ws) return; // file thứ hai trở đi: bỏ qua
       if (wsErr) throw wsErr;
@@ -500,7 +514,8 @@ async function readMultipart(req, { dir, maxBytes }) {
   };
   const endPart = async () => {
     if (!part) return;
-    if (part.filename != null) {
+    if (part.clip) clip = { name: part.filename, mime: part.mime, data: Buffer.concat(part.chunks) };
+    else if (part.filename != null) {
       if (ws) { ws.end(); await once(ws, 'close'); ws = null; }
     } else if (part.name) fields[part.name] = Buffer.concat(part.chunks).toString('utf8');
     part = null;
@@ -553,6 +568,8 @@ async function readMultipart(req, { dir, maxBytes }) {
             file = { path: p, name: filename, size: 0, mime };
             ws = fs.createWriteStream(p);
             ws.on('error', (e) => { wsErr = e; });
+          } else if (filename != null && name === 'voiceClip' && !clip) {
+            Object.assign(part, { clip: true, filename: path.basename(String(filename).replace(/\\/g, '/')), mime });
           } else if (filename != null) part.filename = ''; // bỏ qua
           state = 'body';
           continue;
@@ -573,7 +590,7 @@ async function readMultipart(req, { dir, maxBytes }) {
     console.warn('[video] nhận file tải lên lỗi:', e?.message);
     throw new VideoError('Tải lên bị gián đoạn. Vui lòng thử lại.');
   }
-  return { fields, file: file && file.size > 0 ? file : null };
+  return { fields, file: file && file.size > 0 ? file : null, clip: clip && clip.data.length ? clip : null };
 }
 
 // ── Tạo job ───────────────────────────────────────────────────────────────
@@ -608,6 +625,15 @@ async function createVideoJob(user, input, opts) {
   const o = validateOptions(opts);
   if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
   if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt tự nhiên VieNeu. Hãy chọn giọng khác rồi thử lại.');
+  // Clone giọng: cần đoạn ghi âm và lời xác nhận đây là giọng của người dùng (hoặc người đó đã đồng ý).
+  let refWav = null;
+  if (o.aiVoice === CLONE && o.engine === 'vieneu') {
+    if (!cloneAvailable()) throw new VideoError('Máy chủ chưa bật giọng riêng. Hãy chọn giọng có sẵn.');
+    if (!['1', 'true', 'on', true, 1].includes(opts.cloneConsent)) {
+      throw new VideoError('Hãy xác nhận đoạn ghi âm là giọng của bạn hoặc đã được người đó đồng ý.');
+    }
+    refWav = await prepareVoiceClip(opts.voiceClip);
+  }
   const s = videoSettings();
   const prices = currentPrices();
 
@@ -671,12 +697,42 @@ async function createVideoJob(user, input, opts) {
       fs.mkdirSync(dir, { recursive: true });
       // rename cùng ổ (data/tmp → data/jobs) tức thì; worker chỉ thấy job khi file đã sẵn sàng.
       if (input.kind === 'file') fs.renameSync(input.path, path.join(dir, 'source' + ext));
+      if (refWav) fs.renameSync(refWav, voiceRefPath(id));
       return id;
     });
     return { jobId, estimateMicro: estimate, durationSec };
   } catch (e) {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
     throw e;
+  } finally {
+    if (refWav) fs.rmSync(path.dirname(refWav), { recursive: true, force: true });
+  }
+}
+
+/** Giọng mẫu của job (WAV mono 24 kHz, tối đa 8 giây). Worker xoá khi job kết thúc. */
+const voiceRefPath = (jobId) => path.join(jobDir(jobId), 'voice-ref.wav');
+
+/**
+ * Đoạn ghi âm giọng mẫu → WAV mono 24 kHz dài 3–8 giây trong thư mục tạm riêng. Trả đường dẫn file.
+ * Không lưu bản gốc; nội dung không ghi log.
+ */
+async function prepareVoiceClip(clip) {
+  if (!clip?.data?.length) throw new VideoError('Hãy ghi âm hoặc chọn đoạn giọng mẫu 3–8 giây.');
+  const dir = fs.mkdtempSync(path.join(uploadTmpDir(), 'clip-'));
+  const raw = path.join(dir, 'raw');
+  const out = path.join(dir, 'voice-ref.wav');
+  try {
+    fs.writeFileSync(raw, clip.data);
+    const info = await probeMedia(raw);
+    if (!info?.hasAudio) throw new VideoError('Không đọc được đoạn ghi âm giọng. Hãy thử file khác (WAV, MP3, M4A, WEBM).');
+    if (info.duration < 3) throw new VideoError('Đoạn ghi âm giọng quá ngắn: cần ít nhất 3 giây nói rõ.');
+    await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-i', raw, '-t', '8', '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', out], { timeout: 60_000 });
+    fs.rmSync(raw, { force: true });
+    return out;
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (e instanceof UserError) throw e;
+    throw new VideoError('Không đọc được đoạn ghi âm giọng. Hãy thử file khác (WAV, MP3, M4A, WEBM).');
   }
 }
 
@@ -716,6 +772,16 @@ function partPath(jobId, n, kind) {
   return path.join(jobDir(jobId), 'parts', name);
 }
 
+// Phần đang chạy đã làm được bao nhiêu (ước lượng theo bước; đọc giọng tính theo số câu đã đọc).
+const STAGE_AT = { fetch: 0.02, separate: 0.08, transcribe: 0.2, translate: 0.35, voice: 0.45, mux: 0.9 };
+function partFraction(p, voice) {
+  const at = STAGE_AT[p.stage] ?? 0.05;
+  if (p.stage === 'voice' && p.stage_total > 0) return at + 0.43 * Math.min(1, (p.stage_done || 0) / p.stage_total);
+  // Không đọc giọng: dịch xong là gần hết việc.
+  if (voice !== 'ai' && p.stage === 'translate') return 0.7;
+  return at;
+}
+
 function jobSummary(row, parts) {
   const active = row.status === 'queued' || row.status === 'running';
   const allDone = parts.length > 0 && parts.every(p => p.status === 'done');
@@ -725,16 +791,20 @@ function jobSummary(row, parts) {
   if (!active && row.status === 'done') readyUntil = row.duration_sec;
   const doneParts = parts.filter(p => p.status === 'done').length;
   let progress = row.progress;
+  const runningPart = parts.find(p => p.status === 'running');
   if (parts.length) {
-    const running = parts.filter(p => p.status === 'running').length;
-    progress = Math.min(1, (doneParts + parts.filter(p => p.status === 'failed').length + running * 0.4) / parts.length);
+    const running = parts.filter(p => p.status === 'running').reduce((a, p) => a + partFraction(p, row.voice), 0);
+    progress = Math.min(1, (doneParts + parts.filter(p => p.status === 'failed').length + running) / parts.length);
   }
   if (row.status === 'done') progress = 1;
-  const stage = row.status === 'done' ? 'done' : (parts.find(p => p.status === 'running')?.stage || row.stage);
+  const stage = row.status === 'done' ? 'done' : (runningPart?.stage || row.stage);
+  // Tiến độ trong bước đang chạy (đọc giọng: câu đã đọc / tổng số câu của phần).
+  const stageProgress = runningPart?.stage_total > 0 ? { done: runningPart.stage_done || 0, total: runningPart.stage_total } : null;
   return {
     id: row.id,
     status: STATUS_OUT[row.status] || row.status,
     stage,
+    stage_progress: stageProgress,
     progress: Math.round(progress * 1000) / 1000,
     source: row.source_kind === 'youtube'
       ? { kind: 'youtube', videoId: row.video_id, url: row.url, title: row.title }
@@ -933,7 +1003,7 @@ function uploadTmpDir() {
 
 module.exports = {
   VideoError, LANG_CODES, VOICES,
-  demucsBin, separationAvailable, vieneuUrl, vieneuAvailable, VIENEU_VOICES,
+  demucsBin, separationAvailable, vieneuUrl, vieneuAvailable, cloneAvailable, voiceRefPath, CLONE, VIENEU_VOICES,
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,

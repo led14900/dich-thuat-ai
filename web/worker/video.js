@@ -175,6 +175,35 @@ async function vieneuSpeech(text, { voice, signal }) {
   return wavBuffer(new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2)));
 }
 
+/** Tạo giọng clone trên VieNeu từ giọng mẫu của job (VieNeu chỉ giữ trong bộ nhớ, mất khi khởi động lại). */
+async function vieneuEnroll(name, file, { signal }) {
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('denoise', 'true');
+  fd.append('file', new Blob([fs.readFileSync(file)], { type: 'audio/wav' }), 'voice.wav');
+  const headers = {};
+  if (process.env.VIENEU_API_KEY) headers.Authorization = `Bearer ${process.env.VIENEU_API_KEY}`;
+  let res;
+  try {
+    res = await fetch(`${V.vieneuUrl()}/voices`, {
+      method: 'POST', headers, body: fd, redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)].filter(Boolean)),
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw safeError('Máy đọc giọng Việt (VieNeu) đang không chạy. Bạn hãy thử lại sau hoặc chọn Giọng AI.', { cause: e });
+  }
+  if (res.status === 400) {
+    const body = await res.text().catch(() => '');
+    throw safeError('Không tạo được giọng từ đoạn ghi âm này. Hãy ghi lại đoạn 5–8 giây nói rõ, ít tiếng ồn.', { cause: new Error(body.slice(0, 300)), status: 400 });
+  }
+  if (!res.ok) {
+    const e = httpError('vieneu-voice', res.status, await res.text().catch(() => ''));
+    e.fatal = false;
+    throw e;
+  }
+}
+
 // Âm tiết tiếng Việt (đã bỏ dấu): từ không khớp là từ nước ngoài, viết tắt, ký hiệu → nhờ model phiên âm.
 const VI_SYLLABLE = /^(ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdghklmnprstvx])?[aeiouy]{1,3}(ch|ng|nh|[cmnpt])?$/;
 function needsRespell(text) {
@@ -603,6 +632,7 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     const st = d.prepare('SELECT status FROM jobs WHERE id = ?').get(job.id)?.status;
     if (st !== 'queued') {
       try { require('../server/retention').deleteSource(job.id); } catch (e) { log(`job #${job.id} chưa xoá được file gốc: ${e.message}`); }
+      fs.rmSync(V.voiceRefPath(job.id), { force: true }); // giọng mẫu (clone): xoá ngay khi job xong
       // Trình duyệt đã lưu hết các phần trong lúc chạy: xoá luôn job, không chờ hạn.
       try { V.maybePurgeAll(job.id); } catch (e) { log(`job #${job.id} chưa dọn được: ${e.message}`); }
     }
@@ -630,7 +660,7 @@ async function separatePart(ctx, part, keep) {
   if (fs.existsSync(vocals) && fs.existsSync(background)) return { vocals, background };
   const bin = V.demucsBin();
   if (!bin) throw safeError('Máy chủ chưa cài công cụ tách nhạc nền. Hãy tạo lại video và bỏ chọn "Tách nhạc nền".');
-  getDb().prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run('separate', job.id, part.n);
+  getDb().prepare('UPDATE video_parts SET stage = ?, stage_done = NULL, stage_total = NULL WHERE job_id = ? AND n = ?').run('separate', job.id, part.n);
   const input = path.join(keep, 'input.wav');
   await ff(['-ss', String(part.start_sec), '-t', String(part.end_sec - part.start_sec), '-i', ctx.media,
     '-vn', '-ac', '2', '-ar', '44100', input], { signal });
@@ -657,7 +687,7 @@ async function transcribeAndTranslate(ctx, part, tmp, usage, vocals = null) {
   const start = part.start_sec;
   const end = part.end_sec;
   const partDur = end - start;
-  const stage = (st) => d.prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run(st, job.id, n);
+  const stage = (st) => d.prepare('UPDATE video_parts SET stage = ?, stage_done = NULL, stage_total = NULL WHERE job_id = ? AND n = ?').run(st, job.id, n);
   let cues;
   // chép lời
   stage('transcribe');
@@ -699,7 +729,10 @@ async function processPart(ctx, part) {
   const start = part.start_sec;
   const end = part.end_sec;
   const partDur = end - start;
-  const stage = (s) => d.prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run(s, job.id, n);
+  const stage = (s) => d.prepare('UPDATE video_parts SET stage = ?, stage_done = NULL, stage_total = NULL WHERE job_id = ? AND n = ?').run(s, job.id, n);
+  const stageProgress = (done, total) => {
+    try { d.prepare('UPDATE video_parts SET stage_done = ?, stage_total = ? WHERE job_id = ? AND n = ?').run(done, total, job.id, n); } catch { /* database bận: lần sau */ }
+  };
   const usage = { transcribeIn: 0, transcribeOut: 0, textIn: 0, textOut: 0, ttsIn: 0, ttsOut: 0 };
   const tmp = fs.mkdtempSync(path.join(work, `p${n}-`));
   // Kết quả đã trả tiền cho nhà cung cấp ở lần thử trước (chép lời, dịch, giọng AI): lần thử lại dùng lại,
@@ -740,16 +773,28 @@ async function processPart(ctx, part) {
           memo.say = groups.map(g => g.say || null);
         }
       }
+      // Giọng riêng: tạo lại giọng clone trên VieNeu ở mỗi phần (VieNeu khởi động lại thì giọng trong bộ nhớ mất).
+      let voiceName = v.ai_voice;
+      if (vieneu && v.ai_voice === V.CLONE) {
+        const ref = V.voiceRefPath(job.id);
+        if (!fs.existsSync(ref)) throw safeError('Không còn đoạn giọng mẫu trên máy chủ. Hãy tạo lại video với đoạn ghi âm mới.');
+        ctx.cloneName ||= `dichai-${job.id}-${require('crypto').randomBytes(5).toString('hex')}`;
+        await withRetry(() => vieneuEnroll(ctx.cloneName, ref, { signal }), { signal });
+        voiceName = ctx.cloneName;
+      }
       const durations = [];
       // VieNeu trên CPU chỉ đọc một câu một lúc (dùng chung với ứng dụng khác): đọc lần lượt.
+      let spoken = 0;
+      stageProgress(0, groups.length);
       const files = await pool(groups, vieneu ? 1 : TTS_CONCURRENCY, async (g, k) => {
         const f = path.join(keep, `tts${k}`);
-        if (fs.existsSync(f)) return f; // đã đọc ở lần thử trước
+        if (fs.existsSync(f)) { stageProgress(++spoken, groups.length); return f; } // đã đọc ở lần thử trước
         const buf = await withRetry(() => (vieneu
-          ? vieneuSpeech(g.say || g.text, { voice: v.ai_voice, signal })
+          ? vieneuSpeech(g.say || g.text, { voice: voiceName, signal })
           : speech(g.text, { model: prices.ttsModel, voice: v.ai_voice, signal })), { signal, tries: vieneu ? 4 : 3 });
         fs.writeFileSync(f + '.tmp', buf);
         fs.renameSync(f + '.tmp', f);
+        stageProgress(++spoken, groups.length);
         return f;
       });
       const pcm1 = [];
@@ -851,5 +896,5 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 
 module.exports = {
   runVideoJob, translateCues, parseNumbered, systemPrompt, userPrompt, voiceGroups, placeVoice, duckRanges, wavBuffer,
-  effortFor, srt, needsRespell, respellGroups, vieneuSpeech,
+  effortFor, srt, needsRespell, respellGroups, vieneuSpeech, vieneuEnroll,
 };

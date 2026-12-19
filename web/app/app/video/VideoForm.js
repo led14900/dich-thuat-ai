@@ -7,6 +7,7 @@ import { IconUpload, IconFile, Spinner } from '@/components/Icons';
 import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
 import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
 import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
+import VoiceClip from '@/components/video/VoiceClip';
 import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
@@ -37,7 +38,7 @@ const VOICES = [
 /** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
 const isMixed = (v) => v === 'ai' || v === 'vieneu';
 
-export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false, vieneu = false }) {
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false, vieneu = false, clone = false }) {
   const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
@@ -48,6 +49,8 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const [drag, setDrag] = useState(false);
   const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', vieneuVoice: VIENEU_VOICES[0][0], separate: false });
   const [keepLocal, setKeepLocal] = useState(true);
+  const [clip, setClip] = useState(null);       // giọng mẫu (giọng riêng VieNeu): { blob, seconds, url }
+  const [consent, setConsent] = useState(false);
   const [room, setRoom] = useState(null); // { ok, free } cho file đang chọn
   const [est, setEst] = useState(null);   // { estimateMicro, durationSec, title, hasCaptions } | { error }
   const [estBusy, setEstBusy] = useState(false);
@@ -57,7 +60,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const submitting = useRef(false);
   const abortRef = useRef(null);
   const requestId = useRef(null);
-  useEffect(() => { requestId.current = null; }, [tab, url, file, opts]);
+  useEffect(() => { requestId.current = null; }, [tab, url, file, opts, clip, consent]);
   useEffect(() => () => abortRef.current?.(), []);
 
   const ytId = tab === 'youtube' ? parseYouTubeId(url) : null;
@@ -111,12 +114,16 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
     } else if (!file) return setError('Hãy chọn file video hoặc âm thanh.');
     if (tooLong) return setError(`Video dài quá ${maxMinutes} phút.`);
     if (est?.durationSec && maxMinutes > 0 && est.durationSec > maxMinutes * 60) return setError(`Video dài quá ${maxMinutes} phút.`);
+    const useClone = opts.voice === 'vieneu' && opts.vieneuVoice === 'clone';
+    if (useClone && !clip) return setError('Hãy ghi âm hoặc chọn đoạn giọng mẫu 3–8 giây.');
+    if (useClone && !consent) return setError('Hãy xác nhận đoạn ghi âm là giọng của bạn hoặc đã được người đó đồng ý.');
     submitting.current = true;
     setBusy(true);
     if (!requestId.current) requestId.current = newRequestId();
     const fd = new FormData();
     fd.append('requestId', requestId.current);
     Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
+    if (useClone) { fd.append('cloneConsent', 'true'); fd.append('voiceClip', clip.blob, 'giong-mau.wav'); }
     if (tab === 'youtube') fd.append('url', url.trim()); else fd.append('file', file);
     const job = createVideoJob(fd, { onProgress: setUpload, maxMb });
     abortRef.current = job.abort;
@@ -243,8 +250,12 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               <label className="label" htmlFor={`${uid}-vn`}>Giọng đọc</label>
               <select id={`${uid}-vn`} className="input" value={opts.vieneuVoice} onChange={set('vieneuVoice')}>
                 {VIENEU_VOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {clone && <option value="clone">Giọng của tôi (ghi âm 8 giây)</option>}
               </select>
             </div>
+            {clone && opts.vieneuVoice === 'clone' && (
+              <VoiceClip uid={uid} value={clip} onChange={setClip} consent={consent} onConsent={setConsent} />
+            )}
             <p className="mt-2 text-xs text-muted">
               Đọc bằng VieNeu-TTS chạy trên máy chủ. Từ tiếng Anh, tên riêng, chữ viết tắt được AI chuyển sang cách đọc tiếng Việt; phụ đề giữ nguyên.
               Máy chủ không có GPU nên đọc bằng CPU, lần lượt từng câu: chậm hơn Giọng AI.

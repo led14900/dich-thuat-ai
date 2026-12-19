@@ -157,3 +157,13 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   từng nhóm. Phụ đề giữ nguyên chữ gốc.
 - Clone giọng (`POST /v1/voices` của VieNeu): chưa làm. Nếu làm, chỉ từ đoạn ghi âm người dùng tự tải lên kèm xác nhận đồng ý,
   không lấy giọng người nói trong video.
+
+## Giọng riêng VieNeu (clone) và tiến độ đọc giọng (bổ sung)
+
+- Form: "Giọng của tôi" trong ô Giọng đọc VieNeu (admin `video_vieneu_clone`). Người dùng ghi âm 8 giây hoặc chọn file;
+  trình duyệt cắt còn ≤ 8 giây, WAV mono 24 kHz, gửi kèm `voiceClip` + `cloneConsent=true` (bắt buộc xác nhận giọng của mình
+  hoặc đã được đồng ý). Máy chủ kiểm tra ≥ 3 giây, lưu `data/jobs/<id>/voice-ref.wav`, worker xoá khi job kết thúc.
+- Worker tạo giọng trên VieNeu (`POST /v1/voices`, tên `dichai-<job>-<ngẫu nhiên>`) ở mỗi phần rồi đọc bằng giọng đó.
+  VieNeu giữ giọng clone trong bộ nhớ tới khi khởi động lại (API không có lệnh xoá).
+- Tiến độ: `video_parts.stage_done/stage_total` (số câu đã đọc / tổng) khi đọc giọng; API trả `job.stage_progress`,
+  `job.progress` tính phần đang chạy theo bước và số câu. Trang video hiện "câu 12/40 (30%)" và "Tổng n%".

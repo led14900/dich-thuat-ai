@@ -55,6 +55,7 @@ const SETTING_GROUPS = [
     ['vsep', 'video_separation', 'Tách nhạc nền (1 = bật, 0 = tắt)', 'Giữ nhạc nền, bỏ giọng gốc khi ghép giọng AI; khách tự chọn khi tạo video. Máy chủ không có GPU nên chạy hoàn toàn bằng CPU, có thể chậm; tắt khi máy quá tải.', 'int'],
     ['vvn', 'video_vieneu', 'Giọng Việt tự nhiên VieNeu (1 = bật, 0 = tắt)', 'Đọc thuyết minh tiếng Việt bằng VieNeu-TTS chạy trên máy chủ (cần VIENEU_URL trong web/.env), tính credit giọng như Giọng AI. Chạy bằng CPU, đọc lần lượt từng câu nên chậm hơn Giọng AI.', 'int'],
     ['vvr', 'video_vieneu_respell', 'VieNeu: AI phiên âm từ tiếng Anh (1 = bật, 0 = tắt)', 'Trước khi đọc, model dịch viết lại từ tiếng Anh, tên riêng, chữ viết tắt theo cách đọc tiếng Việt (chỉ cho giọng đọc, phụ đề giữ nguyên). Tốn thêm ít token dịch.', 'int'],
+    ['vvc', 'video_vieneu_clone', 'VieNeu: giọng riêng (clone) (1 = bật, 0 = tắt)', 'Khách ghi âm 3–8 giây giọng của chính mình (bắt buộc xác nhận đồng ý) để đọc thuyết minh. Đoạn ghi âm xoá khi video xong; giọng clone chỉ nằm trong bộ nhớ VieNeu tới khi VieNeu khởi động lại.', 'int'],
     ['vttl', 'video_result_ttl_hours', 'Giữ kết quả chờ trình duyệt lưu (giờ)', 'Trình duyệt lưu xong phần nào thì xoá phần đó ngay. Không ai mở thì xoá sau số giờ này (1–24).', 'int'],
     ['vtext', 'video_text_model', 'Model dịch phụ đề', '', 'text'],
     ['vtr', 'video_transcribe_model', 'Model chép lời', '', 'text'],
