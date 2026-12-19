@@ -7,6 +7,7 @@
  * (giây tính từ đầu video), một vòng lặp 5 lần/giây lo phụ đề, giọng đọc, đồng bộ âm thanh, hạ âm lượng và chờ phần sau.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supportsSpeech, pickVoice, useHasVoice, NO_VOICE_HINT } from './voices';
 import {
   activeCueIndex, lastStartedIndex, cueLines, nextSpeechIndex, speechRate, speechLang, needsResync,
   partAt, partSettled, waitMinutes, clock, buildVtt,
@@ -21,18 +22,6 @@ const SIZE_CLS = {
   md: 'text-base sm:text-xl group-data-[fs=true]:text-3xl',
   lg: 'text-lg sm:text-2xl group-data-[fs=true]:text-4xl',
 };
-
-export function supportsSpeech() {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
-}
-
-/** Chọn giọng của trình duyệt đúng ngôn ngữ (chép từ cách chọn giọng của Cabin, không phụ thuộc Cabin). */
-function pickVoice(lang) {
-  const voices = window.speechSynthesis.getVoices();
-  const tag = (v) => String(v.lang || '').replace('_', '-').toLowerCase();
-  const primary = lang.split('-')[0].toLowerCase();
-  return voices.find((v) => tag(v) === lang.toLowerCase()) || voices.find((v) => tag(v).split('-')[0] === primary) || null;
-}
 
 function Seg({ label, value, options, onChange }) {
   return (
@@ -67,6 +56,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const [ytErr, setYtErr] = useState('');
   const [fs, setFs] = useState(false);
   const [partLabel, setPartLabel] = useState('');
+  const hasVoice = useHasVoice(speechLang(rec.target_lang), voice === 'browser');
 
   const boxRef = useRef(null);
   const videoRef = useRef(null);
@@ -181,8 +171,10 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
     const { lang } = live.current;
     const text = cue.translated || cue.text;
     if (!text) return;
-    const u = new SpeechSynthesisUtterance(text);
     const vo = pickVoice(lang);
+    // Không có giọng đúng ngôn ngữ: trình duyệt sẽ đọc bằng giọng mặc định (thường tiếng Anh), nghe sai nên bỏ qua.
+    if (!vo && window.speechSynthesis.getVoices().length) return;
+    const u = new SpeechSynthesisUtterance(text);
     if (vo) u.voice = vo;
     u.lang = vo?.lang || lang;
     u.rate = speechRate(text, cue.end - t, lang);
@@ -406,6 +398,9 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
           {!complete && Number.isFinite(ready) ? ` · Đã xử lý tới ${clock(ready)}` : ''}
           {voice === 'browser' ? ' · Giọng trình duyệt chỉ phát trên trang này' : ''}
         </p>
+        {voice === 'browser' && hasVoice === false && (
+          <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">{NO_VOICE_HINT}</p>
+        )}
       </div>
 
       <section className="card flex min-h-0 flex-col p-0" aria-label="Lời thoại">

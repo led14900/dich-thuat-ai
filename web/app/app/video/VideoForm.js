@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { balance as fmtBalance, price } from '@/components/format';
 import { IconUpload, IconFile, Spinner } from '@/components/Icons';
 import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
-import { parseYouTubeId, isDrmUrl, clock } from '@/components/video/subtitles';
+import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
+import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
 import { AI_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
@@ -61,6 +62,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
   const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
   const keepApplies = tab === 'file' && file && opts.voice !== 'ai';
+  const hasVoice = useHasVoice(speechLang(opts.targetLang), opts.voice === 'browser');
 
   // Báo giá: đợi người dùng gõ xong 0,6 giây rồi mới hỏi máy chủ; yêu cầu cũ bị huỷ.
   useEffect(() => {
@@ -229,6 +231,9 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
           </div>
         )}
       </div>
+      {opts.voice === 'browser' && hasVoice === false && (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">{NO_VOICE_HINT}</p>
+      )}
 
       {keepApplies && (
         <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
