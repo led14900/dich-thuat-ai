@@ -151,6 +151,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   const targetLangLabel = langLabel(targetLang, languages);
   // Phụ đề trực tiếp đọc bằng giọng trình duyệt: máy thiếu giọng của ngôn ngữ đích thì báo trước.
   const hasVoice = useHasVoice(cabinSpeechLang(targetLang), subtitleTab && cabin.playAudio);
+  const missingVoice = subtitleTab && cabin.playAudio && hasVoice === false;
   const hideOnPhone = cabin.isActive ? 'max-sm:hidden' : '';
 
   // Hàm ổn định cho các component đã memo (khung lời thoại, phụ đề toàn màn hình).
@@ -399,11 +400,14 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           </p>
         )}
 
-        {subtitleTab && cabin.playAudio && hasVoice === false && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-            Máy bạn chưa có giọng đọc {targetLangLabel} nên trình duyệt sẽ không đọc bản dịch. Bạn hãy mở trang bằng Microsoft Edge hoặc cài thêm giọng đọc trên máy.
-          </p>
-        )}
+        {/* Vùng thông báo luôn có sẵn để trình đọc màn hình đọc khi nội dung thay đổi */}
+        <div role="status" aria-atomic="true">
+          {missingVoice && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Máy bạn chưa có giọng đọc {targetLangLabel} nên trình duyệt sẽ không đọc bản dịch. Bạn hãy tắt <b>Nghe bản dịch</b> để nghe tiếng gốc và đọc phụ đề, hoặc cài thêm giọng đọc trên máy.
+            </p>
+          )}
+        </div>
         {!cabin.isActive && (
           <p className="mt-3 rounded-lg bg-accent/5 px-3 py-2 text-xs text-ink">
             {subtitleTab ? <><b>Phụ đề trực tiếp:</b> lời gốc hiện ngay khi người trong tab đang nói, bản dịch hiện theo từng câu sau khoảng 2–3 giây và không trễ dần. Bật <b>Nghe bản dịch</b> thì trình duyệt đọc bản dịch bằng giọng có sẵn trên máy bạn.</>
@@ -415,7 +419,9 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         {source === 'tab' && (
           <p className={`mt-2 rounded-lg bg-paper px-3 py-2 text-xs text-muted ${hideOnPhone}`} data-testid="cabin-tab-sound-hint">
             {cabin.playAudio
-              ? (canMuteTab
+              ? missingVoice
+                ? <>Đang bật <b>Nghe bản dịch</b> nhưng máy chưa có giọng đọc phù hợp, nên có thể bạn không nghe được cả tiếng gốc lẫn bản dịch. Tắt <b>Nghe bản dịch</b> để tiếng gốc phát bình thường.</>
+                : (canMuteTab
                 ? <>Đang bật <b>Nghe bản dịch</b>: tiếng gốc của tab được tắt trên máy này (tab vẫn được thu để dịch), bạn chỉ nghe giọng đọc bản dịch. Tắt <b>Nghe bản dịch</b> thì tiếng gốc phát lại bình thường và bạn đọc phụ đề.</>
                 : <>Đang bật <b>Nghe bản dịch</b>: trình duyệt này không tự tắt được tiếng gốc của tab, bạn hãy tự tắt tiếng tab đó để không nghe chồng hai tiếng. Chrome và Edge trên máy tính tự tắt được.</>)
               : <>Đang tắt <b>Nghe bản dịch</b>: tiếng gốc của tab phát bình thường, bản dịch chỉ hiện bằng chữ.</>}
