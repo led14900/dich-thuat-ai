@@ -31,7 +31,7 @@ function mediaDuration(file) {
 const VOICES = [
   ['none', 'Không', 'Chỉ phụ đề'],
   ['browser', 'Giọng trình duyệt', 'Miễn phí, chỉ phát khi xem trên trang'],
-  ['vieneu', 'Giọng Việt VieNeu', 'Giọng Việt tự nhiên, tính credit như Giọng AI'],
+  ['vieneu', 'Giọng Việt tự nhiên VieNeu', ''],
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
 /** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
@@ -225,7 +225,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
           {voiceList.map(([v, l, d]) => (
             <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm transition sm:p-3 ${opts.voice === v ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="voice" className="mt-1 accent-[#0e9f9a]" checked={opts.voice === v} onChange={() => setOpts((o) => ({ ...o, voice: v }))} />
-              <span><span className="block font-semibold">{l}</span><span className="block text-xs text-muted">{d}</span></span>
+              <span><span className="block font-semibold">{l}</span>{d && <span className="block text-xs text-muted">{d}</span>}</span>
             </label>
           ))}
         </div>
