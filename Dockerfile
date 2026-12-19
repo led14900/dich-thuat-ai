@@ -19,7 +19,9 @@ RUN if [ "$WITH_DEMUCS" = "1" ]; then \
       apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
    && rm -rf /var/lib/apt/lists/* \
    && python3 -m venv /opt/demucs \
-   && /opt/demucs/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+   && /opt/demucs/bin/pip install --no-cache-dir --upgrade pip \
+   && /opt/demucs/bin/pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 \
+        --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
    && /opt/demucs/bin/pip install --no-cache-dir demucs==4.0.1 soundfile \
    && /opt/demucs/bin/python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
    && chmod -R a+rX /opt/demucs \
