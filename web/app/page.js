@@ -9,6 +9,7 @@ import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import TargetCycle from '@/components/home/TargetCycle';
+import ProductSuite from '@/components/home/ProductSuite';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
@@ -51,6 +52,7 @@ function buildFaq({ vnd, market, ttl }) {
     ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
     ['Có dịch được video không?', 'Có, ở mục Thuyết minh video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng thuyết minh. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
+    ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
     ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
@@ -92,7 +94,7 @@ export default async function Home() {
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="wrap relative grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
           <div className="min-w-0">
-            <span className="badge bg-accent/10 text-accent-deep">PDF · Word · Ảnh · Văn bản</span>
+            <span className="badge bg-accent/10 text-accent-deep">Tài liệu · Giọng nói · Video</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               Dịch tài liệu bằng AI,<br /><span className="text-shine">giữ nguyên định dạng.</span>
             </h1>
@@ -105,6 +107,10 @@ export default async function Home() {
               <Link href={cta} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</Link>
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
+            <p className="mt-4 text-sm text-muted">
+              <span className="badge mr-1.5 bg-accent text-white">Mới</span>
+              <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">Thuyết minh video YouTube và Dịch Cabin trực tiếp</Link>
+            </p>
             {bonus > 0 && !user && (
               <p className="mt-4 text-sm text-muted">
                 🎁 Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dịch thử
@@ -132,8 +138,10 @@ export default async function Home() {
         </div>
       </div>
 
+      <ProductSuite user={user} />
+
       <section className="wrap py-14 sm:py-20">
-        <h2 className="reveal text-center text-3xl font-bold">3 bước là xong<span className="h-bar" /></h2>
+        <h2 className="reveal text-center text-3xl font-bold">Dịch tài liệu: 3 bước là xong<span className="h-bar" /></h2>
         <div className="relative mt-10 grid gap-6 md:grid-cols-3">
           {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
           <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
@@ -167,18 +175,6 @@ export default async function Home() {
                 </div>
               </div>
             ))}
-          </div>
-          <div className="reveal card mt-12 flex flex-col gap-4 p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
-            <span className="icon-tile grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep"><Ico name="video" className="h-6 w-6" /></span>
-            <div className="min-w-0 flex-1">
-              <h3 className="font-semibold">Mới: Thuyết minh video <span className="badge ml-1 bg-accent/15 align-middle text-accent-deep">Mới</span></h3>
-              <p className="mt-1 text-sm text-muted">
-                Dán link YouTube hoặc tải video của bạn lên: chép lời, dịch phụ đề, đọc thuyết minh bằng giọng trình duyệt hoặc giọng AI.
-                Xem ngay trên web, tải .srt/.vtt, Word và video .mp4 đã ghép tiếng. Video dài được làm từng phần, xem được ngay khi phần đầu xong.
-                Video và phụ đề chỉ lưu trên trình duyệt của bạn. Không hỗ trợ Netflix và dịch vụ có DRM.
-              </p>
-            </div>
-            <Link href={user ? '/app/video' : '/login?callbackUrl=%2Fapp%2Fvideo'} className="btn-accent shrink-0 px-5">Thử thuyết minh video</Link>
           </div>
         </div>
       </section>
