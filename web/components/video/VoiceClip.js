@@ -118,7 +118,7 @@ export default function VoiceClip({ uid, value, onChange, consent, onConsent }) 
       <label className="mt-3 flex cursor-pointer items-start gap-3">
         <input id={`${uid}-consent`} type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
         <span className="text-xs">
-          Tôi xác nhận đây là giọng của tôi, hoặc người trong đoạn ghi âm đã đồng ý cho dùng giọng để đọc thuyết minh.
+          Tôi xác nhận đây là giọng của chính tôi, dùng để đọc thuyết minh video của tôi.
           <span className="block text-muted">Đoạn ghi âm chỉ dùng cho video này và bị xoá khỏi máy chủ khi video xử lý xong.</span>
         </span>
       </label>

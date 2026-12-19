@@ -677,13 +677,13 @@ async function createVideoJob(user, input, opts) {
   const o = validateOptions(opts);
   if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
   if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt - VieNeu. Hãy chọn giọng khác rồi thử lại.');
-  // Clone giọng: cần đoạn ghi âm và lời xác nhận đây là giọng của người dùng (hoặc người đó đã đồng ý).
+  // Clone giọng: cần đoạn ghi âm và lời xác nhận đây là giọng của chính người dùng.
   let refWav = null;
   const wantClone = o.aiVoice === CLONE && o.engine === 'vieneu';
   if (wantClone) {
     if (!cloneAvailable()) throw new VideoError('Máy chủ chưa bật giọng riêng. Hãy chọn giọng có sẵn.');
     if (!['1', 'true', 'on', true, 1].includes(opts.cloneConsent)) {
-      throw new VideoError('Hãy xác nhận đoạn ghi âm là giọng của bạn hoặc đã được người đó đồng ý.');
+      throw new VideoError('Hãy xác nhận đoạn ghi âm là giọng của chính bạn.');
     }
     if (!opts.voiceClip?.data?.length) throw new VideoError('Hãy ghi âm hoặc chọn đoạn giọng mẫu 3–8 giây.');
   }

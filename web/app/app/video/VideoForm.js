@@ -14,7 +14,7 @@ import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
 
-const ACCEPT = 'video/*,audio/*,.mp4,.mkv,.mov,.webm,.avi,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus';
+const ACCEPT = 'video/*,audio/*,.mp4,.m4v,.mkv,.mov,.webm,.avi,.mp3,.m4a,.wav,.ogg,.oga,.flac,.aac,.opus';
 const MEDIA_RE = /\.(mp4|m4v|mkv|mov|webm|avi|mp3|m4a|wav|ogg|oga|flac|aac|opus)$/i;
 
 /** Đọc độ dài file video/âm thanh ngay trong trình duyệt (không tải lên). → giây, hoặc null. */
@@ -51,8 +51,10 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const [drag, setDrag] = useState(false);
   const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', vieneuVoice: VIENEU_VOICES[0][0], separate: false, reviewReadings: true });
   const [keepLocal, setKeepLocal] = useState(true);
-  const [clip, setClip] = useState(null);       // giọng mẫu (giọng riêng VieNeu): { blob, seconds, url }
+  const [clip, setClipState] = useState(null);  // giọng mẫu (giọng riêng VieNeu): { blob, seconds, url }
   const [consent, setConsent] = useState(false);
+  // Xác nhận gắn với đúng đoạn ghi âm: đổi/xoá đoạn ghi thì phải xác nhận lại.
+  const setClip = (c) => { setClipState(c); setConsent(false); };
   const [lexicon, setLexicon] = useState([]);   // Từ điển cách đọc (lưu ở trình duyệt)
   const [lexOpen, setLexOpen] = useState(false);
   useEffect(() => { setLexicon(loadLexicon(userId)); }, [userId]);
@@ -66,17 +68,24 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const submitting = useRef(false);
   const abortRef = useRef(null);
   const requestId = useRef(null);
-  useEffect(() => { requestId.current = null; }, [tab, url, file, opts, clip, consent]);
-  useEffect(() => () => abortRef.current?.(), []);
+  const pickSeq = useRef(0);        // lần chọn file mới nhất: kết quả đọc file cũ về muộn thì bỏ
+  const keepTouched = useRef(false); // người dùng đã tự bật/tắt "Lưu video trên máy này"
+  const [checking, setChecking] = useState(false); // đang đọc thời lượng file
+  const mounted = useRef(true);
+  useEffect(() => { requestId.current = null; }, [tab, url, file, opts, clip, consent, lexicon]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; abortRef.current?.(); }; }, []);
 
   const ytId = tab === 'youtube' ? parseYouTubeId(url) : null;
   const drm = tab === 'youtube' && isDrmUrl(url);
   const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
-  const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
+  // Thời lượng theo nguồn đang chọn: file đọc ở trình duyệt, YouTube lấy từ báo giá.
+  const srcDuration = tab === 'file' ? duration : est?.durationSec || null;
+  const tooLong = !!srcDuration && maxMinutes > 0 && srcDuration > maxMinutes * 60;
   // Giọng Việt - VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
   const vieneuOk = vieneu && opts.targetLang === 'Vietnamese';
   const voiceList = VOICES.filter(([v]) => v !== 'vieneu' || vieneuOk);
   useEffect(() => { if (opts.voice === 'vieneu' && !vieneuOk) setOpts((o) => ({ ...o, voice: 'ai' })); }, [opts.voice, vieneuOk]);
+  const limits = [maxMb > 0 && `${maxMb} MB`, maxMinutes > 0 && `${maxMinutes} phút`].filter(Boolean).join(', ');
   const keepApplies = tab === 'file' && file && !isMixed(opts.voice);
   const hasVoice = useHasVoice(speechLang(opts.targetLang), opts.voice === 'browser');
 
@@ -97,17 +106,22 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   }, [tab, ytId, url, duration, opts.voice, opts.sourceLang]);
 
   async function pick(f) {
-    if (!f) return;
-    setError(''); setFile(null); setDuration(null); setRoom(null);
+    if (!f || busy) return;
+    const seq = ++pickSeq.current;
+    keepTouched.current = false;
+    setError(''); setFile(null); setDuration(null); setRoom(null); setChecking(false);
     if (fileRef.current) fileRef.current.value = '';
     if (!(f.type.startsWith('video/') || f.type.startsWith('audio/') || MEDIA_RE.test(f.name))) return setError('Hãy chọn file video hoặc âm thanh (MP4, MOV, MKV, WEBM, MP3, M4A, WAV…).');
     if (!f.size) return setError('File rỗng, hãy chọn file khác.');
     if (maxMb > 0 && f.size > maxMb * 1024 * 1024) return setError(`File quá lớn (tối đa ${maxMb} MB).`);
     setFile(f);
-    const [d, r] = await Promise.all([mediaDuration(f), roomFor(f.size)]);
+    setChecking(true);
+    const [d, r] = await Promise.all([mediaDuration(f), roomFor(f.size).catch(() => ({ ok: true, free: null }))]);
+    if (seq !== pickSeq.current || !mounted.current) return; // đã chọn file khác
+    setChecking(false);
     setDuration(d);
     setRoom(r);
-    setKeepLocal(r.ok);
+    if (!keepTouched.current) setKeepLocal(r.ok);
   }
 
   async function submit(e) {
@@ -118,23 +132,30 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
       if (drm) return setError('Không hỗ trợ Netflix và dịch vụ có DRM. Hãy dùng Dịch Cabin với âm thanh tab.');
       if (!ytId) return setError('Hãy dán link video YouTube (youtube.com/watch?v=… hoặc youtu.be/…).');
     } else if (!file) return setError('Hãy chọn file video hoặc âm thanh.');
+    else if (checking) return setError('Đang đọc file, chờ một chút rồi bấm lại.');
     if (tooLong) return setError(`Video dài quá ${maxMinutes} phút.`);
-    if (est?.durationSec && maxMinutes > 0 && est.durationSec > maxMinutes * 60) return setError(`Video dài quá ${maxMinutes} phút.`);
-    const useClone = opts.voice === 'vieneu' && opts.vieneuVoice === 'clone';
+    const useClone = clone && opts.voice === 'vieneu' && opts.vieneuVoice === 'clone';
     if (useClone && !clip) return setError('Hãy ghi âm hoặc chọn đoạn giọng mẫu 3–8 giây.');
-    if (useClone && !consent) return setError('Hãy xác nhận đoạn ghi âm là giọng của bạn hoặc đã được người đó đồng ý.');
+    if (useClone && !consent) return setError('Hãy xác nhận đoạn ghi âm là giọng của chính bạn.');
     submitting.current = true;
     setBusy(true);
-    if (!requestId.current) requestId.current = newRequestId();
-    const fd = new FormData();
-    fd.append('requestId', requestId.current);
-    Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
-    if (opts.voice === 'vieneu' && respell && lexicon.length) fd.append('lexicon', JSON.stringify(lexicon));
-    if (useClone) { fd.append('cloneConsent', 'true'); fd.append('voiceClip', clip.blob, 'giong-mau.wav'); }
-    if (tab === 'youtube') fd.append('url', url.trim()); else fd.append('file', file);
-    const job = createVideoJob(fd, { onProgress: setUpload, maxMb });
-    abortRef.current = job.abort;
     try {
+      if (!requestId.current) requestId.current = newRequestId();
+      // Chỉ gửi tuỳ chọn đang hiển thị (tuỳ chọn đã ẩn không được áp dụng ngầm).
+      const vn = opts.voice === 'vieneu';
+      const payload = {
+        sourceLang: opts.sourceLang, targetLang: opts.targetLang, voice: opts.voice,
+        aiVoice: opts.aiVoice, vieneuVoice: vn && opts.vieneuVoice === 'clone' && !useClone ? VIENEU_VOICES[0][0] : opts.vieneuVoice,
+        separate: separation && isMixed(opts.voice) && opts.separate, reviewReadings: vn && respell && opts.reviewReadings,
+      };
+      const fd = new FormData();
+      fd.append('requestId', requestId.current);
+      Object.entries(payload).forEach(([k, v]) => fd.append(k, v));
+      if (vn && respell && lexicon.length) fd.append('lexicon', JSON.stringify(lexicon));
+      if (useClone) { fd.append('cloneConsent', 'true'); fd.append('voiceClip', clip.blob, 'giong-mau.wav'); }
+      if (tab === 'youtube') fd.append('url', url.trim()); else fd.append('file', file);
+      const job = createVideoJob(fd, { onProgress: setUpload, maxMb });
+      abortRef.current = job.abort;
       const d = await job.promise;
       if (tab === 'file') {
         // Giữ file gốc để xem lại kèm phụ đề/giọng trình duyệt mà không phải chọn lại.
@@ -142,7 +163,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
         if (keepApplies && keepLocal) await putBlob(userId, d.jobId, 'original', 0, file, file.name).catch(() => {});
       }
       window.dispatchEvent(new Event(VIDEOS_CHANGED));
-      router.push(`/app/video/${d.jobId}`);
+      if (mounted.current) router.push(`/app/video/${d.jobId}`);
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -173,7 +194,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
       <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Nguồn video">
         {[['youtube', 'Link YouTube'], ['file', 'Tải file lên']].map(([k, l]) => (
-          <button type="button" key={k} onClick={() => { setTab(k); setError(''); }} aria-pressed={tab === k}
+          <button type="button" key={k} disabled={busy} onClick={() => { setTab(k); setError(''); }} aria-pressed={tab === k}
             className={`min-h-10 rounded-md px-4 font-medium transition-colors ${tab === k ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
         ))}
       </div>
@@ -181,15 +202,15 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
       {tab === 'youtube' ? (
         <div className="mt-4">
           <label className="label" htmlFor={`${uid}-url`}>Link video</label>
-          <input id={`${uid}-url`} className="input" type="url" inputMode="url" autoComplete="off" placeholder="https://www.youtube.com/watch?v=…"
-            value={url} onChange={(e) => setUrl(e.target.value)} aria-describedby={`${uid}-drm`} />
+          <input id={`${uid}-url`} className="input" type="text" inputMode="url" autoComplete="off" placeholder="https://www.youtube.com/watch?v=…"
+            value={url} readOnly={busy} onChange={(e) => { setUrl(e.target.value); setError(''); }} aria-describedby={`${uid}-drm`} />
           {url.trim() && !ytId && !drm && <p className="mt-1 text-xs text-amber-800">Link này không phải video YouTube.</p>}
         </div>
       ) : (
         <div
           role="button" tabIndex={0} aria-label="Chọn video hoặc âm thanh"
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
-          onClick={() => fileRef.current?.click()}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!busy) fileRef.current?.click(); } }}
+          onClick={() => { if (!busy) fileRef.current?.click(); }}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
           onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
@@ -201,14 +222,14 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent-dark"><IconFile /></span>
               <div className="min-w-0">
                 <div className="truncate font-semibold">{file.name}</div>
-                <div className="mt-0.5 text-sm text-muted">{sizeLabel(file.size)}{duration ? ` · ${clock(duration)}` : ''} · bấm để đổi file</div>
+                <div className="mt-0.5 text-sm text-muted" role="status">{sizeLabel(file.size)}{duration ? ` · ${clock(duration)}` : checking ? ' · đang đọc…' : ''} · bấm để đổi file</div>
               </div>
             </div>
           ) : (
             <div>
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent-dark"><IconUpload width={22} height={22} /></span>
               <div className="mt-3 font-semibold"><span className="hidden sm:inline">Kéo thả hoặc bấm</span><span className="sm:hidden">Chạm</span> để chọn video/âm thanh</div>
-              <div className="mt-1 text-sm text-muted">MP4, MOV, MKV, WEBM, MP3, M4A, WAV… tối đa {maxMb} MB, {maxMinutes} phút</div>
+              <div className="mt-1 text-sm text-muted">MP4, MOV, MKV, WEBM, MP3, M4A, WAV…{limits ? ` tối đa ${limits}` : ''}</div>
             </div>
           )}
         </div>
@@ -306,7 +327,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               </span>
               {opts.separate && (
                 <span className="mt-1 block text-xs text-amber-800">
-                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: mỗi phần 5 phút có thể chờ thêm khoảng 3–5 phút.
+                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: cứ 5 phút video có thể chờ thêm khoảng 3–5 phút.
                 </span>
               )}
             </span>
@@ -319,7 +340,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
       {keepApplies && (
         <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={keepLocal} onChange={(e) => setKeepLocal(e.target.checked)} />
+          <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={keepLocal} onChange={(e) => { keepTouched.current = true; setKeepLocal(e.target.checked); }} />
           <span>
             Lưu video trên máy này <span className="text-muted">({sizeLabel(file.size)})</span>
             <span className="block text-xs text-muted">
@@ -329,7 +350,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
         </label>
       )}
 
-      {tooLong && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Video dài {clock(duration)}, quá giới hạn {maxMinutes} phút.</p>}
+      {tooLong && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Video dài {clock(srcDuration)}, quá giới hạn {maxMinutes} phút.</p>}
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
       {balance > 0 && est?.estimateMicro > balance && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
@@ -344,13 +365,13 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
       )}
 
       <div className="sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-10 -mx-5 mt-5 border-t border-line bg-white px-5 py-3 sm:static sm:mx-0 sm:flex sm:flex-row-reverse sm:items-center sm:justify-between sm:gap-3 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5">
-        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0 || drm || tooLong}>
+        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto sm:shrink-0" disabled={busy || balance <= 0 || drm || tooLong}>
           {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu'}
         </button>
         {busy && upload !== null && upload < 100 && (
           <button type="button" onClick={() => abortRef.current?.()} className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-sm text-muted underline sm:mt-0 sm:w-auto">Huỷ tải lên</button>
         )}
-        <p className="mt-2 min-h-5 text-sm text-muted sm:mt-0" aria-live="polite">
+        <p className="mt-2 min-h-5 min-w-0 text-sm text-muted sm:mt-0 sm:flex-1" aria-live="polite">
           {estBusy ? <span className="inline-flex items-center gap-2"><Spinner /> Đang ước tính giá…</span> : estLine || <span className="text-xs">Giá tính theo độ dài video. Trừ credit theo từng phần đã xong.</span>}
         </p>
       </div>
