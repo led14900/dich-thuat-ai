@@ -74,12 +74,14 @@ export default function VideoList({ userId }) {
     if (clearing || !confirm('Xoá hết video đã xong?\n\nPhụ đề và file thuyết minh đã lưu trên trình duyệt này sẽ bị xoá. Video đang xử lý vẫn giữ. Lịch sử credit vẫn giữ.')) return;
     setClearing(true);
     try {
-      const r = await deleteAllVideoJobs();
+      const r = await deleteAllVideoJobs(userId);
       for (const id of r.ids || []) await deleteVideo(userId, id).catch(() => {});
       setPage(1);
       setTick((t) => t + 1);
-    } catch (e) { alert(e.message); }
-    finally { setClearing(false); }
+    } catch (e) {
+      if (e.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
+      alert(e.message);
+    } finally { setClearing(false); }
   }
 
   const canClear = !offline && !!jobs?.length && (total > jobs.length || jobs.some((j) => !isActiveStatus(j.status)));

@@ -80,8 +80,11 @@ export const POST = handler(async (req) => {
  * Xoá hết video đã xong/lỗi/huỷ của người dùng (video đang xử lý giữ nguyên). → { ok, ids, kept }.
  * Trình duyệt xoá bản lưu của các id trả về.
  */
-export const DELETE = handler(async () => {
+export const DELETE = handler(async (req) => {
   const u = await requireUser();
+  // ?viewer=: tab đang hiển thị danh sách của tài khoản khác (đã đổi phiên ở tab khác) thì không xoá.
+  const viewer = new URL(req.url).searchParams.get('viewer');
+  if (viewer !== null && viewer !== String(u.id)) return json({ error: 'Tài khoản đã đổi, hãy tải lại trang.' }, 409);
   const d = getDb();
   const rows = d.prepare("SELECT id FROM jobs WHERE user_id = ? AND kind = 'video' AND hidden_at IS NULL AND status NOT IN ('queued', 'running')").all(u.id);
   const ids = [];

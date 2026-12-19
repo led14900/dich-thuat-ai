@@ -29,7 +29,7 @@ export async function listVideoJobs(page = 1, size = 10) {
 
 /** Báo máy chủ đã lưu xong (part: số phần; bỏ trống = tất cả) để máy chủ xoá kết quả. */
 export async function ackVideo(id, part) {
-  const body = Number.isInteger(part) ? { part } : {};
+  const body = Number.isInteger(part) ? { part } : { all: true };
   return json(await fetch(`/api/video/${encodeURIComponent(id)}/ack`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }), 'Chưa báo được máy chủ xoá kết quả.');
@@ -47,8 +47,9 @@ export async function cancelVideo(id) {
 }
 
 /** Xoá hết video đã kết thúc (video đang xử lý giữ nguyên). → { ids, kept } */
-export async function deleteAllVideoJobs() {
-  return json(await fetch('/api/video', { method: 'DELETE' }), 'Không xoá được, thử lại sau.');
+export async function deleteAllVideoJobs(viewer) {
+  const q = viewer != null ? `?viewer=${encodeURIComponent(viewer)}` : '';
+  return json(await fetch(`/api/video${q}`, { method: 'DELETE' }), 'Không xoá được, thử lại sau.');
 }
 
 export async function deleteVideoJob(id) {

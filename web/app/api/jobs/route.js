@@ -109,9 +109,12 @@ export const POST = handler(async (req) => {
 /**
  * Xoá hết "Tài liệu gần đây": xoá nội dung còn trên máy chủ rồi ẩn mọi tài liệu đã kết thúc.
  * Tài liệu đang dịch giữ nguyên. Dòng job vẫn giữ cho lịch sử credit. → { ok, ids, active }.
+ * ?viewer=<id tài khoản tab đang hiển thị>: phiên đã đổi sang tài khoản khác (tab khác) thì 409, không xoá.
  */
-export const DELETE = handler(async () => {
+export const DELETE = handler(async (req) => {
   const u = await requireUser();
+  const viewer = new URL(req.url).searchParams.get('viewer');
+  if (viewer !== null && viewer !== String(u.id)) return json({ error: 'Tài khoản đã đổi, hãy tải lại trang.', viewer_id: u.id }, 409);
   const db = getDb();
   const rows = db.prepare("SELECT id, status FROM jobs WHERE user_id = ? AND hidden_at IS NULL AND kind != 'video'").all(u.id);
   const ids = [];

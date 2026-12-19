@@ -49,4 +49,32 @@ function handler(fn) {
   };
 }
 
-module.exports = { currentUser, requireUser, requireAdmin, handler, json };
+/**
+ * Đọc body JSON, dừng ngay khi vượt maxBytes (kể cả khi thiếu Content-Length): ném 413.
+ * JSON hỏng hoặc rỗng → null.
+ */
+async function readJson(req, maxBytes) {
+  const tooBig = () => json({ error: 'Dữ liệu quá lớn.' }, 413);
+  if (Number(req.headers.get('content-length')) > maxBytes) throw tooBig();
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) { reader.cancel().catch(() => {}); throw tooBig(); }
+    chunks.push(value);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return null; }
+}
+
+/** Số nguyên không âm từ JSON: chỉ nhận số hoặc chuỗi toàn chữ số (false, '', [] không thành 0). */
+function intParam(v) {
+  if (typeof v === 'number') return Number.isSafeInteger(v) && v >= 0 ? v : null;
+  if (typeof v === 'string' && /^\d{1,15}$/.test(v)) return Number(v);
+  return null;
+}
+
+module.exports = { currentUser, requireUser, requireAdmin, handler, json, readJson, intParam };

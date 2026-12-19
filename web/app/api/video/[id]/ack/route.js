@@ -1,22 +1,24 @@
-import { handler, requireUser, json } from '@/server/session';
+import { handler, requireUser, json, readJson, intParam } from '@/server/session';
 import { getVideoJobForUser, ackPart, ackAll } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Trình duyệt đã lưu kết quả vào IndexedDB: máy chủ xoá ngay.
- *  { part: n } — xoá phụ đề và file của phần n.   {} — xoá tất cả (job còn chạy thì xoá các phần đã xong).
+ *  { part: n } — xoá phụ đề và file của phần n.   { all: true } — xoá tất cả (job còn chạy thì xoá các phần đã xong).
+ *  Body khác (hỏng, thiếu trường) bị từ chối: không xoá nhầm phần trình duyệt chưa lưu.
  */
 export const POST = handler(async (req, { params }) => {
   const u = await requireUser();
   const { id } = await params;
   const row = getVideoJobForUser(Number(id), u.id, false);
   if (!row) return json({ error: 'Không tìm thấy' }, 404);
-  const body = await req.json().catch(() => ({}));
-  if (body && body.part !== undefined && body.part !== null) {
-    const n = Number(body.part);
-    if (!Number.isSafeInteger(n) || n < 0) return json({ error: 'Phần không hợp lệ.' }, 400);
+  const body = await readJson(req, 4096);
+  if (body && typeof body === 'object' && body.part !== undefined) {
+    const n = intParam(body.part);
+    if (n === null) return json({ error: 'Phần không hợp lệ.' }, 400);
     return json({ ok: true, deleted: ackPart(row.id, n) });
   }
-  return json({ ok: true, purged: ackAll(row.id) });
+  if (body?.all === true) return json({ ok: true, purged: ackAll(row.id) });
+  return json({ error: 'Yêu cầu không hợp lệ' }, 400);
 });

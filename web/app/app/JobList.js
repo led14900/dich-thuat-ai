@@ -97,6 +97,7 @@ export default function JobList({ userId }) {
     try {
       const r = await fetch(`/api/jobs/${j.id}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
+      if (r.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
       if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
       const localOk = await deleteDoc(userId, j.id).then(() => true, () => false);
       setJobs(list => (list || []).filter(x => x.id !== j.id));
@@ -110,8 +111,9 @@ export default function JobList({ userId }) {
     if (clearing || !confirm('Xoá hết tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Tài liệu đang dịch vẫn giữ. Lịch sử credit vẫn giữ.')) return;
     setClearing(true);
     try {
-      const r = await fetch('/api/jobs', { method: 'DELETE' });
+      const r = await fetch(`/api/jobs?viewer=${encodeURIComponent(userId)}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
+      if (r.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
       if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
       // Kho trình duyệt của tài khoản khác (vừa đổi tài khoản ở tab khác): tải lại, không đụng tới.
       if (d.viewer_id != null && String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }

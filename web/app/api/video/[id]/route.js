@@ -1,4 +1,4 @@
-import { handler, requireUser, json } from '@/server/session';
+import { handler, requireUser, json, intParam } from '@/server/session';
 import { getDb } from '@/server/db';
 import { purgeJob } from '@/server/retention';
 import { getVideoJobForUser, jobView } from '@/server/video';
@@ -11,8 +11,10 @@ export const GET = handler(async (req, { params }) => {
   const { id } = await params;
   const row = getVideoJobForUser(Number(id), u.id, u.isAdmin);
   if (!row) return json({ error: 'Không tìm thấy' }, 404);
-  const k = parseInt(new URL(req.url).searchParams.get('from_part'), 10);
-  const view = jobView(row, { fromPart: Number.isSafeInteger(k) && k > 0 ? k : 0 });
+  const fp = new URL(req.url).searchParams.get('from_part');
+  const k = fp === null ? 0 : intParam(fp);
+  if (k === null) return json({ error: 'from_part không hợp lệ' }, 400);
+  const view = jobView(row, { fromPart: k });
   return json({ ...view, now: new Date().toISOString(), viewer_id: u.id, is_owner: row.user_id === u.id });
 });
 

@@ -3,8 +3,8 @@ import { getDb, setSetting, tx } from '@/server/db';
 import { getModel } from '@/server/billing';
 
 export const dynamic = 'force-dynamic';
-// Giá trị nhỏ nhất của từng cài đặt. Chỉ credit tặng và mức nạp tối thiểu được để 0;
-// các mục khác nơi dùng coi 0 là "chưa đặt" và tự lấy mặc định, nên không cho lưu 0.
+// Giá trị nhỏ nhất của từng cài đặt số nguyên. Credit tặng và mức nạp tối thiểu được để 0; công tắc video
+// nhận đúng 0 (tắt) hoặc 1 (bật). Các mục khác nơi dùng coi 0 là "chưa đặt" và tự lấy mặc định, nên không cho lưu 0.
 const MIN = {
   signup_bonus_micro: 0,
   vnd_per_credit: 1,
@@ -24,14 +24,16 @@ const MIN = {
 };
 // Giá trị lớn nhất (nếu có).
 const MAX = { video_part_seconds: 600, video_result_ttl_hours: 6, video_separation: 1, video_vieneu: 1, video_vieneu_respell: 1, video_vieneu_clone: 1 };
+const TOGGLES = new Set(['video_separation', 'video_vieneu', 'video_vieneu_respell', 'video_vieneu_clone']);
 // Thuyết minh video: giá (USD / 1M token), token âm thanh mỗi giây, hệ số markup — số thực; 0 chỉ được ở ô giá.
+// [min, max]: chặn trên để giá × token × markup vẫn là số nguyên micro-USD an toàn.
 const DECIMAL = {
-  video_transcribe_input_price_per_m: 0,
-  video_transcribe_output_price_per_m: 0,
-  video_tts_input_price_per_m: 0,
-  video_tts_output_price_per_m: 0,
-  video_audio_tokens_per_sec: 1,
-  video_markup: 0.01,
+  video_transcribe_input_price_per_m: [0, 1000],
+  video_transcribe_output_price_per_m: [0, 1000],
+  video_tts_input_price_per_m: [0, 1000],
+  video_tts_output_price_per_m: [0, 1000],
+  video_audio_tokens_per_sec: [1, 1000],
+  video_markup: [0.01, 100],
 };
 const MODEL_KEYS = ['video_text_model', 'video_transcribe_model', 'video_tts_model'];
 
@@ -54,16 +56,18 @@ export const POST = handler(async (req) => {
     if (v === null || typeof v === 'boolean' || (typeof v === 'string' && !v.trim()) || (typeof v !== 'string' && typeof v !== 'number')) {
       return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
     }
+    if (TOGGLES.has(k) && Number(v) !== 0 && Number(v) !== 1) return json({ error: `Giá trị ${k} chỉ được là 0 hoặc 1` }, 400);
     const n = Math.round(Number(v));
     if (!Number.isSafeInteger(n) || n < min) return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
     if (MAX[k] && n > MAX[k]) return json({ error: `Giá trị ${k} không hợp lệ (tối đa ${MAX[k]})` }, 400);
     changes.push([k, n]);
   }
-  for (const [k, min] of Object.entries(DECIMAL)) {
+  for (const [k, [min, max]] of Object.entries(DECIMAL)) {
     if (body[k] === undefined) continue;
     const v = body[k];
     const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.trim().replace(',', '.')) : NaN;
-    if (!Number.isFinite(n) || n < min || n > 1e6) return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
+    if (!Number.isFinite(n) || n < min) return json({ error: `Giá trị ${k} không hợp lệ (tối thiểu ${min})` }, 400);
+    if (n > max) return json({ error: `Giá trị ${k} không hợp lệ (tối đa ${max})` }, 400);
     changes.push([k, n]);
   }
   for (const k of MODEL_KEYS) {

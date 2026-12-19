@@ -1,4 +1,4 @@
-import { handler, requireUser, json } from '@/server/session';
+import { handler, requireUser, json, readJson, intParam } from '@/server/session';
 import { getVideoJobForUser, submitReadings } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
@@ -9,9 +9,9 @@ export const POST = handler(async (req, { params }) => {
   const { id } = await params;
   const row = getVideoJobForUser(Number(id), u.id, false);
   if (!row) return json({ error: 'Không tìm thấy' }, 404);
-  const body = await req.json().catch(() => null);
-  const n = Number(body?.part);
-  if (!Number.isSafeInteger(n) || n < 0 || !Array.isArray(body?.readings)) return json({ error: 'Dữ liệu không hợp lệ.' }, 400);
+  const body = await readJson(req, 512 * 1024);
+  const n = intParam(body?.part);
+  if (n === null || !Array.isArray(body?.readings)) return json({ error: 'Dữ liệu không hợp lệ.' }, 400);
   const ok = submitReadings(row.id, n, body.readings);
   if (!ok) return json({ error: 'Phần này đã qua bước duyệt cách đọc.' }, 409);
   return json({ ok: true });
