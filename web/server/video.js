@@ -686,7 +686,7 @@ function jobSummary(row, parts) {
     purged: !!row.content_purged_at,
     part_seconds: row.part_seconds,
     parts: parts.map(p => ({ n: p.n, start: p.start_sec, end: p.end_sec, status: p.status,
-      audio: !!p.has_audio, video: !!p.has_video, acked: !!p.acked_at })),
+      audio: !!p.has_audio && !p.acked_at, video: !!p.has_video && !p.acked_at, acked: !!p.acked_at })),
     parts_done: doneParts,
     ready_until: readyUntil,
     files: { audio: canFull('audio'), video: canFull('video') },
@@ -731,18 +731,51 @@ function listVideos(userId, { size, offset }) {
 
 // ── Ack, xoá ──────────────────────────────────────────────────────────────
 
-/** Trình duyệt đã lưu phần n: xoá phụ đề và file của phần đó. Hết phần cần giữ thì xoá cả job. */
+/** Trình duyệt đã lưu phần n: xoá phụ đề của phần đó. File phần xoá ngay nếu không còn cần để nối file trọn bộ. */
 function ackPart(jobId, n) {
   const changed = tx((d) => {
     const r = d.prepare(
-      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0, acked_at = datetime('now')
-       WHERE job_id = ? AND n = ? AND status = 'done'`
+      `UPDATE video_parts SET cues_json = NULL, acked_at = datetime('now')
+       WHERE job_id = ? AND n = ? AND status = 'done' AND acked_at IS NULL`
     ).run(jobId, n);
     return Number(r.changes) === 1;
   });
-  if (changed) for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, n, k), { force: true });
+  dropAckedFiles(jobId);
   maybePurgeAll(jobId);
   return changed;
+}
+
+/**
+ * Xoá file của các phần đã ack, trừ khi còn cần để nối file trọn bộ
+ * (giọng AI, job chưa xong hoặc đã xong đủ phần mà chưa nối xong).
+ */
+function dropAckedFiles(jobId) {
+  const j = getDb().prepare('SELECT j.status, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?').get(jobId);
+  if (!j) return;
+  const parts = partsOf(jobId);
+  if (j.voice === 'ai') {
+    if (j.status === 'queued' || j.status === 'running') return;
+    const allDone = parts.length > 0 && parts.every(p => p.status === 'done');
+    const pending = (kind) => allDone && parts.every(p => (kind === 'video' ? p.has_video : p.has_audio))
+      && !fs.existsSync(fullPath(jobId, kind));
+    if (j.status === 'done' && (pending('audio') || pending('video'))) return;
+  }
+  for (const p of parts) {
+    if (!p.acked_at || !(p.has_audio || p.has_video)) continue;
+    for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, p.n, k), { force: true });
+    getDb().prepare('UPDATE video_parts SET has_audio = 0, has_video = 0 WHERE job_id = ? AND n = ?').run(jobId, p.n);
+  }
+}
+
+/** Worker gọi khi job kết thúc: nối file trọn bộ ngay (nếu đủ phần) rồi dọn file phần đã ack. */
+async function finalizeFiles(jobId) {
+  const row = getDb().prepare("SELECT j.id, j.status, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?").get(jobId);
+  if (!row) return;
+  if (row.voice === 'ai' && row.status === 'done') {
+    for (const kind of ['audio', 'video']) await ensureFull(row, kind);
+  }
+  dropAckedFiles(jobId);
+  maybePurgeAll(jobId);
 }
 
 /** Ack không kèm phần: job đã kết thúc thì xoá hết (purgeJob); đang chạy thì xoá các phần đã xong. */
@@ -775,9 +808,10 @@ async function ensureFull(row, kind) {
   const key = `${row.id}:${kind}`;
   if (!building.has(key)) {
     building.set(key, (async () => {
-      const list = out + '.txt';
+      // Web và worker là hai tiến trình: tên file tạm theo pid để không ghi đè nhau.
+      const list = `${out}.${process.pid}.txt`;
       fs.writeFileSync(list, parts.map(p => `file '${partPath(row.id, p.n, kind).replace(/'/g, "'\\''")}'`).join('\n'));
-      const tmp = out + '.tmp' + path.extname(out);
+      const tmp = `${out}.${process.pid}.tmp${path.extname(out)}`;
       try {
         await run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy',
           '-movflags', '+faststart', tmp], { timeout: 30 * 60_000 });
@@ -902,5 +936,5 @@ module.exports = {
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, fixOverlaps, planParts, cueGaps, joinWord,
   readMultipart, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
-  ackPart, ackAll, ensureFull, fileResponse, mediaResponse, exportDocx, uploadTmpDir, fullPath, partPath, clock,
+  ackPart, ackAll, dropAckedFiles, finalizeFiles, ensureFull, fileResponse, mediaResponse, exportDocx, uploadTmpDir, fullPath, partPath, clock,
 };

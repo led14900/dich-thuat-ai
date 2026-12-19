@@ -496,6 +496,8 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     else if (!c.done) finish(job.id, 'failed', 'Không xử lý được video này. Bạn không bị tính tiền.');
     else if (c.failed) finish(job.id, 'done', null, `${c.failed}/${c.total} phần bị lỗi nên không có phụ đề ở đoạn đó (không tính tiền phần lỗi).`);
     else finish(job.id, 'done', null);
+    // Nối file trọn bộ ngay để trình duyệt ack từng phần mà vẫn tải được bản đầy đủ.
+    try { await V.finalizeFiles(job.id); } catch (e) { log(`job #${job.id} chưa nối được file trọn bộ: ${e.message}`); }
   } catch (err) {
     if (stopReason === 'shutdown') {
       d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);

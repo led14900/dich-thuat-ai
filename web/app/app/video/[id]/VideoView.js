@@ -129,7 +129,12 @@ export default function VideoView({ id, userId, langLabels }) {
   // Vòng hỏi máy chủ: đang xử lý thì 3 giây/lần, lỗi mạng thì thưa dần, xong thì dừng.
   useEffect(() => {
     if (rec === undefined) return;
-    if (rec?.complete && !rec.parts?.some((p) => p.audio === 'remote' || p.video === 'remote')) return;
+    if (rec?.complete && !rec.parts?.some((p) => p.audio === 'remote' || p.video === 'remote')) {
+      // Đã lưu đủ: hỏi máy chủ một lần để biết còn file trọn bộ tải được không.
+      let alive = true;
+      getVideoJob(id, rec.parts?.length || 0).then((d) => { if (alive && d?.job) setJob(d.job); }).catch(() => {});
+      return () => { alive = false; };
+    }
     let alive = true, timer, fails = 0;
     const loop = async () => {
       let next = null;
@@ -317,7 +322,7 @@ export default function VideoView({ id, userId, langLabels }) {
           <VideoPlayer key={src.kind === 'youtube' ? 'yt' : originalUrl ? 'file' : 'x'} rec={rec || view} cues={cues} parts={parts} ready={ready}
             complete={complete} resolveUrl={resolveUrl} originalUrl={originalUrl} onPickOriginal={pickOriginal} />
           <Downloads id={id} userId={userId} rec={rec} job={job} complete={complete} />
-          <p className="mt-3 text-xs text-muted">Video, phụ đề và file thuyết minh chỉ lưu trên trình duyệt này. Máy chủ đã xoá bản của nó.</p>
+          <p className="mt-3 text-xs text-muted">Video, phụ đề và file thuyết minh chỉ lưu trên trình duyệt này. Máy chủ xoá phần đã lưu, bản còn lại tự xoá sau 24 giờ.</p>
         </div>
       )}
 
@@ -363,7 +368,11 @@ function Downloads({ id, userId, rec, job, complete }) {
     const r = await getBlob(userId, id, b.kind, b.part).catch(() => null);
     if (r?.blob) saveBlob(r.blob, `${base}${rec?.parts?.length > 1 ? `.phan-${b.part + 1}` : ''}.${b.kind === 'video' ? 'mp4' : 'm4a'}`);
   }
-  const full = complete && job?.status === 'done' ? job.files || {} : {};
+  const [purged, setPurged] = useState(false);
+  const full = complete && job?.status === 'done' && !purged ? job.files || {} : {};
+  async function dropServer() {
+    try { await ackVideo(id); setPurged(true); } catch (e) { setErr(e.message); }
+  }
   const btn = 'btn-ghost px-3';
 
   return (
@@ -379,6 +388,12 @@ function Downloads({ id, userId, rec, job, complete }) {
         {full.audio && <a className={btn} href={resultUrl(id, 'audio')} download={`${base}.m4a`}>Thuyết minh .m4a</a>}
         {full.video && <a className={btn} href={resultUrl(id, 'media')} download={`${base}.mp4`}>Video .mp4</a>}
       </div>
+      {(full.audio || full.video) && !purged && (
+        <p className="mt-2 text-xs text-muted">
+          File thuyết minh trọn bộ chỉ giữ trên máy chủ tối đa 24 giờ. Tải về xong, bạn có thể{' '}
+          <button type="button" className="font-medium text-accent-dark underline" onClick={dropServer}>xoá khỏi máy chủ</button>.
+        </p>
+      )}
       {blobs.length > 0 && (
         <details className="mt-3 text-sm" open={blobs.length <= 2}>
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-accent-dark">File đã lưu trên máy này ({blobs.length})</summary>

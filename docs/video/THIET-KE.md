@@ -10,8 +10,9 @@ Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
 - `cue.i` = `part × 10000 + thứ tự trong phần` (duy nhất trong job, các phần làm song song nên không đánh số liên tục);
   sắp theo `start` để hiển thị.
 - `ready_until`: hết dãy phần liên tục đã xong; job đã kết thúc (`done`) thì bằng `duration_sec` (phần lỗi không có phụ đề).
-- `files.audio`/`files.video`: lấy được file trọn bộ — file đã nối còn trên máy chủ, hoặc mọi phần xong và file phần chưa bị
-  ack (máy chủ nối khi được gọi). Sau khi ack phần / quá hạn thì `false`.
+- `files.audio`/`files.video`: lấy được file trọn bộ. Giọng AI: worker nối file trọn bộ ngay khi job xong đủ phần; ack từng
+  phần chỉ xoá file phần khi không còn cần để nối. File trọn bộ giữ tới `ack {}` hoặc hết `result_ttl_hours`; khi đó `false`.
+  `parts[].audio/video` là `false` sau khi phần đã ack.
 - `audio`/`media`: thêm `&download=1` để có tên file tải về. 404 = file phần không có/đã xoá; 410 = máy chủ đã xoá mọi kết quả;
   409 = chưa đủ phần để nối file trọn bộ.
 - `POST /api/video` trả thêm mã lỗi 413 (file quá lớn), 503 (máy chủ thiếu yt-dlp / model dịch chưa cấu hình).

@@ -283,6 +283,17 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   assert.strictEqual(res.status, 200);
   assert.ok(fs.existsSync(V.fullPath(r.jobId, 'audio')));
   await res.arrayBuffer();
+  // Worker đã nối sẵn file trọn bộ: ack từng phần xoá file phần nhưng vẫn tải được bản đầy đủ.
+  assert.ok(fs.existsSync(V.fullPath(r.jobId, 'video')));
+  for (const p of view.job.parts) V.ackPart(r.jobId, p.n);
+  assert.ok(!fs.existsSync(V.partPath(r.jobId, 0, 'video')));
+  assert.ok(!V.getVideoJob(r.jobId).content_purged_at);
+  const v2 = V.jobView(V.getVideoJob(r.jobId));
+  assert.deepStrictEqual(v2.job.files, { audio: true, video: true });
+  assert.ok(v2.job.parts.every(p => p.acked && !p.audio && !p.video));
+  res = await V.mediaResponse(req(null, ''), V.getVideoJob(r.jobId), 'video');
+  assert.strictEqual(res.status, 200);
+  await res.arrayBuffer();
   // Ack tất cả → xoá mọi kết quả, file trọn bộ cũng mất.
   assert.strictEqual(V.ackAll(r.jobId), true);
   assert.ok(!fs.existsSync(jobDir(r.jobId)));
