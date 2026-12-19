@@ -32,7 +32,7 @@ Thử không tốn tiền: xem `web/DEPLOY.md` (`DEV_LOGIN`, `mock-ai.js`, `mock
 - Không commit `web/.env`, `web/data/`, `.nextauth-secret`, APK, bản sao lưu. Không ghi khoá thật vào file mẫu hay tài liệu.
 - `AI_API_KEY` chỉ ở máy chủ: không đưa vào `NEXT_PUBLIC_*`, URL, log hay phản hồi trình duyệt. Lỗi thô của nhà cung cấp chỉ vào log máy chủ; khách nhận câu ngắn.
 - Không log nội dung tài liệu, lời nói hay âm thanh của khách.
-- Tài liệu của khách lưu trong IndexedDB (`web/components/localDocs.js`): đổi cấu trúc thì phải nâng phiên bản và chuyển dữ liệu cũ, không để mất tài liệu đã lưu.
+- Tài liệu và video của khách lưu trong IndexedDB (`web/components/localDocs.js`, `localVideos.js`): đổi cấu trúc thì phải nâng phiên bản và chuyển dữ liệu cũ, không để mất dữ liệu đã lưu (sau ack có thể là bản duy nhất).
 - Prompt AI đi kèm MỖI trang/đoạn: thêm chữ là nhân với số trang. Đổi prompt (`lib/extract-prompt.js`, `lib/prompt-templates.js`, `lib/providers/translate-utils.js`, `web/server/cabin/frames.js`, `translator.js`, `web/worker/video.js`) cần người duyệt và thử trên tài liệu mẫu.
 - Web/marketing không nói dịch bằng Claude: model trên web là GPT và Gemini qua ProxyAI.
 - Một tiến trình web và một worker cho mỗi database. Không `docker compose down -v` (xoá volume dữ liệu).

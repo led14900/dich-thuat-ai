@@ -23,17 +23,17 @@ Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
 
 Tính năng mới của Dịch AI: dán link YouTube hoặc tải video/âm thanh lên → máy chủ chép lời có mốc thời gian
 → dịch từng câu → trả phụ đề bản dịch, giọng thuyết minh, và video đã ghép tiếng thuyết minh.
-**Tính năng riêng, tách hẳn khỏi Dịch Cabin**: trang riêng `/app/video`, mục menu riêng, tính tiền theo độ dài video,
+**Tính năng riêng, tách hẳn khỏi Dịch Cabin**: trang riêng `/app/video`, mục menu riêng, báo giá theo độ dài video và trừ tiền từng phần theo mức dùng thật,
 luồng xử lý riêng (worker), không dùng relay/WebSocket Cabin. Dịch Cabin giữ nguyên cho dịch trực tiếp.
-Khác Dịch Cabin (trực tiếp, có trễ): video có sẵn nên xử lý trước toàn bộ, phụ đề và giọng khớp đúng thời gian.
+Khác Dịch Cabin (trực tiếp, có trễ): video có sẵn nên từng phần được xử lý trước khi phát, phụ đề và giọng khớp đúng thời gian.
 
 Chủ sản phẩm đã chốt:
 - Nguồn: link YouTube (ưu tiên lấy phụ đề sẵn có của video; không có thì tải âm thanh bằng yt-dlp) + tải file lên.
   Netflix/dịch vụ có DRM: KHÔNG hỗ trợ, không tìm cách vượt DRM (giao diện gợi ý dùng Dịch Cabin âm thanh tab).
 - Giọng thuyết minh: người dùng chọn giọng trình duyệt (miễn phí, chỉ phát trên trang) hoặc giọng AI (Gemini TTS, trả credit).
 - Kết quả: trình phát xem kèm phụ đề + bật/tắt thuyết minh; tải .srt/.vtt (bản dịch hoặc song ngữ); tải .docx chép lời
-  có mốc thời gian; với giọng AI: tải file thuyết minh .m4a và **video .mp4 đã ghép tiếng thuyết minh** (tiếng gốc hạ nhỏ,
-  kèm phụ đề mềm).
+  có mốc thời gian; với giọng AI: tải file thuyết minh .m4a và, khi nguồn có hình (`source.hasVideo`), **video .mp4 đã ghép
+  tiếng thuyết minh** (tiếng gốc hạ nhỏ, kèm phụ đề mềm). Nguồn chỉ có âm thanh thì không có .mp4.
 
 ## API ProxyAI dùng tới (đã thử thật 19/12/2026)
 - `POST /v1/audio/transcriptions` (multipart, kiểu OpenAI): `model=google/gemini-transcribe-1`, `file` (mp3, m4a, wav,
@@ -51,33 +51,36 @@ Job video là một dòng `jobs` với `kind='video'` (giữ chung sổ cái, h�
 phía máy chủ thêm bằng migration. Không lưu nội dung lời nói vào log.
 
 `POST /api/video` (multipart): `url` (YouTube) HOẶC `file`; `sourceLang` ('auto' hoặc mã), `targetLang` (tên như job tài liệu,
-dùng chung danh sách LANGUAGES), `voice`: `'none'|'browser'|'ai'`, `aiVoice` (tên giọng, mặc định 'Kore'),
+dùng chung danh sách LANGUAGES), `voice`: `'none'|'browser'|'ai'|'vieneu'`, `aiVoice` (tên giọng, mặc định 'Kore'), các trường bổ sung ở mục
+"Tách nhạc nền", "Giọng Việt - VieNeu", "Giọng riêng VieNeu" (`separate`, `vieneuVoice`, `voiceClip`, `cloneConsent`, …),
 `requestId` (chống gửi lặp). Trả `{jobId, estimateMicro, durationSec}` hoặc `{error}` (400/402/429).
 
 `GET /api/video/estimate?url=…` hoặc `?durationSec=…&voice=…` → `{durationSec, title?, hasCaptions?, estimateMicro}`.
 
-`GET /api/video/:id` → `{ job: { id, status: 'queued'|'running'|'done'|'failed'|'canceled', stage: 'fetch'|'transcribe'|
-'translate'|'voice'|'mux'|'done', progress (0..1), source: {kind:'youtube', videoId, url, title} | {kind:'file', name, mime},
+`GET /api/video/:id` → `{ job: { id, status: 'queued'|'running'|'done'|'failed'|'canceled', stage: 'fetch'|'separate'|'transcribe'|
+'translate'|'review'|'voice'|'mux'|'done', stage_progress: {done, total} | null, progress (0..1), source: {kind:'youtube', videoId, url, title} | {kind:'file', name, mime},
 duration_sec, source_lang, target_lang, voice, cost_micro, estimate_micro, error, created_at, finished_at,
 files: { audio: bool, video: bool } }, cues?: [{ i, start, end, text, translated }] }`
-(cues có khi status='done'; start/end tính bằng giây, số thực).
+(cues của các phần đã xong, kể cả khi job còn chạy, xem `from_part` ở mục "Xử lý cuốn chiếu"; start/end tính bằng giây, số thực).
 
-`POST /api/video/export` (body: cues, format=docx, mode, tiêu đề) → file .docx (không lưu). `POST /api/video/:id/ack` → máy chủ xoá kết quả.
-`GET /api/video/:id/audio` → .m4a thuyết minh (chỉ giọng AI). `GET /api/video/:id/media` → .mp4 đã ghép (chỉ giọng AI;
-có Range để tua). `POST /api/video/:id/cancel`, `DELETE /api/video/:id`. `GET /api/video?page=` → danh sách của người dùng.
+`POST /api/video/export` (body: cues, format=docx, mode, tiêu đề) → file .docx (không lưu). `POST /api/video/:id/ack` `{part: n}` → máy chủ xoá kết quả
+phần n. `GET /api/video/:id/audio?part=n` → .m4a thuyết minh của phần (chỉ giọng AI). `GET /api/video/:id/media?part=n` →
+.mp4 đã ghép của phần (chỉ giọng AI, nguồn có hình; có Range để tua). `POST /api/video/:id/cancel`, `DELETE /api/video/:id`. `GET /api/video?page=` → danh sách của người dùng.
 
 ### Lưu trữ: chỉ ở máy khách (yêu cầu bắt buộc của chủ sản phẩm)
 Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép lời — giống tài liệu hiện nay:
 - File tải lên / âm thanh tải từ YouTube / file trung gian chỉ nằm trong thư mục tạm của job trong lúc xử lý; xoá ngay khi
   xử lý xong (thành công hay lỗi), trừ các file kết quả chờ trình duyệt lấy.
 - Kết quả (cues, .m4a thuyết minh, .mp4 đã ghép) chờ trình duyệt tải về. Trình duyệt lưu vào IndexedDB rồi gọi
-  `POST /api/video/:id/ack` → máy chủ xoá ngay cues và file kết quả (job chỉ còn số liệu tính tiền, như tài liệu).
-  Không ai lấy thì dọn theo hạn `result_ttl_hours` hiện có (24 giờ).
+  `POST /api/video/:id/ack` `{part: n}` sau khi đã lưu xong cues và mọi file của phần đó → máy chủ xoá ngay kết quả phần đó
+  (job chỉ còn số liệu tính tiền, như tài liệu). Không ai lấy thì mỗi phần tự xoá sau `video_result_ttl_hours`
+  (mặc định 2 giờ, xem "Thay đổi so với hợp đồng").
 - Trình duyệt (`web/components/localVideos.js`, IndexedDB riêng theo tài khoản, như `localDocs.js`): lưu cues + thông tin
   nguồn; lưu Blob .m4a/.mp4 nếu có; với file người dùng tải lên và giọng trình duyệt: lưu luôn Blob video gốc (người dùng
   bật/tắt được) để xem lại không cần chọn lại file. Kiểm `navigator.storage.estimate()`; không đủ chỗ thì báo và cho tải
   file về máy thay vì lưu. Xin `navigator.storage.persist()`.
-- Video YouTube xem bằng trình phát nhúng chính thức (không lưu video); chỉ lưu cues + id video.
+- Video YouTube xem bằng trình phát nhúng chính thức (không lưu video gốc); lưu cues + id video, cộng các file giọng AI
+  (.m4a thuyết minh, `voice`/`bg`) nếu job có.
 - .srt/.vtt/.docx dựng ở trình duyệt từ cues (docx: dùng lại cách JobView đang dựng Word, hoặc route export nhận cues gửi
   lên rồi trả file, không lưu).
 - Trang xem `/app/video/[id]` đọc từ IndexedDB trước; máy chủ chỉ là nơi lấy kết quả lần đầu.
@@ -86,7 +89,7 @@ Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép l
 1. fetch: YouTube → `yt-dlp` lấy thông tin (tiêu đề, độ dài, có phụ đề không). Có phụ đề người làm (không phải tự động)
    đúng ngôn ngữ nguồn → dùng luôn (định dạng json3/vtt), bỏ bước chép lời. Không thì tải âm thanh (`-f bestaudio`,
    ffmpeg chuyển m4a mono 64 kbit/s). Cần ghép video (giọng AI) thì tải thêm video ≤ 720p. File tải lên: ffmpeg tách âm thanh.
-2. transcribe: chia âm thanh thành đoạn ~10 phút (cắt ở chỗ im lặng nếu dễ), gọi transcriptions song song có giới hạn,
+2. transcribe (trong từng phần, xem "Xử lý cuốn chiếu"): chia âm thanh thành đoạn ~10 phút (cắt ở chỗ im lặng nếu dễ), gọi transcriptions song song có giới hạn,
    cộng lệch thời gian; cắt thành câu phụ đề từ `words` (kết thúc câu, hoặc ≤ 42 ký tự × 2 dòng / ≤ 7 giây; khoảng nghỉ > 0,8 s thì cắt).
 3. translate: dịch theo lô ~40 câu đánh số, kèm vài câu trước làm ngữ cảnh, giữ đúng số câu (thiếu thì dịch lại câu thiếu);
    yêu cầu bản dịch gọn để đọc kịp trong khoảng thời gian của câu.
@@ -105,12 +108,12 @@ chủ làm tiếp các phần sau.
   và nhận `?from_part=k`: chỉ trả `cues` của các phần đã xong có n ≥ k. Mỗi cue có thêm `part`.
 - `GET /api/video/:id/audio?part=n`, `GET /api/video/:id/media?part=n`: file của từng phần (mốc thời gian trong file
   bắt đầu từ 0 của phần đó; trình duyệt cộng `start`). (Đã bỏ file trọn bộ: xem "Thay đổi so với hợp đồng".)
-- `POST /api/video/:id/ack` body `{part: n}`: trình duyệt đã lưu phần n → máy chủ xoá kết quả phần đó; `{}` (không part):
-  xoá tất cả. Tính tiền theo từng phần khi phần xong (dòng ledger cho mỗi phần), huỷ giữa chừng thì chỉ trả các phần đã xong.
+- `POST /api/video/:id/ack` body `{part: n}`: trình duyệt đã lưu phần n → máy chủ xoá kết quả phần đó; `{all: true}`:
+  xoá tất cả (body rỗng `{}` bị từ chối). Tính tiền theo từng phần khi phần xong (dòng ledger cho mỗi phần), huỷ giữa chừng thì chỉ trả các phần đã xong.
 - Lỗi một phần: thử lại phần đó 2 lần; vẫn lỗi thì phần đó `failed`, các phần khác vẫn làm, job kết thúc `done` kèm cảnh báo.
 - Trình phát: phát được tới `ready_until`; tua/chạy quá thì hiện "Đang xử lý đoạn tiếp theo… (còn ~x phút)" và tạm dừng
   (video file) hoặc tiếp tục phát YouTube nhưng không có phụ đề cho tới khi phần đó xong. Giọng AI:
-  phát nối tiếp các file phần (<video> đổi src khi hết phần, hoặc âm thanh m4a theo phần đồng bộ với YouTube).
+  phát nối tiếp các file phần (`<video>` đổi src khi hết phần, hoặc âm thanh m4a theo phần đồng bộ với YouTube).
   Trình duyệt hỏi máy chủ định kỳ, tải mỗi phần mới xong về IndexedDB rồi ack phần đó.
 
 ## Tính tiền
@@ -120,7 +123,7 @@ nhân hệ số markup hiện có. Thành phần: chép lời (theo giây âm th
 Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 120), dung lượng tải lên (setting, mặc định 500 MB).
 
 ## Giao diện
-- Mục mới "Video" trong menu (desktop + thanh dưới điện thoại): `/app/video` — form (ô link YouTube / chọn file, ngôn ngữ,
+- Mục mới "Thuyết minh" trong menu (desktop + thanh dưới điện thoại): `/app/video` — form (ô link YouTube / chọn file, ngôn ngữ,
   giọng: Không / Trình duyệt / AI kèm giá), danh sách video đã dịch (phân trang như tài liệu).
 - `/app/video/[id]`: tiến độ theo bước; xong thì trình phát:
   YouTube → IFrame Player API (nhúng chính thức, không tải video về trình duyệt); file → `<video>`.
@@ -163,9 +166,10 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
 ## Giọng riêng VieNeu (clone) và tiến độ đọc giọng (bổ sung)
 
 - Form: "Giọng của tôi" trong ô Giọng đọc VieNeu (admin `video_vieneu_clone`). Người dùng ghi âm 8 giây hoặc chọn file;
-  trình duyệt cắt còn ≤ 8 giây, WAV mono 24 kHz, gửi kèm `voiceClip` + `cloneConsent=true` (bắt buộc xác nhận giọng của mình
-  hoặc đã được đồng ý). Máy chủ kiểm tra ≥ 3 giây, lưu `data/jobs/<id>/voice-ref.wav`, worker xoá khi job kết thúc.
-- Worker tạo giọng trên VieNeu (`POST /v1/voices`, tên `dichai-<job>-<ngẫu nhiên>`) ở mỗi phần rồi đọc bằng giọng đó.
+  trình duyệt cắt còn ≤ 8 giây, WAV mono 24 kHz, gửi kèm `voiceClip` + `cloneConsent=true` (bắt buộc xác nhận đoạn ghi âm là giọng
+  của chính người dùng). Máy chủ kiểm tra ≥ 3 giây, lưu `data/jobs/<id>/voice-ref.wav`, worker xoá khi job kết thúc.
+- Worker tạo giọng trên VieNeu (`POST /v1/voices`, tên `dichai-<job>-<ngẫu nhiên>`) ở mỗi phần còn câu chưa có sẵn
+  trong bộ nhớ đệm, rồi đọc bằng giọng đó.
   VieNeu giữ giọng clone trong bộ nhớ tới khi khởi động lại (API không có lệnh xoá).
 - Tiến độ: `video_parts.stage_done/stage_total` (số câu đã đọc / tổng) khi đọc giọng; API trả `job.stage_progress`,
   `job.progress` tính phần đang chạy theo bước và số câu. Trang video hiện "câu 12/40 (30%)" và "Tổng n%".
