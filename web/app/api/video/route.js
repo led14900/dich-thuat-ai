@@ -2,7 +2,7 @@ import fs from 'fs';
 import { handler, requireUser, json } from '@/server/session';
 import { getDb } from '@/server/db';
 import { pageArgs } from '@/server/paging';
-import { readMultipart, createVideoJob, listVideos, uploadTmpDir, videoSettings, VideoError } from '@/server/video';
+import { readMultipart, precheckCreate, createVideoJob, listVideos, uploadTmpDir, videoSettings, VideoError } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +31,11 @@ export const POST = handler(async (req) => {
   const maxBytes = maxMb * 1024 * 1024;
   const len = Number(req.headers.get('content-length'));
   if (len > maxBytes + 1024 * 1024) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
+  // Gửi lại cùng requestId (mất mạng) phải trả job cũ, nên chưa chặn theo số việc đang chờ ở đây.
+  try { precheckCreate(u, { active: false }); } catch (e) {
+    if (e instanceof VideoError) return json({ error: e.message }, e.status);
+    throw e;
+  }
   const tmp = uploadTmpDir();
   try {
     let form;

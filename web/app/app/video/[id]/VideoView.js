@@ -87,7 +87,10 @@ export default function VideoView({ id, userId, langLabels }) {
       setSavingPart(p.n);
       const part = p.whole ? undefined : p.n;
       const flags = { audio: false, video: false };
-      for (const kind of ['audio', 'video']) {
+      // Chỉ lưu loại file trình phát cần: YouTube/âm thanh dùng .m4a, video tải lên dùng .mp4 (đã gồm thuyết minh).
+      // Bản còn lại tải trọn bộ từ máy chủ (giữ 24 giờ), không chiếm chỗ trình duyệt.
+      const need = j.source?.kind === 'file' && j.source?.hasVideo ? 'video' : 'audio';
+      for (const kind of [need]) {
         if (!p[kind]) continue;
         try {
           const res = await openResult(id, kind === 'video' ? 'media' : 'audio', part);

@@ -6,7 +6,7 @@
  * Mọi nguồn phát được bọc thành một "adapter" { time, paused, play, pause, seek, getVol, setVol } với thời gian tuyệt đối
  * (giây tính từ đầu video), một vòng lặp 5 lần/giây lo phụ đề, giọng đọc, đồng bộ âm thanh, hạ âm lượng và chờ phần sau.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supportsSpeech, pickVoice, useHasVoice, NO_VOICE_HINT } from './voices';
 import {
   activeCueIndex, lastStartedIndex, cueLines, nextSpeechIndex, speechRate, speechLang, needsResync,
@@ -22,6 +22,34 @@ const SIZE_CLS = {
   md: 'text-base sm:text-xl group-data-[fs=true]:text-3xl',
   lg: 'text-lg sm:text-2xl group-data-[fs=true]:text-4xl',
 };
+
+/** iPhone Safari không cho phóng to cả khung (chỉ thẻ video): khi đó để nút phóng to của chính YouTube. */
+function canFullscreen() {
+  const el = typeof document !== 'undefined' ? document.documentElement : null;
+  return !!(el && (el.requestFullscreen || el.webkitRequestFullscreen));
+}
+
+/** Danh sách câu: chỉ vẽ lại khi đổi câu đang phát hoặc có câu mới (đồng hồ chạy 5 lần/giây). */
+const CueList = memo(function CueList({ cues, curIdx, listRef, seekRef, userScrollAt }) {
+  return (
+    <ul ref={listRef} onWheel={() => { userScrollAt.current = Date.now(); }} onTouchMove={() => { userScrollAt.current = Date.now(); }}
+      className="max-h-[45vh] overflow-y-auto overscroll-contain lg:max-h-[min(70vh,640px)]">
+      {cues.length === 0 && <li className="p-4 text-sm text-muted">Chưa có câu nào.</li>}
+      {cues.map((c, k) => (
+        <li key={`${c.part ?? 0}-${c.i ?? k}`} data-k={k}>
+          <button type="button" onClick={() => seekRef.current?.(c.start)} aria-current={k === curIdx ? 'true' : undefined}
+            className={`flex w-full gap-3 border-b border-line/60 px-4 py-2.5 text-left text-sm transition-colors hover:bg-paper ${k === curIdx ? 'bg-accent/10' : ''}`}>
+            <span className="shrink-0 pt-0.5 text-xs text-muted tabular-nums">{clock(c.start)}</span>
+            <span className="min-w-0">
+              <span className={`block ${k === curIdx ? 'font-semibold text-ink' : ''}`}>{c.translated || c.text}</span>
+              {c.translated && c.text && <span className="mt-0.5 block text-xs text-muted">{c.text}</span>}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+});
 
 function Seg({ label, value, options, onChange }) {
   return (
@@ -41,8 +69,10 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const source = rec.source || {};
   const hasPartFile = (k) => (parts || []).some((p) => p[k] === 'local' || p[k] === 'remote');
   // Nguồn hình: YouTube; mp4 đã ghép giọng AI (theo phần); hoặc file gốc trên máy.
+  // File chỉ có tiếng + giọng AI: phát thẳng các file .m4a đã ghép theo phần (không cần chọn lại file gốc).
+  const partKind = hasPartFile('video') ? 'video' : 'audio';
   const mode = source.kind === 'youtube' ? 'youtube'
-    : rec.voice === 'ai' && hasPartFile('video') ? 'parts'
+    : rec.voice === 'ai' && (hasPartFile('video') || (source.hasVideo === false && !originalUrl && hasPartFile('audio'))) ? 'parts'
     : originalUrl ? 'file' : 'none';
   const aiTrack = mode !== 'parts' && hasPartFile('audio');
   const canSpeak = supportsSpeech();
@@ -70,17 +100,18 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const gated = useRef(false);   // đang tự dừng chờ phần sau
   const speech = useRef({ last: -1, utter: null, since: 0 });
   const duck = useRef({ on: false, base: 1 });
+  const seekRef = useRef(null); // seekTo mới nhất: danh sách câu (memo) không phải vẽ lại theo mỗi nhịp đồng hồ
   const lastT = useRef({ t: 0, at: 0 });
 
   // Giá trị mới nhất cho vòng lặp (không khởi động lại vòng lặp mỗi lần đổi).
   const live = useRef({});
-  live.current = { cues, parts, ready, voice, lang: speechLang(rec.target_lang), resolveUrl, mode };
+  live.current = { cues, parts, ready, voice, lang: speechLang(rec.target_lang), resolveUrl, mode, partKind };
 
   // ── Adapter ─────────────────────────────────────────────────────────────
   const loadPart = useCallback(async (p, offset = 0, autoplay = false) => {
     const v = videoRef.current;
     if (!v || !p) return;
-    const url = await live.current.resolveUrl('video', p.n);
+    const url = await live.current.resolveUrl(live.current.partKind, p.n);
     if (!url) { // phần lỗi, không có file: nhảy qua phần sau
       const next = (live.current.parts || []).find((x) => x.n === p.n + 1);
       if (next && partSettled(next)) return loadPart(next, 0, autoplay);
@@ -139,7 +170,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         videoId: source.videoId,
         width: '100%', height: '100%',
         // fs:0 — toàn màn hình bằng nút của trang để phụ đề vẫn nằm trên video.
-        playerVars: { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, cc_load_policy: 0, iv_load_policy: 3 },
+        playerVars: { playsinline: 1, rel: 0, fs: canFullscreen() ? 0 : 1, modestbranding: 1, cc_load_policy: 0, iv_load_policy: 3 },
         events: {
           onReady: () => { if (alive) yt.current = player; },
           onError: (e) => {
@@ -232,6 +263,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
       // Track thuyết minh AI đồng bộ với hình (YouTube hoặc file gốc).
       const a = audioRef.current;
+      let aiOn = false; // track AI đang phát: track đã gồm tiếng gốc (đã hạ) + giọng thuyết minh
       if (a && voice === 'ai' && mode !== 'parts') {
         const p = partAt(parts, t);
         const has = p && (p.audio === 'local' || p.audio === 'remote') && t >= p.start && t < p.end;
@@ -247,16 +279,20 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
             const want = t - p.start;
             if (needsResync(want, a.currentTime) || jumped) { try { a.currentTime = want; } catch {} }
             if (!paused && a.paused) a.play().catch(() => {});
+            aiOn = !paused && !a.paused;
           }
         }
       }
 
       // Hạ âm lượng video khi đang có lời thuyết minh.
-      const k = activeCueIndex(cues, t);
-      const wantDuck = !paused && ((voice === 'browser' && !!sp.utter) || (voice === 'ai' && mode !== 'parts' && k >= 0));
+      // Giọng AI: tắt hẳn tiếng của trình phát gốc, vì track AI đã có tiếng gốc (phát cả hai sẽ nghe vọng hai lần).
+      const wantDuck = !paused && ((voice === 'browser' && !!sp.utter) || aiOn);
+      const level = aiOn ? 0 : DUCK;
       const d = duck.current;
-      if (wantDuck && !d.on) { d.base = adapter.getVol(); adapter.setVol(d.base * DUCK); d.on = true; }
-      else if (!wantDuck && d.on) { adapter.setVol(d.base); d.on = false; }
+      if (wantDuck && (!d.on || d.level !== level)) {
+        if (!d.on) d.base = adapter.getVol();
+        adapter.setVol(d.base * level); d.on = true; d.level = level;
+      } else if (!wantDuck && d.on) { adapter.setVol(d.base); d.on = false; }
     };
     const id = setInterval(tick, TICK_MS);
     return () => {
@@ -322,6 +358,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
     if (adapter.paused()) adapter.play();
   };
 
+  seekRef.current = seekTo;
   const active = activeCueIndex(cues, now);
   const cue = active >= 0 ? cues[active] : null;
   const lines = cue && subMode !== 'off' ? cueLines(cue, subMode) : [];
@@ -405,22 +442,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
       <section className="card flex min-h-0 flex-col p-0" aria-label="Lời thoại">
         <h2 className="border-b border-line px-4 py-3 text-sm font-bold">Lời thoại <span className="font-normal text-muted">({cues.length.toLocaleString('vi-VN')} câu)</span></h2>
-        <ul ref={listRef} onWheel={() => { userScrollAt.current = Date.now(); }} onTouchMove={() => { userScrollAt.current = Date.now(); }}
-          className="max-h-[45vh] overflow-y-auto overscroll-contain lg:max-h-[min(70vh,640px)]">
-          {cues.length === 0 && <li className="p-4 text-sm text-muted">Chưa có câu nào.</li>}
-          {cues.map((c, k) => (
-            <li key={`${c.part ?? 0}-${c.i ?? k}`} data-k={k}>
-              <button type="button" onClick={() => seekTo(c.start)} aria-current={k === curIdx ? 'true' : undefined}
-                className={`flex w-full gap-3 border-b border-line/60 px-4 py-2.5 text-left text-sm transition-colors hover:bg-paper ${k === curIdx ? 'bg-accent/10' : ''}`}>
-                <span className="shrink-0 pt-0.5 text-xs text-muted tabular-nums">{clock(c.start)}</span>
-                <span className="min-w-0">
-                  <span className={`block ${k === curIdx ? 'font-semibold text-ink' : ''}`}>{c.translated || c.text}</span>
-                  {c.translated && c.text && <span className="mt-0.5 block text-xs text-muted">{c.text}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <CueList cues={cues} curIdx={curIdx} listRef={listRef} seekRef={seekRef} userScrollAt={userScrollAt} />
       </section>
     </div>
   );

@@ -23,6 +23,8 @@ const MAX_TEMPO = 1.35;
 const DUCK = 0.2; // ≈ -14 dB
 const BATCH = 40;
 const CONTEXT_CUES = 3;
+// Mã hoá video 720p cho mỗi phần rất tốn CPU: giới hạn luồng để không chiếm hết máy (tài liệu vẫn chạy được).
+const FFMPEG_THREADS = Math.min(16, Math.max(1, Number.parseInt(process.env.VIDEO_FFMPEG_THREADS, 10) || Math.max(1, Math.floor(require('os').cpus().length / 2))));
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -176,7 +178,8 @@ function parseNumbered(text, count) {
   const map = new Map();
   let last = null;
   for (const line of String(text).replace(/\r/g, '').split('\n')) {
-    const m = line.match(/^\s*(\d{1,4})\s*[.):：]\s?(.*)$/);
+    // "1. …", "1) …", "1: …", cả dạng model hay thêm: "**1.** …", "[1] …", "1 - …".
+    const m = line.match(/^\s*(?:\*\*|\[)?\s*(\d{1,4})\s*(?:\*\*)?\s*(?:[.):：\]]|\s-)\s*(?:\*\*)?\s?(.*)$/);
     if (m) {
       const k = Number(m[1]);
       if (k >= 1 && k <= count && !map.has(k)) { map.set(k, m[2].trim()); last = k; continue; }
@@ -192,7 +195,7 @@ function parseNumbered(text, count) {
  * (tối đa 2 lần); vẫn thiếu thì giữ câu gốc. Trả usage { textIn, textOut }.
  */
 async function translateCues(cues, { model, sourceLang, targetLang, context = [], signal, batch = BATCH }) {
-  const usage = { textIn: 0, textOut: 0 };
+  const usage = { textIn: 0, textOut: 0, fallback: 0 };
   const sys = systemPrompt(sourceLang, targetLang);
   for (let b = 0; b < cues.length; b += batch) {
     const group = cues.slice(b, b + batch);
@@ -209,7 +212,8 @@ async function translateCues(cues, { model, sourceLang, targetLang, context = []
       todo.forEach((c, k) => { if (map.has(k + 1)) c.translated = map.get(k + 1); });
       todo = todo.filter(c => !c.translated);
     }
-    for (const c of todo) c.translated = c.text; // model bỏ sót mãi: giữ câu gốc còn hơn để trống
+    // Model bỏ sót mãi: giữ câu gốc còn hơn để trống, và đếm để báo khách.
+    for (const c of todo) { c.translated = c.text; usage.fallback++; }
   }
   return usage;
 }
@@ -494,8 +498,13 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     else if (stopReason === 'out_of_credit') finish(job.id, 'out_of_credit', 'Hết credit giữa chừng.' + kept);
     else if (stopReason === 'failed') finish(job.id, 'failed', fatal);
     else if (!c.done) finish(job.id, 'failed', 'Không xử lý được video này. Bạn không bị tính tiền.');
-    else if (c.failed) finish(job.id, 'done', null, `${c.failed}/${c.total} phần bị lỗi nên không có phụ đề ở đoạn đó (không tính tiền phần lỗi).`);
-    else finish(job.id, 'done', null);
+    else {
+      const warn = [];
+      if (c.failed) warn.push(`${c.failed}/${c.total} phần bị lỗi nên không có phụ đề ở đoạn đó (không tính tiền phần lỗi).`);
+      if (ctx.untranslated) warn.push(`${ctx.untranslated} câu chưa dịch được nên đang giữ nguyên câu gốc.`);
+      if (ctx.untranslated) log(`job #${job.id}: ${ctx.untranslated} câu dịch không thành công`);
+      finish(job.id, 'done', null, warn.join(' ') || null);
+    }
     // Nối file trọn bộ ngay để trình duyệt ack từng phần mà vẫn tải được bản đầy đủ.
     try { await V.finalizeFiles(job.id); } catch (e) { log(`job #${job.id} chưa nối được file trọn bộ: ${e.message}`); }
   } catch (err) {
@@ -570,6 +579,7 @@ async function processPart(ctx, part) {
       const u = await translateCues(cues, { model: prices.textModel, sourceLang: job.source_lang, targetLang: job.target_lang, context, signal });
       usage.textIn += u.textIn;
       usage.textOut += u.textOut;
+      ctx.untranslated = (ctx.untranslated || 0) + u.fallback;
     }
 
     let hasAudio = 0;
@@ -618,13 +628,21 @@ async function processPart(ctx, part) {
 
       if (ctx.hasVideo) {
         stage('mux');
-        const subs = path.join(tmp, 'sub.srt');
-        fs.writeFileSync(subs, srt(cues, start));
         const outV = path.join(tmp, 'mux.mp4');
-        await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.media, '-i', outA, '-i', subs,
-          '-map', '0:v:0', '-map', '1:a:0', '-map', '2:s:0',
+        // Phần không có lời (nhạc, im lặng): không gắn phụ đề, file SRT rỗng làm ffmpeg lỗi.
+        // Không dùng -shortest: luồng phụ đề kết thúc ở câu cuối sẽ cắt cụt đuôi video; -t đã giới hạn độ dài.
+        const subIn = [];
+        const subMap = [];
+        if (cues.length) {
+          const subs = path.join(tmp, 'sub.srt');
+          fs.writeFileSync(subs, srt(cues, start));
+          subIn.push('-i', subs);
+          subMap.push('-map', '2:s:0', '-c:s', 'mov_text');
+        }
+        await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.media, '-i', outA, ...subIn,
+          '-map', '0:v:0', '-map', '1:a:0', ...subMap, '-t', String(partDur),
           '-vf', "scale=-2:'min(720,ih)'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
-          '-c:a', 'copy', '-c:s', 'mov_text', '-shortest', '-movflags', '+faststart', outV], { signal, timeout: 3 * 60 * 60_000 });
+          '-threads', String(FFMPEG_THREADS), '-c:a', 'copy', '-movflags', '+faststart', outV], { signal, timeout: 3 * 60 * 60_000 });
         fs.renameSync(outV, V.partPath(job.id, n, 'video'));
         hasVid = 1;
       }

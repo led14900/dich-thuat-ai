@@ -31,6 +31,5 @@ export function useHasVoice(lang, enabled = true) {
   return has;
 }
 
-export const NO_VOICE_HINT = 'Máy bạn chưa có giọng đọc cho ngôn ngữ này, trình duyệt sẽ đọc bằng giọng tiếng Anh nên không phát. '
-  + 'Bạn hãy mở trang bằng Microsoft Edge (có sẵn giọng tiếng Việt và nhiều thứ tiếng), cài thêm giọng đọc trong cài đặt máy, '
-  + 'hoặc chọn Giọng AI.';
+export const NO_VOICE_HINT = 'Máy bạn chưa có giọng đọc cho ngôn ngữ này nên giọng trình duyệt sẽ không đọc. '
+  + 'Bạn hãy mở trang bằng Microsoft Edge, cài thêm giọng đọc trên máy hoặc chọn Giọng AI.';

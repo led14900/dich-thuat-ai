@@ -9,8 +9,9 @@ async function json(r, fallback) {
   throw e;
 }
 
-export async function estimateVideo({ url, durationSec, voice }, signal) {
+export async function estimateVideo({ url, durationSec, voice, sourceLang }, signal) {
   const q = new URLSearchParams();
+  if (sourceLang && sourceLang !== 'auto') q.set('sourceLang', sourceLang);
   if (url) q.set('url', url);
   if (durationSec) q.set('durationSec', String(Math.ceil(durationSec)));
   if (voice) q.set('voice', voice);

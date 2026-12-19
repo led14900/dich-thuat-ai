@@ -10,8 +10,10 @@ const { MAX_ACTIVE_JOBS } = require('./ingest');
 function resumeJob(jobId) {
   // Kiểm tra và chuyển trạng thái trong một transaction: không đụng độ với purge, huỷ, hay bấm hai lần.
   return tx((d) => {
-    const cur = d.prepare('SELECT status, content_purged_at, user_id FROM jobs WHERE id = ?').get(jobId);
+    const cur = d.prepare('SELECT status, content_purged_at, user_id, kind FROM jobs WHERE id = ?').get(jobId);
     if (!cur) return { error: 'Không tìm thấy', code: 404 };
+    // Thuyết minh video không có "Dịch tiếp": file gốc đã xoá khi job kết thúc.
+    if (cur.kind === 'video') return { error: 'Video không dịch tiếp được. Hãy tạo video mới.', code: 400 };
     if (!['out_of_credit', 'cancelled', 'failed'].includes(cur.status)) return { error: 'Job này không cần dịch tiếp', code: 400 };
     if (cur.content_purged_at) return { error: 'Tài liệu đã được xoá khỏi máy chủ. Hãy tải file lên để dịch lại.', code: 410 };
     // Số dư của CHỦ job (worker trừ tiền tài khoản này), không phải của người bấm (admin có thể bấm hộ).

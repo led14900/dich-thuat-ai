@@ -127,6 +127,8 @@ test('chia phần: ~300 giây, cắt ở chỗ im lặng gần mốc, phần cu�
 test('đọc kết quả dịch đánh số; giá chép lời ~0,43 USD/giờ; báo giá theo giọng', () => {
   const m = W.parseNumbered('1. Một\n2) Hai\ntiếp\n5. ngoài phạm vi\n3:', 3);
   assert.deepStrictEqual([...m], [[1, 'Một'], [2, 'Hai tiếp']]);
+  // Dạng model hay trả thêm: in đậm, ngoặc vuông, gạch ngang.
+  assert.deepStrictEqual([...W.parseNumbered('**1.** Một\n[2] Hai\n3 - Ba', 3)], [[1, 'Một'], [2, 'Hai'], [3, 'Ba']]);
   const prices = { text: { in: 0.3, out: 2.5 }, transcribe: { in: 2.5, out: 15 }, tts: { in: 0.5, out: 10 }, audioTokensPerSec: 25, markup: 1 };
   // 1 giờ: 90.000 token âm thanh × 2,5 + 14.400 token chữ × 15 = 225.000 + 216.000 micro.
   assert.strictEqual(V.usageCost({ transcribeIn: 90000, transcribeOut: 14400 }, prices), 441000);
@@ -160,7 +162,7 @@ test('dịch theo lô kèm ngữ cảnh, dịch lại câu bị bỏ sót', asyn
   assert.ok(cues.every(c => c.translated.startsWith('[vi] Xin chào')), JSON.stringify(cues.find(c => !c.translated?.startsWith('[vi]'))));
   assert.strictEqual(cues[41].translated, '[vi] Xin chào DROPONCE');
   // 2 lô + 1 lượt dịch lại câu thiếu, mỗi lượt mock trả 1000/500 token.
-  assert.deepStrictEqual(u, { textIn: 3000, textOut: 1500 });
+  assert.deepStrictEqual(u, { textIn: 3000, textOut: 1500, fallback: 0 });
 });
 
 test('xuất Word từ cues gửi lên', async () => {
@@ -285,6 +287,9 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   await res.arrayBuffer();
   // Worker đã nối sẵn file trọn bộ: ack từng phần xoá file phần nhưng vẫn tải được bản đầy đủ.
   assert.ok(fs.existsSync(V.fullPath(r.jobId, 'video')));
+  // Không bị cắt đuôi sau câu cuối: dài bằng video gốc.
+  const fullDur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', V.fullPath(r.jobId, 'video')]).toString());
+  assert.ok(Math.abs(fullDur - row.duration_sec) < 0.6, `full.mp4 ${fullDur}s, gốc ${row.duration_sec}s`);
   for (const p of view.job.parts) V.ackPart(r.jobId, p.n);
   assert.ok(!fs.existsSync(V.partPath(r.jobId, 0, 'video')));
   assert.ok(!V.getVideoJob(r.jobId).content_purged_at);
@@ -299,6 +304,20 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   assert.ok(!fs.existsSync(jobDir(r.jobId)));
   res = await V.mediaResponse(req(null, ''), V.getVideoJob(r.jobId), 'audio');
   assert.strictEqual(res.status, 410);
+});
+
+test('worker: giọng AI, đoạn không có lời → phần vẫn xong (không gắn phụ đề rỗng)', media, async () => {
+  process.env.FAKE_YT_DURATION = '1';
+  try {
+    const u = user('vid5@gmail.com', 50);
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/silentsile1' }, { targetLang: 'Vietnamese', voice: 'ai' });
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    const view = V.jobView(row);
+    assert.strictEqual(view.cues.length, 0);
+    assert.ok(view.job.parts[0].video && view.job.parts[0].audio);
+  } finally { process.env.FAKE_YT_DURATION = '20'; }
 });
 
 test('worker: YouTube có phụ đề người làm → dùng luôn, không tính tiền chép lời', media, async () => {

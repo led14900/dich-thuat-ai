@@ -91,7 +91,7 @@ function youtubeError(err) {
   console.warn('[video] yt-dlp lỗi:', m.slice(-500));
   const tail = ' Bạn có thể tải file video lên thay cho link.';
   if (/private video|members[- ]only|join this channel/i.test(m)) return new VideoError('Video này ở chế độ riêng tư hoặc chỉ dành cho hội viên.' + tail);
-  if (/age|inappropriate|sign in to confirm your age/i.test(m)) return new VideoError('Video giới hạn độ tuổi, YouTube yêu cầu đăng nhập.' + tail);
+  if (/\bage\b|age[- ]restrict|inappropriate|confirm your age/i.test(m)) return new VideoError('Video giới hạn độ tuổi, YouTube yêu cầu đăng nhập.' + tail);
   if (/not a bot|sign in|429|too many requests|403|forbidden|blocked/i.test(m)) return new VideoError('YouTube đang chặn máy chủ tải video này.' + tail);
   if (/drm/i.test(m)) return new VideoError('Video có khoá bản quyền (DRM), không tải được âm thanh.' + tail);
   if (/unavailable|not available|removed|does not exist|copyright|country/i.test(m)) return new VideoError('Video không xem được (đã xoá, bị chặn ở khu vực máy chủ hoặc không tồn tại).' + tail);
@@ -99,21 +99,46 @@ function youtubeError(err) {
   return new VideoError('Không lấy được video từ YouTube.' + tail);
 }
 
-const probeCache = new Map();
+const probeCache = new Map();   // videoId → { at, info } (chỉ giữ trường cần dùng)
+const probing = new Map();      // videoId → Promise: nhiều lần hỏi cùng video chỉ chạy một yt-dlp
+const PROBE_MAX = 3;            // số yt-dlp đọc thông tin chạy cùng lúc trên cả máy chủ
+let probeRunning = 0;
+const probeWaiters = [];
+async function probeSlot() {
+  if (probeRunning >= PROBE_MAX) {
+    if (probeWaiters.length >= 50) throw new VideoError('Máy chủ đang bận đọc video. Bạn thử lại sau ít phút.', 503);
+    await new Promise(r => probeWaiters.push(r));
+  }
+  probeRunning++;
+}
+function probeRelease() { probeRunning--; probeWaiters.shift()?.(); }
+
 /** Thông tin video YouTube (tiêu đề, độ dài, phụ đề). Nhớ 10 phút: báo giá rồi tạo job không gọi YouTube hai lần. */
 async function probeYouTube(videoId, { signal, fresh = false } = {}) {
   const hit = probeCache.get(videoId);
   if (!fresh && hit && Date.now() - hit.at < 600_000) return hit.info;
-  let out;
-  try {
-    out = await run(ytdlpBin(), [...ytdlpExtra(), '-J', '--no-playlist', '--skip-download', '--no-warnings',
-      `https://www.youtube.com/watch?v=${videoId}`], { timeout: 90_000, signal });
-  } catch (e) { throw youtubeError(e); }
-  let info;
-  try { info = JSON.parse(out.stdout); } catch { throw new VideoError('Không đọc được thông tin video YouTube.'); }
-  if (probeCache.size > 500) probeCache.clear();
-  probeCache.set(videoId, { at: Date.now(), info });
-  return info;
+  if (!fresh && probing.has(videoId)) return probing.get(videoId);
+  const p = (async () => {
+    await probeSlot();
+    let out;
+    try {
+      out = await run(ytdlpBin(), [...ytdlpExtra(), '-J', '--no-playlist', '--skip-download', '--no-warnings',
+        `https://www.youtube.com/watch?v=${videoId}`], { timeout: 90_000, signal });
+    } catch (e) { throw youtubeError(e); } finally { probeRelease(); }
+    let raw;
+    try { raw = JSON.parse(out.stdout); } catch { throw new VideoError('Không đọc được thông tin video YouTube.'); }
+    // JSON đầy đủ của yt-dlp có thể vài trăm KB: chỉ giữ phần cần.
+    const info = {
+      title: raw.title, duration: raw.duration, is_live: raw.is_live, live_status: raw.live_status, language: raw.language,
+      subtitles: Object.fromEntries(Object.entries(raw.subtitles || {}).map(([k, v]) => [k, Array.isArray(v) ? v.map(() => 1) : []])),
+    };
+    if (probeCache.size > 500) probeCache.clear();
+    probeCache.set(videoId, { at: Date.now(), info });
+    return info;
+  })();
+  if (fresh) return p; // worker hỏi lại kèm signal riêng: không cho người khác dùng chung
+  probing.set(videoId, p);
+  try { return await p; } finally { probing.delete(videoId); }
 }
 
 /** Ngôn ngữ phụ đề do người làm (không phải tự động) khớp ngôn ngữ nguồn, hoặc null. */
@@ -532,12 +557,18 @@ const fmtCredit = (micro) => (micro / 1e6).toLocaleString('vi-VN', { maximumFrac
  * @param {{kind:'youtube', url} | {kind:'file', path, name, mime}} input — file đã nằm trong data/tmp (readMultipart)
  * @param {{sourceLang, targetLang, voice, aiVoice, requestId}} opts
  */
-async function createVideoJob(user, input, opts) {
+/** Kiểm tra rẻ trước khi nhận file tải lên (tránh nhận 500 MB rồi mới báo hết credit). */
+function precheckCreate(user, { active = true } = {}) {
   if (user.is_blocked) throw new VideoError('Tài khoản đang bị khoá.', 403);
   if (user.balance_micro <= 0) throw new VideoError('Số dư credit đã hết. Vui lòng nạp thêm.', 402);
-  const o = validateOptions(opts);
+  if (!active) return;
   const n0 = activeCount(user.id);
   if (n0 >= MAX_ACTIVE_JOBS) throw tooMany(n0);
+}
+
+async function createVideoJob(user, input, opts) {
+  precheckCreate(user);
+  const o = validateOptions(opts);
   const s = videoSettings();
   const prices = currentPrices();
 
@@ -753,18 +784,20 @@ function dropAckedFiles(jobId) {
   const j = getDb().prepare('SELECT j.status, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?').get(jobId);
   if (!j) return;
   const parts = partsOf(jobId);
-  if (j.voice === 'ai') {
-    if (j.status === 'queued' || j.status === 'running') return;
-    const allDone = parts.length > 0 && parts.every(p => p.status === 'done');
-    const pending = (kind) => allDone && parts.every(p => (kind === 'video' ? p.has_video : p.has_audio))
-      && !fs.existsSync(fullPath(jobId, kind));
-    if (j.status === 'done' && (pending('audio') || pending('video'))) return;
-  }
+  if (j.voice === 'ai' && (j.status === 'queued' || j.status === 'running' || fullPending(jobId, j, parts))) return;
   for (const p of parts) {
     if (!p.acked_at || !(p.has_audio || p.has_video)) continue;
     for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, p.n, k), { force: true });
     getDb().prepare('UPDATE video_parts SET has_audio = 0, has_video = 0 WHERE job_id = ? AND n = ?').run(jobId, p.n);
   }
+}
+
+/** Giọng AI, job xong đủ phần, file phần còn đủ mà file trọn bộ chưa nối xong: phải giữ file phần và job. */
+function fullPending(jobId, j, parts = partsOf(jobId)) {
+  if (j.voice !== 'ai' || j.status !== 'done') return false;
+  if (!parts.length || parts.some(p => p.status !== 'done')) return false;
+  return ['audio', 'video'].some(kind => parts.every(p => (kind === 'video' ? p.has_video : p.has_audio))
+    && !fs.existsSync(fullPath(jobId, kind)));
 }
 
 /** Worker gọi khi job kết thúc: nối file trọn bộ ngay (nếu đủ phần) rồi dọn file phần đã ack. */
@@ -787,8 +820,10 @@ function ackAll(jobId) {
 }
 
 function maybePurgeAll(jobId) {
-  const j = getDb().prepare('SELECT status, content_purged_at FROM jobs WHERE id = ?').get(jobId);
+  const j = getDb().prepare('SELECT j.status, j.content_purged_at, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?').get(jobId);
   if (!j || j.content_purged_at || j.status === 'queued' || j.status === 'running') return;
+  // Worker đang nối file trọn bộ (khách ack phần cuối ngay sau khi job xong): chưa được xoá.
+  if (fullPending(jobId, j)) return;
   const left = getDb().prepare("SELECT 1 FROM video_parts WHERE job_id = ? AND status = 'done' AND acked_at IS NULL LIMIT 1").get(jobId);
   // Còn file trọn bộ chưa tải thì vẫn giữ tới hạn result_ttl_hours.
   if (!left && !fs.existsSync(fullPath(jobId, 'audio')) && !fs.existsSync(fullPath(jobId, 'video'))) {
@@ -935,6 +970,6 @@ module.exports = {
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, fixOverlaps, planParts, cueGaps, joinWord,
-  readMultipart, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
-  ackPart, ackAll, dropAckedFiles, finalizeFiles, ensureFull, fileResponse, mediaResponse, exportDocx, uploadTmpDir, fullPath, partPath, clock,
+  readMultipart, precheckCreate, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
+  ackPart, ackAll, finalizeFiles, ensureFull, fileResponse, mediaResponse, exportDocx, uploadTmpDir, fullPath, partPath, clock,
 };

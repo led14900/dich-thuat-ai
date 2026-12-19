@@ -66,7 +66,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
   // Báo giá: đợi người dùng gõ xong 0,6 giây rồi mới hỏi máy chủ; yêu cầu cũ bị huỷ.
   useEffect(() => {
-    const q = tab === 'youtube' ? (ytId ? { url: url.trim(), voice: opts.voice } : null)
+    const q = tab === 'youtube' ? (ytId ? { url: url.trim(), voice: opts.voice, sourceLang: opts.sourceLang } : null)
       : duration ? { durationSec: duration, voice: opts.voice } : null;
     setEst(null);
     if (!q) return;
@@ -78,7 +78,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
       finally { if (!ac.signal.aborted) setEstBusy(false); }
     }, 600);
     return () => { clearTimeout(t); ac.abort(); setEstBusy(false); };
-  }, [tab, ytId, url, duration, opts.voice]);
+  }, [tab, ytId, url, duration, opts.voice, opts.sourceLang]);
 
   async function pick(f) {
     if (!f) return;
@@ -249,6 +249,12 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
       {tooLong && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Video dài {clock(duration)}, quá giới hạn {maxMinutes} phút.</p>}
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
+      {balance > 0 && est?.estimateMicro > balance && (
+        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Ước tính cao hơn số dư. Video sẽ dừng khi hết credit, bạn chỉ trả cho các phần đã xong.{' '}
+          <Link href="/app/billing" className="font-semibold underline">Nạp thêm</Link>
+        </p>
+      )}
       {balance <= 0 && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           Bạn đã hết credit. <Link href="/app/billing" className="font-semibold underline">Nạp thêm credit</Link> để tiếp tục.
