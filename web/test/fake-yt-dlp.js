@@ -27,7 +27,7 @@ if (args.includes('-J')) {
 }
 if (args.includes('--write-subs')) {
   const events = [];
-  for (let t = 0, k = 1; t + 2 < dur; t += 3, k++) events.push({ tStartMs: t * 1000, dDurationMs: 2500, segs: [{ utf8: `Hello caption ${k}.` }] });
+  for (let t = 0, k = 1; t + 2.5 <= dur; t += 3, k++) events.push({ tStartMs: t * 1000, dDurationMs: 2500, segs: [{ utf8: `Hello caption ${k}.` }] });
   fs.writeFileSync(out.replace('%(ext)s', 'en.json3'), JSON.stringify({ events }));
   process.exit(0);
 }

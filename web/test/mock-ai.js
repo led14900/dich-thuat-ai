@@ -1,6 +1,6 @@
 /**
  * Server giả lập proxy AI (OpenAI compatible) để test end-to-end không tốn tiền.
- * Mỗi lượt gọi trả usage cố định: 1000 token vào, 500 token ra.
+ * Usage: dịch chat 1000 token vào / 500 ra; gợi ý cách đọc 100 / 50; chép lời theo giây âm thanh; đọc giọng không có usage.
  *   node test/mock-ai.js 4010
  * MOCK_DELAY_MS=3000, MOCK_CHUNK_MS=150 để mỗi lượt gọi chậm lại, xem được trạng thái đang dịch.
  */
@@ -105,8 +105,11 @@ http.createServer((req, res) => {
     }
     if (req.url === '/__voices') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ enrolled, spoken, spokenText, readingsCalls })); }
     if (req.url.endsWith('/audio/speech')) {
-      let j = {};
-      try { j = JSON.parse(body); } catch { /* bỏ qua */ }
+      let j = null;
+      try { j = JSON.parse(body); } catch { /* xử lý dưới */ }
+      if (!j || typeof j !== 'object' || typeof j.input !== 'string' || !j.input.trim()) {
+        res.statusCode = 400; return res.end(JSON.stringify({ error: { message: 'input required' } }));
+      }
       if (j.voice) spoken.push(j.voice);
       if (j.input) spokenText.push(String(j.input));
       // VieNeu xin PCM thô (không header WAV).
