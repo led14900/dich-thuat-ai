@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import Illustration from '@/components/Illustration';
 import { listVideoMeta, deleteVideo } from '@/components/localVideos';
 import { deleteVideoJob } from '@/components/video/videoApi';
 import { videoTitle, sizeLabel } from '@/components/video/labels';
@@ -68,6 +69,7 @@ export default function VideoStorage({ userId, langLabels = {}, onChange }) {
         {videos === null && !loadErr && <p className="p-6 text-sm text-muted"><Spinner /> Đang đọc bộ nhớ trình duyệt…</p>}
         {videos?.length === 0 && (
           <div className="p-6 text-center text-sm text-muted">
+            <Illustration name="empty" motion="bob" sizes="120px" className="mx-auto mb-3 h-auto w-28" />
             <p>Trình duyệt này chưa lưu video nào.</p>
             <Link href="/app/video" className="btn-primary mt-4">Lồng tiếng video</Link>
           </div>

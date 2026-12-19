@@ -1,4 +1,5 @@
 'use client';
+
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -6,6 +7,7 @@ import { price, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 import { listDocIds, deleteDoc } from '@/components/localDocs';
 import Pager from '@/components/Pager';
+import Illustration from '@/components/Illustration';
 
 /** Sự kiện trên window báo danh sách tài liệu vừa đổi (VD vừa gửi tài liệu mới): JobList tải lại ngay. */
 export const JOBS_CHANGED = 'dichai:jobs-changed';
@@ -152,7 +154,12 @@ export default function JobList({ userId }) {
           {[0, 1, 2].map(i => <div key={i}><div className="skeleton h-3.5 w-3/4" /><div className="skeleton mt-2 h-3 w-1/2" /></div>)}
         </div>
       )}
-      {jobs?.length === 0 && <p className="mt-4 text-sm text-muted">Chưa có tài liệu nào.</p>}
+      {jobs?.length === 0 && (
+        <div className="mt-4 flex items-center gap-3">
+          <Illustration name="empty" motion="bob" sizes="64px" className="h-auto w-14 shrink-0" />
+          <p className="text-sm text-muted">Chưa có tài liệu nào.</p>
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-line">
         {jobs?.map(j => {
           const [label, cls] = STATUS[j.status] || [j.status, ''];

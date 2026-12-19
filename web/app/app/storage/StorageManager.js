@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import Illustration from '@/components/Illustration';
 import { listDocMeta, getDoc, deleteDoc, clearDocs, saveBlob } from '@/components/localDocs';
 import { Spinner } from '@/components/Icons';
 import Pager from '@/components/Pager';
@@ -94,6 +95,7 @@ export default function StorageManager({ userId, langLabels = {} }) {
         {docs === null && <p className="p-6 text-sm text-muted"><Spinner /> Đang đọc bộ nhớ trình duyệt…</p>}
         {docs?.length === 0 && (
           <div className="p-8 text-center text-sm text-muted">
+            <Illustration name="empty" motion="bob" sizes="120px" className="mx-auto mb-3 h-auto w-28" />
             <p>Trình duyệt này chưa lưu bản dịch nào.</p>
             <Link href="/app" className="btn-primary mt-4">Dịch tài liệu mới</Link>
           </div>

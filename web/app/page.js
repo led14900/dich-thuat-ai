@@ -9,6 +9,8 @@ import HeroShowcase from '@/components/home/HeroShowcase';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import ProductSuite from '@/components/home/ProductSuite';
+import Platforms from '@/components/home/Platforms';
+import Illustration from '@/components/Illustration';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
@@ -161,6 +163,10 @@ export default async function Home() {
           <div className="relative min-w-0">
             <div className="pointer-events-none absolute -inset-6 -z-0 rounded-[2rem] bg-gradient-to-br from-accent/15 via-transparent to-ink/10 blur-2xl" aria-hidden />
             <div className="relative"><HeroShowcase /></div>
+            {/* Linh vật vẫy chào, ngồi trên mép phải khung minh hoạ (trang trí, trình đọc màn hình bỏ qua). */}
+            <div className="pointer-events-none absolute -top-12 right-3 z-10 w-14 sm:-top-14 sm:w-16 md:-top-[4.5rem] md:right-6 md:w-20" aria-hidden>
+              <Illustration name="mascot" motion="wave" priority sizes="96px" className="relative h-auto w-full drop-shadow-md" />
+                          </div>
           </div>
         </div>
       </section>
@@ -179,6 +185,8 @@ export default async function Home() {
       </div>
 
       <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
+
+      <Platforms />
 
       <section className="wrap py-14 sm:py-20">
         <h2 className="reveal text-center text-3xl font-bold">Bắt đầu trong 3 bước<span className="h-bar" /></h2>

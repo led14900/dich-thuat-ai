@@ -1,4 +1,5 @@
 'use client';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { price, dt, parseUtc } from '@/components/format';
@@ -8,6 +9,7 @@ import { listVideoMeta, deleteVideo } from '@/components/localVideos';
 import { listVideoJobs, deleteVideoJob, deleteAllVideoJobs } from '@/components/video/videoApi';
 import { clock, partsSummary } from '@/components/video/subtitles';
 import { VIDEO_STATUS, STAGE_LABEL, isActiveStatus, videoTitle } from '@/components/video/labels';
+import Illustration from '@/components/Illustration';
 
 /** Sự kiện trên window báo danh sách video vừa đổi (VD vừa gửi video mới). */
 export const VIDEOS_CHANGED = 'dichai:videos-changed';
@@ -124,7 +126,12 @@ export default function VideoList({ userId }) {
           {[0, 1, 2].map((i) => <div key={i}><div className="skeleton h-3.5 w-3/4" /><div className="skeleton mt-2 h-3 w-1/2" /></div>)}
         </div>
       )}
-      {jobs?.length === 0 && !authError && <p className="mt-4 text-sm text-muted">Chưa có video nào.</p>}
+      {jobs?.length === 0 && !authError && (
+        <div className="mt-4 flex items-center gap-3">
+          <Illustration name="empty" motion="bob" sizes="64px" className="h-auto w-14 shrink-0" />
+          <p className="text-sm text-muted">Chưa có video nào.</p>
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-line">
         {jobs?.map((j) => {
           const [label, cls] = VIDEO_STATUS[j.status] || [j.status, ''];

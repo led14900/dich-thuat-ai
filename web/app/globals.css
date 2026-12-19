@@ -184,6 +184,15 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
   .marquee { animation-duration: 160s; }
 }
 
+/* Linh vật: bồng bềnh nhẹ hoặc lắc chào. Chỉ biến đổi transform (GPU ghép lớp, không vẽ lại) nên giữ cả trên điện thoại. */
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-7px) rotate(-0.8deg); } }
+@keyframes wave { 0%, 55%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-7deg); } 20%, 40% { transform: rotate(5deg); } }
+.anim-bob { animation: bob 4.8s ease-in-out infinite; }
+.anim-wave { animation: wave 3.6s ease-in-out infinite; transform-origin: 50% 95%; }
+/* Bóng dưới chân co giãn cùng nhịp bob. */
+@keyframes shadow-breathe { 0%, 100% { transform: scaleX(1); opacity: .5; } 50% { transform: scaleX(.8); opacity: .3; } }
+.mascot-shadow { animation: shadow-breathe 4.8s ease-in-out infinite; }
+
 /* Người dùng bật "giảm chuyển động" trong hệ điều hành: tắt hết hiệu ứng lặp. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
