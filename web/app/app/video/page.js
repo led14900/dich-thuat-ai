@@ -20,7 +20,7 @@ export default async function VideoHome() {
       <VideoForm userId={user.id} languages={LANGUAGES} balance={user.balance_micro}
         maxMb={Number(getSetting('video_max_upload_mb')) || 500}
         maxMinutes={Number(getSetting('video_max_minutes')) || 120}
-        partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))}
+        partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 30)) / 2}
         separation={separationAvailable()} vieneu={vieneuAvailable()} clone={cloneAvailable()}
         respell={getSetting('video_vieneu_respell') !== '0'} />
       <VideoList key={user.id} userId={user.id} />
