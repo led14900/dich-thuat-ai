@@ -185,7 +185,7 @@ export default async function LongTiengVideoPage() {
               </div>
               <p className="mx-auto mt-6 max-w-2xl text-center text-sm text-muted">
                 1 credit = 1 USD chi phí AI, dùng chung với Dịch tài liệu và Dịch Cabin. Giá ước tính hiện trước khi bạn bấm Bắt đầu;
-                credit trừ theo từng phần đã xong. <Link href="/#bang-gia" className="font-medium text-accent-dark underline">Bảng giá đầy đủ</Link>.
+                credit trừ theo từng phần đã xong. <Link href="/#bang-gia" className="font-medium text-accent-dark underline">So sánh giá ba công cụ</Link>.
               </p>
             </>
           ) : <p className="mt-8 text-center text-muted">Lồng tiếng video đang tạm dừng. Vui lòng quay lại sau.</p>}
@@ -193,7 +193,7 @@ export default async function LongTiengVideoPage() {
       </section>
 
       <section className="wrap py-14 sm:py-20">
-        <h2 className="text-center text-3xl font-bold">Câu hỏi thường gặp<span className="h-bar" /></h2>
+        <h2 id="hoi-dap" className="scroll-mt-20 text-center text-3xl font-bold">Câu hỏi thường gặp<span className="h-bar" /></h2>
         <div className="mx-auto mt-10 max-w-3xl space-y-3">
           {FAQ.map(([q, a]) => (
             <details key={q} className="card group p-5">

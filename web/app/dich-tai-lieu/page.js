@@ -4,7 +4,7 @@ import { getSetting } from '@/server/db';
 import { LANGUAGES } from '@/server/ingest';
 import { listModels, estimateMicro } from '@/server/billing';
 import { templateOptions } from '@/server/templates';
-import { price, BRAND, MODE_LABEL } from '@/components/format';
+import { price, usd, BRAND, MODE_LABEL } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import Illustration from '@/components/Illustration';
 
@@ -163,6 +163,7 @@ export default async function DichTaiLieuPage() {
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 font-semibold">{m.label}{k === 0 && <span className="badge bg-accent/15 text-accent-deep">Rẻ nhất</span>}</p>
                   {m.description && <p className="text-xs text-muted">{m.description}</p>}
+                  <p className="text-xs text-muted">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="font-semibold text-accent-dark">~{price(m.page)}</p>
@@ -173,13 +174,14 @@ export default async function DichTaiLieuPage() {
           </div>
         ) : <p className="mt-8 text-center text-muted">Đang cập nhật bảng giá.</p>}
         <p className="mt-6 text-center text-sm text-muted">
-          Giá vào/ra theo token của từng model ở <Link href="/#bang-gia" className="font-medium text-accent-dark underline">bảng giá đầy đủ</Link>.
+          Credit trừ đúng chi phí token: (token vào × giá vào + token ra × giá ra) / 1.000.000.{' '}
+          <Link href="/#bang-gia" className="font-medium text-accent-dark underline">So sánh giá ba công cụ</Link>.
         </p>
       </section>
 
       <section className="border-t border-line bg-white">
         <div className="wrap py-14 sm:py-20">
-          <h2 className="text-center text-3xl font-bold">Câu hỏi thường gặp<span className="h-bar" /></h2>
+          <h2 id="hoi-dap" className="scroll-mt-20 text-center text-3xl font-bold">Câu hỏi thường gặp<span className="h-bar" /></h2>
           <div className="mx-auto mt-10 max-w-3xl space-y-3">
             {FAQ.map(([q, a]) => (
               <details key={q} className="card group p-5">

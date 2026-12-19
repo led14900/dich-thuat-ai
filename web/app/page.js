@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
 import { getSetting } from '@/server/db';
 import { currentUser } from '@/components/currentUser.server';
-import { price, usd, BRAND } from '@/components/format';
+import { price, BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';
 import HeroShowcase from '@/components/home/HeroShowcase';
@@ -21,12 +21,10 @@ export const dynamic = 'force-dynamic';
 
 // Biểu tượng nét mảnh cho từng ưu điểm (24×24, stroke = currentColor).
 const ICONS = {
-  layout: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16M3 9h18" /></>,
   lang: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   token: <><circle cx="12" cy="12" r="8" /><path d="M9.5 9.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.7c0 2.4-5 1.2-5 3.7 0 1 1 1.7 2.5 1.7s2.5-.6 2.5-1.6M12 6.5v1.4M12 16v1.5" /></>,
   shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
-  phone: <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></>,
 };
 const Ico = ({ name, className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{ICONS[name]}</svg>
@@ -36,14 +34,12 @@ const Ico = ({ name, className = 'h-5 w-5' }) => (
 // Đúng các ngôn ngữ có trong form dịch (server/ingest.js LANGUAGES), viết bằng chữ của chính ngôn ngữ đó.
 const LANGS = ['Tiếng Việt', 'English', '简体中文', '繁體中文', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский', 'ไทย', 'Bahasa Indonesia', 'ພາສາລາວ', 'ភាសាខ្មែរ', 'Português', 'Italiano', 'العربية', 'हिन्दी'];
 
-/** Ưu điểm chung của cả ba công cụ. */
+/** Ưu điểm chung của cả ba công cụ (chi tiết từng công cụ ở trang riêng). */
 const FEATURES = [
-  ['layout', 'Giữ nguyên định dạng', 'Bảng, tiêu đề, công thức toán giữ đúng chỗ trong file Word. Phụ đề khớp từng câu với lời nói.'],
   ['lang', '18 ngôn ngữ, 18 chuyên ngành', 'Việt, Anh, Trung, Nhật, Hàn, Pháp, Đức… Dùng đúng thuật ngữ y khoa, pháp lý, kỹ thuật.'],
   ['clock', 'Không phải chờ hết', 'Tài liệu dịch từng trang, video xem ngay khi phần đầu xong, Cabin hiện phụ đề sau vài giây.'],
   ['token', 'Trả theo mức dùng', 'Một số dư credit cho cả ba công cụ. Không thuê bao, hết credit giữa chừng vẫn giữ phần đã xong.'],
   ['shield', 'Riêng tư', 'Kết quả lưu trên trình duyệt của bạn. Máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá, không lưu lời nói.'],
-  ['phone', 'Dùng trên điện thoại', 'Cài Dịch AI lên màn hình chính như ứng dụng. Có thêm ứng dụng Dịch Cabin cho Android.'],
 ];
 
 /** Ba công cụ ở phần đầu trang: lối tắt tới từng công cụ. */
@@ -54,24 +50,14 @@ const TOOLS = [
 ];
 
 /** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
-function buildFaq({ vnd, market, ttl, video }) {
+function buildFaq({ vnd, market, ttl }) {
   const promo = vnd > 0 && market > vnd ? ` Đang khuyến mại: 100 credit chỉ ${(100 * vnd).toLocaleString('vi-VN')}đ.` : '';
   return [
-    ['Dịch tài liệu nhận file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
-    ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
-    ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
-    ['Có dịch được video không?', 'Có, ở mục Lồng tiếng video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng lồng tiếng. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
-    ['Lồng tiếng video nghe có giống phim không?', [
-      'Khi xem, bạn chỉnh riêng âm lượng tiếng gốc và giọng lồng tiếng. Chọn Giọng AI hoặc giọng Việt thì tải được file đã ghép giọng (.mp4, .m4a).',
-      video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
-      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt - VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
-      video.clone ? ' Bạn cũng có thể ghi âm 8 giây để lồng tiếng bằng chính giọng mình.' : '',
-    ].join('')],
-    ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
-    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Dịch tài liệu trừ theo token thật của từng trang: (token vào × giá vào + token ra × giá ra) / 1.000.000. Dịch Cabin tính theo phút phiên chạy. Lồng tiếng video báo giá theo độ dài trước khi làm, trừ theo từng phần đã xong. Không thuê bao.'],
-    ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
+    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Tài liệu trừ theo trang đã dịch, Dịch Cabin theo phút phiên chạy, Lồng tiếng theo từng phần video đã xong. Luôn báo giá trước khi bắt đầu, không thuê bao.'],
+    ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", phần đã làm không bị tính lại.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
-    ['Tài liệu, video có bị lưu trên máy chủ không?', `Không lâu. Lời nói ở Dịch Cabin không lưu trên máy chủ. Video và âm thanh tải lên chỉ nằm trên máy chủ trong lúc xử lý; kết quả từng phần xoá ngay khi trình duyệt của bạn đã lưu, hoặc sau vài giờ nếu không ai lấy. Với tài liệu, file gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa ${ttl} giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bản đã lưu trong trình duyệt bạn tự xoá được bất cứ lúc nào.`],
+    ['Tài liệu, video có bị lưu trên máy chủ không?', `Không lâu. Máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá; lời nói ở Dịch Cabin không lưu. Kết quả lưu trong trình duyệt của bạn. Nếu bạn đóng trang trước khi xong, bản dịch tài liệu được giữ tối đa ${ttl} giờ để chờ bạn mở lại.`],
+    ['Dùng trên điện thoại được không?', 'Được. Mở Dịch AI bằng trình duyệt điện thoại và thêm vào màn hình chính để dùng như ứng dụng. Dịch Cabin còn có ứng dụng Android riêng.'],
   ];
 }
 
@@ -109,13 +95,12 @@ export default async function Home() {
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
   const vieneu = vieneuAvailable();
   const video = { separation: separationAvailable(), vieneu, clone: vieneu && cloneAvailable() };
-  const FAQ = buildFaq({ vnd, market, ttl, video });
+  const FAQ = buildFaq({ vnd, market, ttl });
   const STEPS = steps(bonus);
   const PAIRS = langPairs();
   // PDF chỉ dịch được bằng model đọc ảnh: "Rẻ nhất" tính trong các model đó.
   const perPage = models.filter(m => m.vision).map(m => estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }));
   const minPage = perPage.length ? Math.min(...perPage) : 0;
-  const maxPage = Math.max(1, ...perPage);
   const apk = dichCabinApk();
   const vp = videoPrices(vieneu);
   const cabinOn = getSetting('cabin_enabled') === '1';
@@ -211,7 +196,7 @@ export default async function Home() {
         <div className="blob pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-ink/5 blur-3xl" style={{ animationDelay: '-8s' }} aria-hidden />
         <div className="wrap relative py-14 sm:py-20">
           <h2 className="reveal text-center text-3xl font-bold">Vì sao chọn {BRAND}<span className="h-bar" /></h2>
-          <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([icon, t, d], k) => (
               <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
                 <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
@@ -242,13 +227,15 @@ export default async function Home() {
             <div className="flex items-center gap-2 font-semibold"><IconFile width={18} height={18} className="text-accent-deep" />Dịch tài liệu</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
             <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
-            <p className="mt-3 text-sm text-muted">Trừ theo token thật, tuỳ model. Bảng giá từng model ở dưới.</p>
+            <p className="mt-3 text-sm text-muted">Trừ theo token thật của từng trang, tuỳ model bạn chọn.</p>
+            <Link href="/dich-tai-lieu#gia" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Giá từng model →</Link>
           </div>
           <div style={{ '--d': '100ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconMic width={18} height={18} className="text-accent-deep" />Dịch Cabin</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">theo phút</p>
             <p className="text-sm text-muted">{cabinOn ? 'đơn giá hiện ngay trước khi bấm Bắt đầu' : 'đang tạm dừng'}</p>
             <p className="mt-3 text-sm text-muted">Chỉ tính thời gian phiên đang chạy. Dừng lúc nào thì thôi tính lúc đó.</p>
+            <Link href="/dich-cabin" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Tìm hiểu Dịch Cabin →</Link>
           </div>
           <div style={{ '--d': '200ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Lồng tiếng video</div>
@@ -256,50 +243,11 @@ export default async function Home() {
               <>
                 <p className="mt-3 text-2xl font-bold text-accent-dark">~{price(vp.subs)}</p>
                 <p className="text-sm text-muted">10 phút video, phụ đề + giọng trình duyệt {vndOf(vp.subs, vnd) && <>({vndOf(vp.subs, vnd)})</>}</p>
-                <ul className="mt-3 space-y-1 text-sm text-muted">
-                  <li>Giọng AI: ~{price(vp.ai)} {vndOf(vp.ai, vnd) && <>({vndOf(vp.ai, vnd)})</>}</li>
-                  {vp.vieneu > 0 && <li>Giọng Việt - VieNeu: ~{price(vp.vieneu)} {vndOf(vp.vieneu, vnd) && <>({vndOf(vp.vieneu, vnd)})</>}</li>}
-                  <li>Video có phụ đề sẵn trên YouTube thì rẻ hơn.</li>
-                </ul>
+                <p className="mt-3 text-sm text-muted">Giọng AI từ ~{price(vp.ai)}. Video có phụ đề sẵn trên YouTube thì rẻ hơn.</p>
               </>
             ) : <p className="mt-3 text-sm text-muted">Đang tạm dừng.</p>}
+            <Link href="/long-tieng-video#gia" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Giá theo từng giọng →</Link>
           </div>
-        </div>
-        <h3 className="reveal mt-14 text-center text-xl font-bold">Dịch tài liệu: giá theo model</h3>
-        <p className="reveal mx-auto mt-2 max-w-2xl text-center text-sm text-muted">
-          Credit trừ đúng chi phí token: <i>(token vào × giá vào + token ra × giá ra) / 1.000.000</i>, giá tính theo 1 triệu token.
-          Giá mỗi trang ước tính cho trang A4 nhiều chữ, dịch song ngữ.
-        </p>
-        <div className="reveal card mt-6 overflow-x-auto shadow-sm">
-          <table className="w-full text-sm">
-            <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-3 sm:px-5">Model</th><th className="hidden px-5 py-3 sm:table-cell">Giá vào / 1M token</th><th className="hidden px-5 py-3 sm:table-cell">Giá ra / 1M token</th><th className="px-4 py-3 text-right sm:px-5 sm:text-left">≈ mỗi trang</th></tr>
-            </thead>
-            <tbody>
-              {models.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-muted">Đang cập nhật bảng giá.</td></tr>}
-              {models.map((m, k) => { const page = estimateMicro({ kind: 'pdf', units: 1, bilingual: true, model: m }); return (
-                <tr key={m.id} style={{ '--d': `${k * 70}ms` }} className="reveal border-t border-line transition-colors hover:bg-accent/5">
-                  <td className="px-4 py-4 sm:px-5">
-                    <div className="flex flex-wrap items-center gap-2 font-semibold">{m.label}
-                      {!m.vision && <span className="badge bg-paper text-muted">Chỉ văn bản</span>}
-                      {m.vision && page === minPage && <span className="badge gap-1.5 bg-accent/15 text-accent-deep"><span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" />Rẻ nhất</span>}
-                    </div><div className="text-xs text-muted">{m.description}</div>
-                    <div className="text-xs text-muted sm:hidden">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</div>
-                  </td>
-                  <td className="hidden px-5 py-4 sm:table-cell">{usd(m.input_price_per_m)}</td>
-                  <td className="hidden px-5 py-4 sm:table-cell">{usd(m.output_price_per_m)}</td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right sm:px-5 sm:text-left">
-                    <div className="font-semibold text-accent-dark">~{price(page)}</div>
-                    <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-line sm:ml-0" aria-hidden>
-                      <div className="price-bar h-full rounded-full bg-gradient-to-r from-accent to-ink-2" style={{ width: `${Math.min(100, Math.max(8, Math.round(Math.sqrt(page / maxPage) * 100)))}%` /* căn bậc hai: model rẻ vẫn thấy thanh */ }} />
-                    </div>
-                    {/* Làm tròn lên tối thiểu 1đ chỉ khi có phí: model giá 0 không hiện "≈ 1đ". */}
-                    {vnd > 0 && <div className="text-xs text-muted">≈ {(page > 0 ? Math.max(1, Math.round(page / 1e6 * vnd)) : 0).toLocaleString('vi-VN')}đ</div>}
-                  </td>
-                </tr>
-              ); })}
-            </tbody>
-          </table>
         </div>
         <div className="reveal mt-10 text-center">
           <Link href={cta} className="btn-accent shine overflow-hidden px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
@@ -322,6 +270,14 @@ export default async function Home() {
                 <p className="faq-a mt-3 text-muted">{a}</p>
               </details>
             ))}
+          </div>
+          <div className="reveal mt-8 rounded-xl bg-paper p-4 text-center text-sm">
+            <p className="text-muted">Xem thêm câu hỏi theo công cụ</p>
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <Link href="/dich-tai-lieu#hoi-dap" className="btn-ghost min-h-10 px-4 text-sm">Dịch tài liệu</Link>
+              <Link href="/long-tieng-video#hoi-dap" className="btn-ghost min-h-10 px-4 text-sm">Lồng tiếng video</Link>
+              <Link href="/dich-cabin" className="btn-ghost min-h-10 px-4 text-sm">Dịch Cabin</Link>
+            </div>
           </div>
         </div>
       </section>

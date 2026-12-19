@@ -7,7 +7,7 @@ import { DichCabinLogo } from '@/components/dich-cabin/dich-cabin-app-logo-featu
  * href ngoài trang mở tab mới; `apk` = nút tải APK Dịch Cabin (chưa có file thì sang trang /dich-cabin).
  */
 const PRODUCTS = [
-  { key: 'dich', name: 'Dịch AI', host: null /* tên miền thật của trang, lấy lúc chạy */, desc: 'Dịch PDF, Word, ảnh scan giữ nguyên bố cục, bảng và công thức. Trả credit theo token thực dùng.', icon: 'doc', here: true },
+  { key: 'dich', name: 'Dịch AI', host: null /* tên miền thật của trang, lấy lúc chạy */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'doc', here: true },
   { key: 'cabin', name: 'Dịch Cabin', host: 'App Android', desc: 'Phiên dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và biên bản cuộc họp, camera dịch chữ.', apk: true },
   { key: 'proxyai', name: 'ProxyAI', host: 'proxyai.mailpilot.vn', href: 'https://proxyai.mailpilot.vn', desc: 'API chuẩn OpenAI: một API key gọi được cả GPT lẫn Gemini để chat, tạo ảnh, video, nhạc, giọng đọc. Tính theo $, không thuê bao.', icon: 'api' },
   { key: 'cleanai', name: 'CleanAI', host: 'Google Play', href: 'https://play.google.com/store/apps/details?id=vn.airender.cleanai', img: '/apps/cleanai.png', desc: 'Kiểm tra văn bản, tệp và ảnh có dấu hiệu do AI tạo ra; đọc và gắn metadata cho ảnh ngay trên điện thoại.', play: true },
@@ -105,6 +105,47 @@ function HubDiagram() {
 
 const mb = (n) => `${(n / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
 
+// Trang chủ chỉ hiện vài sản phẩm đầu; còn lại mở bằng nút Xem thêm cho gọn.
+const SHOWN = 3;
+
+function Card({ p, k, apk, apkUrl, reveal }) {
+  const cabin = p.key === 'cabin';
+  const href = p.apk ? (apk ? apkUrl : '/dich-cabin') : p.here ? '/' : p.href;
+  const ext = !!p.href && !p.here;
+  const action = p.here ? 'Bạn đang ở đây' : p.play ? 'Tải trên Google Play' : p.apk ? (apk ? `Tải APK · ${mb(apk.size)}` : 'Xem giới thiệu') : 'Truy cập';
+  return (
+    <a
+      key={p.key}
+      href={href}
+      {...(ext ? { target: '_blank', rel: 'noopener' } : {})}
+      {...(p.apk && apk ? { download: 'DichCabin.apk' } : {})}
+      aria-current={p.here ? 'page' : undefined}
+      style={{ '--d': `${k * 70}ms` }}
+      className={`${reveal ? 'reveal ' : ''}group relative flex flex-col overflow-hidden rounded-2xl border p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg ${cabin ? 'border-[#0B1220] bg-[#0B1220] text-white hover:shadow-[#2563EB]/20' : p.here ? 'border-accent/40 bg-accent/5' : 'border-line bg-white hover:border-accent/50'}`}
+    >
+      {/* Vệt sáng chạy dọc mép trên khi rê chuột: "đường truyền" vào sản phẩm */}
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-gradient-to-r from-accent via-[#60A5FA] to-ink-2 transition-transform duration-500 group-hover:scale-x-100" />
+      <div className="flex items-center gap-3">
+        {cabin
+          ? <DichCabinLogo size={44} className="shrink-0 rounded-xl" />
+          : p.img
+          ? <img src={p.img} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl shadow-sm ring-1 ring-black/5 transition-transform duration-300 group-hover:scale-105" />
+          : <span style={{ '--d': `${k * 600}ms` }} className={`icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl ${p.here ? 'bg-accent text-white' : 'bg-accent/10 text-accent-deep group-hover:bg-accent group-hover:text-white'} transition-colors`}><Svg d={PATHS[p.icon]} /></span>}
+        <div className="min-w-0">
+          <h3 className="font-semibold">{p.name}</h3>
+          <div className={`flex items-center gap-1.5 truncate text-xs ${cabin ? 'text-slate-300' : 'text-muted'}`}><span aria-hidden className={`live-dot h-1.5 w-1.5 shrink-0 rounded-full ${cabin ? 'bg-[#2DD4BF]' : 'bg-accent'}`} />{p.play && <Svg d={PATHS.play} className="h-3 w-3" />}{p.here ? new URL(siteUrl()).host : p.host}</div>
+        </div>
+        {cabin && <span className="badge ml-auto bg-white/10 text-[#7dd3fc]">Mới</span>}
+      </div>
+      <p className={`mt-3 flex-1 text-sm ${cabin ? 'text-slate-300' : 'text-muted'}`}>{p.desc}</p>
+      <span className={`mt-4 inline-flex items-center gap-1.5 text-sm font-semibold ${cabin ? 'text-[#7dd3fc]' : p.here ? 'text-accent-deep' : 'text-accent-dark'}`}>
+        {action}
+        {!p.here && <Svg d={p.apk && apk ? PATHS.down : PATHS.arrow} className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
+      </span>
+    </a>
+  );
+}
+
 export default function Ecosystem({ apk, apkUrl }) {
   return (
     <section id="he-sinh-thai" className="relative scroll-mt-20 overflow-hidden border-t border-line bg-white">
@@ -114,44 +155,21 @@ export default function Ecosystem({ apk, apkUrl }) {
         <p className="reveal mx-auto mt-3 max-w-2xl text-center text-muted">Dịch AI là một phần trong bộ công cụ AI cho người Việt: website, API và ứng dụng Android. Dùng thêm các sản phẩm khác cùng nhóm phát triển.</p>
         <HubDiagram />
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {PRODUCTS.map((p, k) => {
-            const cabin = p.key === 'cabin';
-            const href = p.apk ? (apk ? apkUrl : '/dich-cabin') : p.here ? '/' : p.href;
-            const ext = !!p.href && !p.here;
-            const action = p.here ? 'Bạn đang ở đây' : p.play ? 'Tải trên Google Play' : p.apk ? (apk ? `Tải APK · ${mb(apk.size)}` : 'Xem giới thiệu') : 'Truy cập';
-            return (
-              <a
-                key={p.key}
-                href={href}
-                {...(ext ? { target: '_blank', rel: 'noopener' } : {})}
-                {...(p.apk && apk ? { download: 'DichCabin.apk' } : {})}
-                aria-current={p.here ? 'page' : undefined}
-                style={{ '--d': `${k * 70}ms` }}
-                className={`reveal group relative flex flex-col overflow-hidden rounded-2xl border p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg ${cabin ? 'border-[#0B1220] bg-[#0B1220] text-white hover:shadow-[#2563EB]/20' : p.here ? 'border-accent/40 bg-accent/5' : 'border-line bg-white hover:border-accent/50'}`}
-              >
-                {/* Vệt sáng chạy dọc mép trên khi rê chuột: "đường truyền" vào sản phẩm */}
-                <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-gradient-to-r from-accent via-[#60A5FA] to-ink-2 transition-transform duration-500 group-hover:scale-x-100" />
-                <div className="flex items-center gap-3">
-                  {cabin
-                    ? <DichCabinLogo size={44} className="shrink-0 rounded-xl" />
-                    : p.img
-                    ? <img src={p.img} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl shadow-sm ring-1 ring-black/5 transition-transform duration-300 group-hover:scale-105" />
-                    : <span style={{ '--d': `${k * 600}ms` }} className={`icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl ${p.here ? 'bg-accent text-white' : 'bg-accent/10 text-accent-deep group-hover:bg-accent group-hover:text-white'} transition-colors`}><Svg d={PATHS[p.icon]} /></span>}
-                  <div className="min-w-0">
-                    <h3 className="font-semibold">{p.name}</h3>
-                    <div className={`flex items-center gap-1.5 truncate text-xs ${cabin ? 'text-slate-300' : 'text-muted'}`}><span aria-hidden className={`live-dot h-1.5 w-1.5 shrink-0 rounded-full ${cabin ? 'bg-[#2DD4BF]' : 'bg-accent'}`} />{p.play && <Svg d={PATHS.play} className="h-3 w-3" />}{p.here ? new URL(siteUrl()).host : p.host}</div>
-                  </div>
-                  {cabin && <span className="badge ml-auto bg-white/10 text-[#7dd3fc]">Mới</span>}
-                </div>
-                <p className={`mt-3 flex-1 text-sm ${cabin ? 'text-slate-300' : 'text-muted'}`}>{p.desc}</p>
-                <span className={`mt-4 inline-flex items-center gap-1.5 text-sm font-semibold ${cabin ? 'text-[#7dd3fc]' : p.here ? 'text-accent-deep' : 'text-accent-dark'}`}>
-                  {action}
-                  {!p.here && <Svg d={p.apk && apk ? PATHS.down : PATHS.arrow} className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
-                </span>
-              </a>
-            );
-          })}
+          {PRODUCTS.slice(0, SHOWN).map((p, k) => <Card key={p.key} p={p} k={k} apk={apk} apkUrl={apkUrl} reveal />)}
         </div>
+        {PRODUCTS.length > SHOWN && (
+          <details className="group mt-5">
+            {/* Không cần JS: bấm để mở các sản phẩm còn lại, bấm lần nữa để thu gọn. */}
+            <summary className="mx-auto flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-line bg-white px-5 text-sm font-semibold text-accent-dark transition hover:border-accent/50 [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Xem thêm {PRODUCTS.length - SHOWN} sản phẩm</span>
+              <span className="hidden group-open:inline">Thu gọn</span>
+              <Svg d="M6 9l6 6 6-6" className="h-4 w-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {PRODUCTS.slice(SHOWN).map((p, k) => <Card key={p.key} p={p} k={k} apk={apk} apkUrl={apkUrl} />)}
+            </div>
+          </details>
+        )}
       </div>
     </section>
   );
