@@ -15,7 +15,7 @@ const font = Be_Vietnam_Pro({
 });
 
 const SITE = siteUrl();
-const DESCRIPTION = 'Dịch PDF, Word, ảnh bằng AI giữ nguyên định dạng; phiên dịch giọng nói trực tiếp khi họp; thuyết minh video YouTube có phụ đề và giọng đọc. Trả theo mức dùng, không thuê bao.';
+const DESCRIPTION = 'Dịch PDF, Word, ảnh bằng AI giữ nguyên định dạng; phiên dịch giọng nói trực tiếp khi họp; lồng tiếng video YouTube có phụ đề và giọng đọc. Trả theo mức dùng, không thuê bao.';
 
 export const metadata = {
   metadataBase: new URL(SITE),

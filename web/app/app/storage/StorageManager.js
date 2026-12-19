@@ -111,7 +111,8 @@ export default function StorageManager({ userId, langLabels = {} }) {
           <ul className="divide-y divide-line">
             {shown.map(d => (
               <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-                <div className="min-w-0 flex-1">
+                {/* Điện thoại: tên và thông tin chiếm cả dòng, nút xuống dòng dưới (không bóp tên còn vài chữ). */}
+                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <Link href={`/app/jobs/${d.id}`} className="block truncate font-medium hover:text-accent-dark">{d.file_name}</Link>
                   <div className="text-xs text-muted">{[langLabels[d.target_lang] || d.target_lang, MODE_LABEL[d.mode], d.units ? `${d.units} ${d.kind === 'pdf' ? 'trang' : d.kind ? 'phần' : 'trang/phần'}` : null, d.saved_at ? `lưu ${new Date(d.saved_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ')}</div>
                 </div>

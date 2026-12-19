@@ -48,7 +48,7 @@ const SETTING_GROUPS = [
     ['pages', 'max_pdf_pages', 'Số trang PDF tối đa', '', 'int'],
     ['ttl', 'result_ttl_hours', 'Giữ bản dịch chờ tải về (giờ)', 'Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.', 'int'],
   ] },
-  { title: 'Thuyết minh video', desc: 'Giá: USD / 1 triệu token.', fields: [
+  { title: 'Lồng tiếng video', desc: 'Giá: USD / 1 triệu token.', fields: [
     ['vmin', 'video_max_minutes', 'Độ dài video tối đa (phút)', '', 'int'],
     ['vmb', 'video_max_upload_mb', 'Dung lượng tải lên tối đa (MB)', '', 'int'],
     ['vpart', 'video_part_seconds', 'Độ dài mỗi phần (giây)', '60–600 giây.', 'int'],

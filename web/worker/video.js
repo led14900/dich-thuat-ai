@@ -1,5 +1,5 @@
 /**
- * Worker thuyết minh video (docs/video/THIET-KE.md): worker/index.js gọi runVideoJob cho job kind = 'video'.
+ * Worker lồng tiếng video (docs/video/THIET-KE.md): worker/index.js gọi runVideoJob cho job kind = 'video'.
  *
  * 1. fetch: YouTube → yt-dlp (phụ đề người làm đúng ngôn ngữ nguồn thì dùng luôn; không thì tải âm thanh;
  *    giọng AI thì tải video ≤ 720p). File tải lên: ffmpeg tách âm thanh.
@@ -21,7 +21,7 @@ const TTS_CONCURRENCY = 4;
 const SAMPLE_RATE = 24000;
 const MAX_TEMPO = 1.35;
 const DUCK = 0.2; // ≈ -14 dB
-const SEP_DUCK = 0.6; // nhạc nền đã tách giọng: chỉ hạ nhẹ khi đang đọc thuyết minh
+const SEP_DUCK = 0.6; // nhạc nền đã tách giọng: chỉ hạ nhẹ khi đang đọc lồng tiếng
 const BATCH = 40;
 const CONTEXT_CUES = 3;
 const DEMUCS_MODEL = process.env.VIDEO_DEMUCS_MODEL || 'htdemucs';
@@ -422,7 +422,7 @@ function voiceGroups(cues, partStart) {
   return groups;
 }
 
-/** Xếp lời thuyết minh vào dòng thời gian: dài hơn khe thì tăng tốc (≤ 1,35), vẫn dài thì lấn sang sau. */
+/** Xếp lời lồng tiếng vào dòng thời gian: dài hơn khe thì tăng tốc (≤ 1,35), vẫn dài thì lấn sang sau. */
 function placeVoice(groups, durations, partDur) {
   const placed = [];
   let prevEnd = 0;
@@ -439,7 +439,7 @@ function placeVoice(groups, durations, partDur) {
   return placed;
 }
 
-/** Khoảng có lời thuyết minh (gộp khoảng gần nhau) để hạ tiếng gốc. */
+/** Khoảng có lời lồng tiếng (gộp khoảng gần nhau) để hạ tiếng gốc. */
 function duckRanges(placed) {
   const r = [];
   for (const p of placed) {
@@ -849,7 +849,7 @@ async function processPart(ctx, part) {
   fs.mkdirSync(keep, { recursive: true });
   let ok = false;
   try {
-    // Tách nhạc nền (chỉ khi ghép giọng AI): giọng sạch để chép lời, nhạc nền để trộn với giọng thuyết minh.
+    // Tách nhạc nền (chỉ khi ghép giọng AI): giọng sạch để chép lời, nhạc nền để trộn với giọng lồng tiếng.
     let stems = null;
     if (v.separate && v.voice === 'ai' && ctx.media) stems = await separatePart(ctx, part, keep);
     let cues;
@@ -947,7 +947,7 @@ async function processPart(ctx, part) {
       await ff([...bgIn, '-i', voiceWav, '-filter_complex',
         `[0:a:0]aresample=48000,${bgVol},apad[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=0[m]`,
         '-map', '[m]', '-t', dur, '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outA], { signal });
-      // Hai track riêng (cùng mức như bản trộn) để trình duyệt chỉnh to nhỏ nhạc nền và giọng thuyết minh.
+      // Hai track riêng (cùng mức như bản trộn) để trình duyệt chỉnh to nhỏ nhạc nền và giọng lồng tiếng.
       const outVoice = path.join(tmp, 'voice.m4a');
       const outBg = path.join(tmp, 'bg.m4a');
       await ff(['-i', voiceWav, '-af', 'aresample=48000,volume=1.6', '-t', dur, '-ac', '1', '-c:a', 'aac', '-b:a', '64k',

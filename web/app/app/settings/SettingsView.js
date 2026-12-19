@@ -30,7 +30,7 @@ export default function SettingsView({ userId, name, email }) {
     changeLexicon([]);
     setNote('Đã xoá Từ điển cách đọc.');
   };
-  const resetMix = () => { drop(MIX_KEY); setMix(null); setNote('Âm lượng thuyết minh đã về mặc định.'); };
+  const resetMix = () => { drop(MIX_KEY); setMix(null); setNote('Âm lượng lồng tiếng đã về mặc định.'); };
   const showHint = () => { drop(INSTALL_HINT_KEY); setHintOff(false); setNote('Gợi ý cài ứng dụng sẽ hiện lại ở lần mở trang tới.'); };
 
   return (
@@ -63,7 +63,7 @@ export default function SettingsView({ userId, name, email }) {
           {lexicon?.length > 0 && <button type="button" onClick={clearLexicon} className="btn-ghost ml-auto text-sm text-red-700">Xoá hết</button>}
         </div>
         <p className="mt-1 text-sm text-muted">
-          Dùng cho Giọng Việt - VieNeu khi thuyết minh video: từ tiếng Anh, tên riêng, viết tắt sẽ được đọc theo cách bạn ghi ở đây.
+          Dùng cho Giọng Việt - VieNeu khi lồng tiếng video: từ tiếng Anh, tên riêng, viết tắt sẽ được đọc theo cách bạn ghi ở đây.
           Phụ đề vẫn giữ chữ gốc.
         </p>
         <div className="mt-3">
@@ -73,10 +73,10 @@ export default function SettingsView({ userId, name, email }) {
       </section>
 
       <section className="card mt-4 p-5" aria-labelledby="st-mix">
-        <h2 id="st-mix" className="font-semibold">Âm lượng khi xem thuyết minh</h2>
+        <h2 id="st-mix" className="font-semibold">Âm lượng khi xem lồng tiếng</h2>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted">
-            {mix ? <>Đang nhớ: thuyết minh <b className="text-ink">{pct(mix.voice)}</b>, nhạc nền/tiếng gốc <b className="text-ink">{pct(mix.bg)}</b>.</>
+            {mix ? <>Đang nhớ: lồng tiếng <b className="text-ink">{pct(mix.voice)}</b>, nhạc nền/tiếng gốc <b className="text-ink">{pct(mix.bg)}</b>.</>
               : 'Đang dùng mặc định (100%). Chỉnh bằng hai thanh kéo trên trình phát video.'}
           </p>
           {mix && <button type="button" onClick={resetMix} className="btn-ghost ml-auto text-sm">Về mặc định</button>}

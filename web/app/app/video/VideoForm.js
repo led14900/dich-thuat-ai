@@ -187,10 +187,10 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   return (
     <form onSubmit={submit} className="card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Thuyết minh video</h1>
+        <h1 className="text-xl font-bold">Lồng tiếng video</h1>
         <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
       </div>
-      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và đọc thuyết minh cho video YouTube hoặc video của bạn. Video dài được làm từng phần {String(partMinutes).replace('.', ',')} phút, xem được ngay khi phần đầu xong.</p>
+      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và lồng tiếng cho video YouTube hoặc video của bạn. Video dài được làm từng phần {String(partMinutes).replace('.', ',')} phút, xem được ngay khi phần đầu xong.</p>
 
       <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Nguồn video">
         {[['youtube', 'Link YouTube'], ['file', 'Tải file lên']].map(([k, l]) => (
@@ -255,7 +255,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
       </div>
 
       <div className="mt-5">
-        <p className="label" id={`${uid}-voice`}>Giọng thuyết minh</p>
+        <p className="label" id={`${uid}-voice`}>Giọng lồng tiếng</p>
         <div className={`grid gap-2 [&>*]:min-w-0 ${voiceList.length > 3 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`} role="radiogroup" aria-labelledby={`${uid}-voice`}>
           {voiceList.map(([v, l, d]) => (
             <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm transition sm:p-3 ${opts.voice === v ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
@@ -323,7 +323,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
             <span>
               Tách nhạc nền <span className="text-muted">(chậm hơn, không tốn thêm credit)</span>
               <span className="block text-xs text-muted">
-                Bỏ giọng nói gốc, giữ nhạc và tiếng động rồi ghép giọng thuyết minh, nghe như phim lồng tiếng. Chép lời cũng chính xác hơn với video nhạc to.
+                Bỏ giọng nói gốc, giữ nhạc và tiếng động rồi ghép giọng lồng tiếng, nghe như phim. Chép lời cũng chính xác hơn với video nhạc to.
               </span>
               {opts.separate && (
                 <span className="mt-1 block text-xs text-amber-800">

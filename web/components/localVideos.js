@@ -1,6 +1,6 @@
 'use client';
 /**
- * Kết quả Thuyết minh video lưu trong IndexedDB của trình duyệt, tách riêng cho từng tài khoản
+ * Kết quả Lồng tiếng video lưu trong IndexedDB của trình duyệt, tách riêng cho từng tài khoản
  * (database "dichai-video-u<id>", riêng với kho tài liệu "dichai-u<id>" để hai bên nâng phiên bản độc lập).
  * Máy chủ xoá kết quả của từng phần ngay sau khi trình duyệt lưu xong ở đây (POST /api/video/:id/ack).
  *
@@ -9,7 +9,7 @@
  *   cost_micro, created_at, saved_at, part_seconds, complete, parts: [{ n, start, end, status, saved,
  *   audio|video|voice|bg: 'local'|'remote'|false (thiếu = false, bản cũ không có voice/bg) }], cues: [...] }
  * - store "blobs" (keyPath key = "<id>|<kind>|<part>", index "vid"): { key, vid, kind, part, blob, name }
- *   kind: 'audio' (.m4a thuyết minh đã trộn), 'video' (.mp4 đã ghép), 'voice' (chỉ giọng thuyết minh), 'bg' (nhạc nền),
+ *   kind: 'audio' (.m4a lồng tiếng đã trộn), 'video' (.mp4 đã ghép), 'voice' (chỉ giọng lồng tiếng), 'bg' (nhạc nền),
  *   'original' (file gốc người dùng chọn, part = 0). Thêm kind không đổi cấu trúc store.
  * Đổi cấu trúc thì nâng VERSION và chuyển dữ liệu cũ trong onupgradeneeded, không xoá kho của khách.
  */

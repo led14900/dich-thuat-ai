@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
 /**
- * Trang chủ: ba công cụ dịch trong một tài khoản (tài liệu, Cabin trực tiếp, thuyết minh video).
+ * Trang chủ: ba công cụ dịch trong một tài khoản (tài liệu, Cabin trực tiếp, lồng tiếng video).
  * Thuần server component, hình minh hoạ bằng CSS (không tải thêm JS). Hiệu ứng lặp tắt trên điện thoại (globals.css).
  */
 
@@ -87,8 +87,8 @@ const PRODUCTS = [
     points: ['Nói vào micro, nghe AI đọc bản dịch', 'Thu âm thanh tab (Zoom, Meet, YouTube): phụ đề trực tiếp', 'Toàn màn hình, lưu lịch sử phiên'],
   },
   {
-    key: 'video', title: 'Thuyết minh video', tag: 'YouTube · File video', art: VideoArt, path: '/app/video', cta: 'Thử thuyết minh video', fresh: true,
-    desc: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và đọc thuyết minh.',
+    key: 'video', title: 'Lồng tiếng video', tag: 'YouTube · File video', art: VideoArt, path: '/app/video', cta: 'Thử lồng tiếng video', fresh: true,
+    desc: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và lồng tiếng.',
   },
 ];
 
@@ -97,7 +97,7 @@ function videoPoints({ separation, vieneu, clone }) {
   return [
     vieneu ? 'Giọng Việt - VieNeu, bạn duyệt cách phát âm từ tiếng Anh trước' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
     ...(vieneu && clone ? ['Đọc bằng giọng của bạn: ghi âm 8 giây và xác nhận'] : []),
-    separation ? 'Tách nhạc nền, chỉnh riêng âm lượng nhạc và lời thuyết minh' : 'Chỉnh riêng âm lượng tiếng gốc và lời thuyết minh',
+    separation ? 'Tách nhạc nền, chỉnh riêng âm lượng nhạc và lời lồng tiếng' : 'Chỉnh riêng âm lượng tiếng gốc và lời lồng tiếng',
     'Video dài làm từng phần, xem ngay khi phần đầu xong',
     'Tải phụ đề .srt/.vtt, Word, video đã ghép tiếng',
   ];

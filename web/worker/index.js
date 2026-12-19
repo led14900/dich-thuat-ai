@@ -773,7 +773,7 @@ async function main() {
           const job = claimJob();
           if (!job) break;
           running++;
-          // Thuyết minh video có quy trình riêng (worker/video.js); tài liệu giữ nguyên runJob.
+          // Lồng tiếng video có quy trình riêng (worker/video.js); tài liệu giữ nguyên runJob.
           (job.kind === 'video' ? runVideo(job) : runJob(job))
             // video: lỗi tiến trình con có thể mang lệnh/URL/stderr của khách, chỉ ghi loại lỗi
             .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, job.kind === 'video' ? `${e?.name || 'Error'} ${e?.code || ''}`.trim() : e))

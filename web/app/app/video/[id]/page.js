@@ -4,7 +4,7 @@ import { LANGUAGES } from '@/server/ingest';
 import VideoView from './VideoView';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Thuyết minh video' };
+export const metadata = { title: 'Lồng tiếng video' };
 
 export default async function VideoPage({ params }) {
   const { id } = await params;

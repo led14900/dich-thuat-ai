@@ -1,7 +1,7 @@
 'use client';
 /**
  * Trang một video: tiến độ theo bước/phần, lưu kết quả từng phần vào IndexedDB rồi báo máy chủ xoá (ack),
- * trình phát xem ngay khi phần đầu xong, nút tải phụ đề/chép lời/file thuyết minh.
+ * trình phát xem ngay khi phần đầu xong, nút tải phụ đề/chép lời/file lồng tiếng.
  * Kết quả chỉ nằm ở trình duyệt: máy chủ chỉ là nơi lấy về lần đầu.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,11 +23,11 @@ import ReadingsEditor from '@/components/video/ReadingsEditor';
 import { mergeLexicon } from '@/components/video/lexicon';
 
 const PART_KINDS = ['audio', 'video', 'voice', 'bg'];
-const KIND_LABEL = { audio: 'thuyết minh', video: 'video', voice: 'giọng thuyết minh', bg: 'nhạc nền' };
+const KIND_LABEL = { audio: 'lồng tiếng', video: 'video', voice: 'giọng lồng tiếng', bg: 'nhạc nền' };
 /** Tên nút tải và đuôi tên file theo loại file đã lưu. */
 const DL = {
-  video: ['Video .mp4', '', 'mp4'], audio: ['Thuyết minh .m4a', '', 'm4a'],
-  voice: ['Chỉ giọng thuyết minh .m4a', '.giong', 'm4a'], bg: ['Nhạc nền .m4a', '.nhac-nen', 'm4a'],
+  video: ['Video .mp4', '', 'mp4'], audio: ['Lồng tiếng .m4a', '', 'm4a'],
+  voice: ['Chỉ giọng lồng tiếng .m4a', '.giong', 'm4a'], bg: ['Nhạc nền .m4a', '.nhac-nen', 'm4a'],
 };
 
 /** Danh sách phần của job (máy chủ luôn chia phần, kể cả video ngắn chỉ có một phần). */
@@ -101,8 +101,8 @@ export default function VideoView({ id, userId, langLabels }) {
         const part = p.n;
         const flags = { audio: false, video: false, voice: false, bg: false };
         // Máy chủ xoá file ngay khi trình duyệt lưu xong, nên lưu đủ thứ cần xem và tải về:
-        // video tải lên chỉ cần .mp4 (đã gồm thuyết minh); file âm thanh cần .m4a; YouTube lưu cả hai
-        // (.mp4 là video đã ghép thuyết minh để tải về). Thêm hai track riêng (giọng, nhạc nền) để chỉnh âm lượng khi xem.
+        // video tải lên chỉ cần .mp4 (đã gồm lồng tiếng); file âm thanh cần .m4a; YouTube lưu cả hai
+        // (.mp4 là video đã ghép lồng tiếng để tải về). Thêm hai track riêng (giọng, nhạc nền) để chỉnh âm lượng khi xem.
         const need = [...(j.source?.kind !== 'file' ? ['audio', 'video'] : j.source?.hasVideo ? ['video'] : ['audio']), 'voice', 'bg'];
         for (const kind of need) {
           if (!p[kind]) continue;
@@ -225,7 +225,7 @@ export default function VideoView({ id, userId, langLabels }) {
 
   async function remove() {
     if (savingRef.current) { setMsg('Đang lưu kết quả vào trình duyệt, chờ lưu xong rồi xoá.'); return; }
-    if (acting || !confirm('Xoá video này khỏi trình duyệt và máy chủ? Phụ đề và file thuyết minh đã lưu sẽ mất. Lịch sử credit vẫn giữ.')) return;
+    if (acting || !confirm('Xoá video này khỏi trình duyệt và máy chủ? Phụ đề và file lồng tiếng đã lưu sẽ mất. Lịch sử credit vẫn giữ.')) return;
     setActing(true); setMsg('');
     try {
       try { await deleteVideoJob(id); } catch (e) {
@@ -365,7 +365,7 @@ export default function VideoView({ id, userId, langLabels }) {
           <VideoPlayer key={src.kind === 'youtube' ? 'yt' : originalUrl ? 'file' : 'x'} rec={rec || view} cues={cues} parts={parts} ready={ready}
             complete={complete} resolveUrl={resolveUrl} originalUrl={originalUrl} onPickOriginal={pickOriginal} />
           <Downloads id={id} userId={userId} rec={rec} job={job} complete={complete} />
-          <p className="mt-3 text-xs text-muted">Video, phụ đề và file thuyết minh chỉ lưu trên trình duyệt này. Máy chủ xoá ngay khi trình duyệt lưu xong.</p>
+          <p className="mt-3 text-xs text-muted">Video, phụ đề và file lồng tiếng chỉ lưu trên trình duyệt này. Máy chủ xoá ngay khi trình duyệt lưu xong.</p>
         </div>
       )}
 
@@ -381,7 +381,7 @@ const PART_STATUS = { done: 'đã xong', running: 'đang xử lý', failed: 'ch�
 function BackLink() {
   return (
     <Link href="/app/video" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
-      <IconBack width={16} height={16} /> Thuyết minh video khác
+      <IconBack width={16} height={16} /> Lồng tiếng video khác
     </Link>
   );
 }
@@ -432,7 +432,7 @@ function Downloads({ id, userId, rec, job, complete }) {
       </div>
       {blobs.length > 0 && (
         <details className="mt-3 text-sm" open={blobs.length <= 6}>
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-accent-dark">File thuyết minh trên máy này ({blobs.length})</summary>
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-accent-dark">File lồng tiếng trên máy này ({blobs.length})</summary>
           {(rec?.parts?.length || 0) > 1 && <p className="text-xs text-muted">Video dài được lưu theo từng phần. Máy chủ không giữ bản ghép trọn bộ.</p>}
           <div className="mt-1 flex flex-wrap gap-2">
             {blobs.map((b) => (

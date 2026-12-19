@@ -1,4 +1,4 @@
-// Hàm thuần của giao diện Thuyết minh video (web/components/video/subtitles.js).
+// Hàm thuần của giao diện Lồng tiếng video (web/components/video/subtitles.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -79,7 +79,7 @@ test('chọn câu cần đọc: bỏ câu đã quá giờ, không đọc lại c
   assert.equal(nextSpeechIndex(cues, 0.2, -1), -1);
 });
 
-test('đồng bộ âm thanh thuyết minh: lệch quá 0,3 giây thì tua', async () => {
+test('đồng bộ âm thanh lồng tiếng: lệch quá 0,3 giây thì tua', async () => {
   const { needsResync } = await load();
   assert.equal(needsResync(10, 10.2), false);
   assert.equal(needsResync(10, 10.31), true);

@@ -208,7 +208,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
       {configErr && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <span>{configErr}</span>
-          <button type="button" onClick={loadConfig} className="font-semibold underline">Thử lại</button>
+          <button type="button" onClick={loadConfig} className="inline-flex min-h-11 items-center px-2 font-semibold underline">Thử lại</button>
         </div>
       )}
 
@@ -458,7 +458,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
             <div className="mt-0.5 text-lg font-bold tabular-nums [overflow-wrap:anywhere] text-accent-deep" data-testid="cabin-balance">
               {credit(effectiveBalance, 2)} credit
             </div>
-            <Link href="/app/billing" className="text-[11px] font-medium text-accent-dark underline">Nạp thêm credit</Link>
+            <Link href="/app/billing" className="inline-flex min-h-9 items-center text-xs font-medium text-accent-dark underline">Nạp thêm credit</Link>
           </div>
 
           <div className="min-w-0 rounded-lg bg-paper px-3 py-2">

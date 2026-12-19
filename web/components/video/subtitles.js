@@ -1,5 +1,5 @@
 /**
- * Hàm thuần cho Thuyết minh video: dựng .srt/.vtt, tìm câu đang chạy, tính tốc độ đọc, xử lý phần (cuốn chiếu).
+ * Hàm thuần cho Lồng tiếng video: dựng .srt/.vtt, tìm câu đang chạy, tính tốc độ đọc, xử lý phần (cuốn chiếu).
  * Không đụng DOM/IndexedDB để test được bằng node --test (web/test/video-ui.test.js).
  *
  * Cue: { i, part?, start, end, text, translated } — start/end là giây (số thực) tính từ đầu video.
@@ -143,7 +143,7 @@ export function nextSpeechIndex(cues, t, lastSpoken = -1, slack = 0.25) {
   return t < cues[k].end - slack ? k : -1;
 }
 
-/** Âm thanh thuyết minh lệch hình quá ngưỡng thì tua lại cho khớp. */
+/** Âm thanh lồng tiếng lệch hình quá ngưỡng thì tua lại cho khớp. */
 export const SYNC_TOLERANCE = 0.3;
 export function needsResync(playerTime, audioTime, tolerance = SYNC_TOLERANCE) {
   return Math.abs((Number(playerTime) || 0) - (Number(audioTime) || 0)) > tolerance;

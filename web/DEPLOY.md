@@ -7,7 +7,7 @@ Tái sử dụng phần dịch của app desktop trong `../lib` (đọc trang PD
 web/
   app/            Next.js: trang chủ, /app (dịch), /app/jobs/[id], /app/billing, /admin, /api/*
   server/         db (SQLite), billing (credit, sổ cái, giá), ingest (nhận file), markdown-export
-  worker/         tiến trình nền xử lý hàng đợi dịch (tài liệu: index.js; thuyết minh video: video.js)
+  worker/         tiến trình nền xử lý hàng đợi dịch (tài liệu: index.js; lồng tiếng video: video.js)
 
 ```
 
@@ -124,7 +124,7 @@ Muốn dùng file riêng: chép WAV PCM16 mono (tần số bất kỳ 8–192 kH
 
 **Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production cổng 3231–3232, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only`, `AI_BASE_URL=http://127.0.0.1:3211/v1` (dịch chữ của tab phụ đề gọi địa chỉ này) và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
 
-## Thuyết minh video
+## Lồng tiếng video
 
 Thiết kế và hợp đồng API: `docs/video/THIET-KE.md`. Khách dán link YouTube hoặc tải video/âm thanh lên; worker chép lời,
 dịch, (tuỳ chọn) đọc bằng giọng AI và ghép mp4, **cuốn chiếu từng phần** (mặc định 5 phút) để khách xem ngay phần đầu.
@@ -141,7 +141,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
     cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ (file cookie là phiên đăng nhập:
     dùng tài khoản phụ, và nhớ nó nằm trong bản sao lưu `/data`; yt-dlp ghi lại file này sau mỗi lần gọi).
     `YTDLP_BIN`: đường dẫn yt-dlp khác (test dùng `test/fake-yt-dlp.js`). Chạy ngoài Docker thì tự cài ffmpeg và yt-dlp vào PATH.
-- **Quản trị → Cài đặt → Thuyết minh video**: độ dài tối đa (`video_max_minutes`, 120 phút), dung lượng tải lên
+- **Quản trị → Cài đặt → Lồng tiếng video**: độ dài tối đa (`video_max_minutes`, 120 phút), dung lượng tải lên
   (`video_max_upload_mb`, 500 MB; file gửi trong một request, nên qua Cloudflare gói Free/Pro (giới hạn 100 MB mỗi request) hãy đặt
   ≤ 95 MB, gói Business 200 MB), độ dài mỗi phần (`video_part_seconds`, 300 giây, 60–600), model dịch
   (`video_text_model`, mặc định `google/gemini-3.5-flash-lite`, giá lấy ở Model & giá), model chép lời
@@ -158,12 +158,12 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   lưu dần từng phần. Đĩa cần trống khi chạy: file gốc + file trung gian của các phần đang chạy (tách nhạc tạo WAV lớn)
   + kết quả các phần chưa ack (mp4 720p, m4a); file gốc và trung gian xoá khi job kết thúc.
 - **Tách nhạc nền** (Demucs `htdemucs`, 2 luồng giọng/nhạc): khách chọn khi tạo video giọng AI; giọng sạch dùng để chép lời,
-  nhạc nền trộn với giọng thuyết minh (bỏ giọng gốc). Image cài sẵn bản PyTorch CPU (nặng thêm ~1 GB); máy chủ không có GPU
+  nhạc nền trộn với giọng lồng tiếng (bỏ giọng gốc). Image cài sẵn bản PyTorch CPU (nặng thêm ~1 GB); máy chủ không có GPU
   nên chạy hoàn toàn bằng CPU, mỗi phần có thể lâu hơn vài phút. Không tốn credit AI. Tắt cho khách: Quản trị → Cài đặt →
   `video_separation` = 0. Không cài vào image: `WITH_DEMUCS=0` trong `.env` ở thư mục gốc repo rồi build lại.
   Biến: `VIDEO_DEMUCS_BIN` (đường dẫn lệnh demucs khi chạy ngoài Docker), `VIDEO_DEMUCS_MODEL` (mặc định `htdemucs`),
   `VIDEO_FFMPEG_THREADS` (số luồng CPU cho ffmpeg và Demucs, mặc định một nửa số nhân).
-- **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh) và `p<n>.bg.m4a`
+- **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng lồng tiếng) và `p<n>.bg.m4a`
   (nhạc nền/tiếng gốc), trình duyệt tự trộn theo hai thanh kéo. Xoá khi trình duyệt ack như các file khác.
 - **Giọng Việt - VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt - VieNeu" khi dịch sang tiếng Việt,
   tính credit giọng như Giọng AI (Gemini); bật `video_vieneu_respell` thì cộng thêm phí model dịch gợi ý cách đọc cho các câu có từ cần phiên âm. Chạy **một** dịch vụ API VieNeu trên

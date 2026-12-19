@@ -20,7 +20,7 @@ export const GET = handler(async (req) => {
   // 50 tài liệu mới nhất (trừ những cái người dùng đã xoá khỏi danh sách), CỘNG mọi job đang chờ/đang dịch
   // và mọi bản dịch máy chủ còn giữ chờ trình duyệt tải về: job cũ vừa "Dịch tiếp" hay kết quả chưa lưu
   // không bị đẩy ra khỏi danh sách (giữ id cũ nên có thể nằm ngoài 50 cái mới nhất).
-  // Job thuyết minh video có danh sách riêng (/api/video).
+  // Job lồng tiếng video có danh sách riêng (/api/video).
   const nth = db.prepare("SELECT id FROM jobs WHERE user_id = ? AND hidden_at IS NULL AND kind != 'video' ORDER BY id DESC LIMIT 1 OFFSET ?")
     .get(u.id, RECENT_MAX - 1);
   const minId = nth ? nth.id : 0;

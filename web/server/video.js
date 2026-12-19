@@ -1,5 +1,5 @@
 /**
- * video.js — Thuyết minh video (docs/video/THIET-KE.md), phần dùng chung cho route web và worker.
+ * video.js — Lồng tiếng video (docs/video/THIET-KE.md), phần dùng chung cho route web và worker.
  *
  *  - Kiểm link (chỉ YouTube; Netflix và dịch vụ có DRM bị từ chối), đọc thông tin video bằng yt-dlp, ffprobe.
  *  - Báo giá theo độ dài, tạo job (jobs.kind = 'video' + video_jobs), dữ liệu trả cho giao diện.
@@ -227,7 +227,7 @@ function currentPrices() {
   const m = getModel(s.textModel);
   if (!m || !(m.input_price_per_m > 0) || !(m.output_price_per_m > 0)) {
     console.error(`[video] model dịch ${s.textModel} chưa có trong bảng models hoặc chưa có giá`);
-    throw new VideoError('Tính năng thuyết minh video đang tạm dừng. Vui lòng thử lại sau.', 503);
+    throw new VideoError('Tính năng lồng tiếng video đang tạm dừng. Vui lòng thử lại sau.', 503);
   }
   return {
     textModel: s.textModel, transcribeModel: s.transcribeModel, ttsModel: s.ttsModel,
@@ -315,7 +315,7 @@ function validateOptions(o) {
     throw new VideoError('Ngôn ngữ nguồn và ngôn ngữ đích giống nhau. Hãy chọn ngôn ngữ đích khác.');
   }
   let voice = String(o.voice || 'none');
-  if (!VOICES.includes(voice)) throw new VideoError('Kiểu giọng thuyết minh không hợp lệ.');
+  if (!VOICES.includes(voice)) throw new VideoError('Kiểu giọng lồng tiếng không hợp lệ.');
   let engine = null;
   // 'clone' chỉ dành cho VieNeu (giọng ghi âm của người dùng), không gửi sang Giọng AI.
   let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) && o.aiVoice !== CLONE ? String(o.aiVoice) : 'Kore';
@@ -659,7 +659,7 @@ function tooMany(n) {
 const fmtCredit = (micro) => (micro / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 4 });
 
 /**
- * Tạo job thuyết minh video.
+ * Tạo job lồng tiếng video.
  * @param {object} user dòng users
  * @param {{kind:'youtube', url} | {kind:'file', path, name, mime}} input — file đã nằm trong data/tmp (readMultipart)
  * @param {{sourceLang, targetLang, voice, aiVoice, requestId}} opts
@@ -825,7 +825,7 @@ function partsOf(jobId) {
   return getDb().prepare('SELECT * FROM video_parts WHERE job_id = ? ORDER BY n').all(jobId);
 }
 
-/** File của phần n. kind: 'audio' (đã trộn), 'video' (mp4 đã ghép), 'voice' (chỉ giọng thuyết minh), 'bg' (nhạc nền/tiếng gốc). */
+/** File của phần n. kind: 'audio' (đã trộn), 'video' (mp4 đã ghép), 'voice' (chỉ giọng lồng tiếng), 'bg' (nhạc nền/tiếng gốc). */
 const PART_KINDS = ['audio', 'video', 'voice', 'bg'];
 function partPath(jobId, n, kind) {
   const name = kind === 'video' ? `p${n}.mp4` : kind === 'voice' || kind === 'bg' ? `p${n}.${kind}.m4a` : `p${n}.m4a`;
@@ -997,7 +997,7 @@ async function fileResponse(req, file, { type, downloadName = null }) {
   };
   if (downloadName) {
     const { contentDisposition } = require('./filename');
-    headers['Content-Disposition'] = contentDisposition(downloadName, `thuyet-minh${path.extname(file)}`);
+    headers['Content-Disposition'] = contentDisposition(downloadName, `long-tieng${path.extname(file)}`);
   }
   const range = req.headers.get('range');
   let start = 0;

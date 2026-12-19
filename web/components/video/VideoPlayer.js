@@ -1,7 +1,7 @@
 'use client';
 /**
- * Trình phát Thuyết minh video: YouTube (IFrame Player API chính thức) hoặc <video> (file gốc trên máy / mp4 đã ghép
- * theo từng phần), phụ đề chạy theo thời gian, giọng đọc trình duyệt hoặc track thuyết minh AI đồng bộ, danh sách câu.
+ * Trình phát Lồng tiếng video: YouTube (IFrame Player API chính thức) hoặc <video> (file gốc trên máy / mp4 đã ghép
+ * theo từng phần), phụ đề chạy theo thời gian, giọng đọc trình duyệt hoặc track lồng tiếng AI đồng bộ, danh sách câu.
  *
  * Mọi nguồn phát được bọc thành một "adapter" { time, paused, play, pause, seek, getVol, setVol } với thời gian tuyệt đối
  * (giây tính từ đầu video), một vòng lặp 5 lần/giây lo phụ đề, giọng đọc, đồng bộ âm thanh, hạ âm lượng và chờ phần sau.
@@ -16,7 +16,7 @@ import {
 import { loadYouTubeApi } from './youtube';
 
 const TICK_MS = 200;
-const DUCK = 0.25; // âm lượng video khi đang đọc thuyết minh (so với mức người dùng đặt)
+const DUCK = 0.25; // âm lượng video khi đang đọc lồng tiếng (so với mức người dùng đặt)
 
 const SIZE_CLS = {
   sm: 'text-sm sm:text-base group-data-[fs=true]:text-xl',
@@ -99,7 +99,7 @@ function Seg({ label, value, options, onChange }) {
       <div className="inline-flex rounded-lg border border-line bg-paper p-0.5" role="group" aria-label={label}>
         {options.map(([v, l, aria]) => (
           <button key={v} type="button" onClick={() => onChange(v)} aria-pressed={value === v} aria-label={aria}
-            className={`min-h-9 rounded-md px-2.5 text-sm font-medium transition-colors ${value === v ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
+            className={`min-h-10 min-w-10 rounded-md px-2.5 text-sm font-medium transition-colors ${value === v ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
         ))}
       </div>
     </div>
@@ -138,7 +138,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
   const mode = source.kind === 'youtube' ? 'youtube'
     : rec.voice === 'ai' && (hasPartFile('video') || (source.hasVideo === false && !originalUrl && hasPartFile('audio'))) ? 'parts'
     : originalUrl ? 'file' : 'none';
-  // Hai track riêng (giọng thuyết minh + nhạc nền/tiếng gốc) trên cùng một phần: trình duyệt tự trộn, chỉnh to nhỏ từng track.
+  // Hai track riêng (giọng lồng tiếng + nhạc nền/tiếng gốc) trên cùng một phần: trình duyệt tự trộn, chỉnh to nhỏ từng track.
   const isFile = (x) => x === 'local' || x === 'remote';
   const hasStems = rec.voice === 'ai' && (parts || []).some((p) => isFile(p.voice) && isFile(p.bg));
   const aiTrack = mode !== 'parts' && (hasPartFile('audio') || hasStems);
@@ -168,7 +168,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
 
   const boxRef = useRef(null);
   const videoRef = useRef(null);
-  const audioRef = useRef(null); // giọng AI: bản đã trộn, hoặc chỉ giọng thuyết minh khi có hai track riêng
+  const audioRef = useRef(null); // giọng AI: bản đã trộn, hoặc chỉ giọng lồng tiếng khi có hai track riêng
   const bgRef = useRef(null);    // nhạc nền/tiếng gốc (khi có hai track riêng)
   const muted = useRef(null);    // đang tắt tiếng trình phát gốc vì track AI đang phát: { was } (trạng thái trước đó)
   const ytHost = useRef(null);
@@ -365,7 +365,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
         }
       }
 
-      // Track thuyết minh AI đồng bộ với hình (YouTube, file gốc, hoặc mp4/m4a theo phần khi có hai track riêng).
+      // Track lồng tiếng AI đồng bộ với hình (YouTube, file gốc, hoặc mp4/m4a theo phần khi có hai track riêng).
       const { mix } = live.current;
       const a = audioRef.current;
       const b = bgRef.current;
@@ -538,13 +538,13 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
           <Seg label="Phụ đề" value={subMode} onChange={setSubMode} options={[['translated', 'Bản dịch'], ['bilingual', 'Song ngữ'], ['off', 'Tắt']]} />
           <Seg label="Cỡ chữ" value={size} onChange={setSize} options={[['sm', 'A−', 'Chữ nhỏ'], ['md', 'A', 'Chữ vừa'], ['lg', 'A+', 'Chữ lớn']]} />
           {mode === 'parts'
-            ? <span className="text-sm text-muted">Thuyết minh AI đã ghép trong video</span>
-            : <Seg label="Thuyết minh" value={voice} onChange={setVoice} options={voiceOptions} />}
+            ? <span className="text-sm text-muted">Lồng tiếng AI đã ghép trong video</span>
+            : <Seg label="Lồng tiếng" value={voice} onChange={setVoice} options={voiceOptions} />}
         </div>
         {hasStems && (mode === 'parts' || voice === 'ai') && (
           <div className="mt-2 grid max-w-2xl gap-x-6 sm:grid-cols-2" role="group" aria-label="Âm lượng">
             <Level label={rec.separate ? 'Nhạc nền' : 'Tiếng gốc'} value={mix.bg} onChange={(x) => changeMix('bg', x)} />
-            <Level label="Thuyết minh" value={mix.voice} onChange={(x) => changeMix('voice', x)} />
+            <Level label="Lồng tiếng" value={mix.voice} onChange={(x) => changeMix('voice', x)} />
           </div>
         )}
         <p className="mt-2 text-xs text-muted tabular-nums">

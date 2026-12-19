@@ -23,7 +23,7 @@ function existingJob(userId, requestId) {
 }
 
 /**
- * Tạo job thuyết minh (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, vieneuVoice,
+ * Tạo job lồng tiếng (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, vieneuVoice,
  * separate ('true' = tách nhạc nền), requestId. VieNeu: reviewReadings ('true' = duyệt cách đọc), lexicon (JSON [{term, say}]). Giọng riêng VieNeu: vieneuVoice='clone', cloneConsent='true', file voiceClip (≤ 2 MB).
  * File ghi thẳng ra đĩa theo luồng, dừng ngay khi vượt video_max_upload_mb.
  */

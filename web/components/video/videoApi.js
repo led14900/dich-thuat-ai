@@ -1,5 +1,5 @@
 'use client';
-/** Gọi API Thuyết minh video (hợp đồng: docs/video/THIET-KE.md). Lỗi luôn là Error có câu ngắn tiếng Việt. */
+/** Gọi API Lồng tiếng video (hợp đồng: docs/video/THIET-KE.md). Lỗi luôn là Error có câu ngắn tiếng Việt. */
 
 async function json(r, fallback) {
   const d = await r.json().catch(() => null);

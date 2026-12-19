@@ -1,4 +1,4 @@
-# Thuyết minh video — thiết kế (12/2026)
+# Lồng tiếng video — thiết kế (12/2026)
 
 ## Thay đổi so với hợp đồng (phía máy chủ, 19/12/2026)
 Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
@@ -22,7 +22,7 @@ Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
 - `POST /api/video/:id/cancel` trả `{ ok, status }` với `status` theo cùng cách đặt tên (`canceled`).
 
 Tính năng mới của Dịch AI: dán link YouTube hoặc tải video/âm thanh lên → máy chủ chép lời có mốc thời gian
-→ dịch từng câu → trả phụ đề bản dịch, giọng thuyết minh, và video đã ghép tiếng thuyết minh.
+→ dịch từng câu → trả phụ đề bản dịch, giọng lồng tiếng, và video đã ghép giọng lồng tiếng.
 **Tính năng riêng, tách hẳn khỏi Dịch Cabin**: trang riêng `/app/video`, mục menu riêng, báo giá theo độ dài video và trừ tiền từng phần theo mức dùng thật,
 luồng xử lý riêng (worker), không dùng relay/WebSocket Cabin. Dịch Cabin giữ nguyên cho dịch trực tiếp.
 Khác Dịch Cabin (trực tiếp, có trễ): video có sẵn nên từng phần được xử lý trước khi phát, phụ đề và giọng khớp đúng thời gian.
@@ -30,10 +30,10 @@ Khác Dịch Cabin (trực tiếp, có trễ): video có sẵn nên từng phầ
 Chủ sản phẩm đã chốt:
 - Nguồn: link YouTube (ưu tiên lấy phụ đề sẵn có của video; không có thì tải âm thanh bằng yt-dlp) + tải file lên.
   Netflix/dịch vụ có DRM: KHÔNG hỗ trợ, không tìm cách vượt DRM (giao diện gợi ý dùng Dịch Cabin âm thanh tab).
-- Giọng thuyết minh: người dùng chọn giọng trình duyệt (miễn phí, chỉ phát trên trang) hoặc giọng AI (Gemini TTS, trả credit).
-- Kết quả: trình phát xem kèm phụ đề + bật/tắt thuyết minh; tải .srt/.vtt (bản dịch hoặc song ngữ); tải .docx chép lời
-  có mốc thời gian; với giọng AI: tải file thuyết minh .m4a và, khi nguồn có hình (`source.hasVideo`), **video .mp4 đã ghép
-  tiếng thuyết minh** (tiếng gốc hạ nhỏ, kèm phụ đề mềm). Nguồn chỉ có âm thanh thì không có .mp4.
+- Giọng lồng tiếng: người dùng chọn giọng trình duyệt (miễn phí, chỉ phát trên trang) hoặc giọng AI (Gemini TTS, trả credit).
+- Kết quả: trình phát xem kèm phụ đề + bật/tắt lồng tiếng; tải .srt/.vtt (bản dịch hoặc song ngữ); tải .docx chép lời
+  có mốc thời gian; với giọng AI: tải file lồng tiếng .m4a và, khi nguồn có hình (`source.hasVideo`), **video .mp4 đã ghép
+  giọng lồng tiếng** (tiếng gốc hạ nhỏ, kèm phụ đề mềm). Nguồn chỉ có âm thanh thì không có .mp4.
 
 ## API ProxyAI dùng tới (đã thử thật 19/12/2026)
 - `POST /v1/audio/transcriptions` (multipart, kiểu OpenAI): `model=google/gemini-transcribe-1`, `file` (mp3, m4a, wav,
@@ -64,14 +64,14 @@ files: { audio: bool, video: bool } }, cues?: [{ i, start, end, text, translated
 (cues của các phần đã xong, kể cả khi job còn chạy, xem `from_part` ở mục "Xử lý cuốn chiếu"; start/end tính bằng giây, số thực).
 
 `POST /api/video/export` (body: cues, format=docx, mode, tiêu đề) → file .docx (không lưu). `POST /api/video/:id/ack` `{part: n}` → máy chủ xoá kết quả
-phần n. `GET /api/video/:id/audio?part=n` → .m4a thuyết minh của phần (chỉ giọng AI). `GET /api/video/:id/media?part=n` →
+phần n. `GET /api/video/:id/audio?part=n` → .m4a lồng tiếng của phần (chỉ giọng AI). `GET /api/video/:id/media?part=n` →
 .mp4 đã ghép của phần (chỉ giọng AI, nguồn có hình; có Range để tua). `POST /api/video/:id/cancel`, `DELETE /api/video/:id`. `GET /api/video?page=` → danh sách của người dùng.
 
 ### Lưu trữ: chỉ ở máy khách (yêu cầu bắt buộc của chủ sản phẩm)
 Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép lời — giống tài liệu hiện nay:
 - File tải lên / âm thanh tải từ YouTube / file trung gian chỉ nằm trong thư mục tạm của job trong lúc xử lý; xoá ngay khi
   xử lý xong (thành công hay lỗi), trừ các file kết quả chờ trình duyệt lấy.
-- Kết quả (cues, .m4a thuyết minh, .mp4 đã ghép) chờ trình duyệt tải về. Trình duyệt lưu vào IndexedDB rồi gọi
+- Kết quả (cues, .m4a lồng tiếng, .mp4 đã ghép) chờ trình duyệt tải về. Trình duyệt lưu vào IndexedDB rồi gọi
   `POST /api/video/:id/ack` `{part: n}` sau khi đã lưu xong cues và mọi file của phần đó → máy chủ xoá ngay kết quả phần đó
   (job chỉ còn số liệu tính tiền, như tài liệu). Không ai lấy thì mỗi phần tự xoá sau `video_result_ttl_hours`
   (mặc định 2 giờ, xem "Thay đổi so với hợp đồng").
@@ -80,7 +80,7 @@ Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép l
   bật/tắt được) để xem lại không cần chọn lại file. Kiểm `navigator.storage.estimate()`; không đủ chỗ thì báo và cho tải
   file về máy thay vì lưu. Xin `navigator.storage.persist()`.
 - Video YouTube xem bằng trình phát nhúng chính thức (không lưu video gốc); lưu cues + id video, cộng các file giọng AI
-  (.m4a thuyết minh, `voice`/`bg`) nếu job có.
+  (.m4a lồng tiếng, `voice`/`bg`) nếu job có.
 - .srt/.vtt/.docx dựng ở trình duyệt từ cues (docx: dùng lại cách JobView đang dựng Word, hoặc route export nhận cues gửi
   lên rồi trả file, không lưu).
 - Trang xem `/app/video/[id]` đọc từ IndexedDB trước; máy chủ chỉ là nơi lấy kết quả lần đầu.
@@ -94,8 +94,8 @@ Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép l
 3. translate: dịch theo lô ~40 câu đánh số, kèm vài câu trước làm ngữ cảnh, giữ đúng số câu (thiếu thì dịch lại câu thiếu);
    yêu cầu bản dịch gọn để đọc kịp trong khoảng thời gian của câu.
 4. voice (giọng AI): TTS từng câu (gộp câu liền nhau ngắn), đo độ dài; dài hơn khe thời gian thì tăng tốc (atempo ≤ 1,35)
-   hoặc lấn sang khoảng trống kế tiếp; dựng track thuyết minh bằng ffmpeg (adelay + amix), tiếng gốc hạ ~ -14 dB khi có lời
-   thuyết minh (sidechaincompress hoặc volume theo khoảng).
+   hoặc lấn sang khoảng trống kế tiếp; dựng track lồng tiếng bằng ffmpeg (adelay + amix), tiếng gốc hạ ~ -14 dB khi có lời
+   lồng tiếng (sidechaincompress hoặc volume theo khoảng).
 5. mux (giọng AI): ghép mp4 = video gốc + âm thanh đã trộn + phụ đề mềm (mov_text). Lưu file tạm trong thư mục job; xoá khi trình duyệt ack hoặc quá hạn.
 
 ## Xử lý cuốn chiếu theo đoạn (chủ sản phẩm yêu cầu, áp dụng cho cả máy chủ và giao diện)
@@ -123,13 +123,13 @@ nhân hệ số markup hiện có. Thành phần: chép lời (theo giây âm th
 Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 120), dung lượng tải lên (setting, mặc định 500 MB).
 
 ## Giao diện
-- Mục mới "Thuyết minh" trong menu (desktop + thanh dưới điện thoại): `/app/video` — form (ô link YouTube / chọn file, ngôn ngữ,
+- Mục mới "Lồng tiếng" trong menu (desktop + thanh dưới điện thoại): `/app/video` — form (ô link YouTube / chọn file, ngôn ngữ,
   giọng: Không / Trình duyệt / AI kèm giá), danh sách video đã dịch (phân trang như tài liệu).
 - `/app/video/[id]`: tiến độ theo bước; xong thì trình phát:
   YouTube → IFrame Player API (nhúng chính thức, không tải video về trình duyệt); file → `<video>`.
   Phụ đề chạy theo `currentTime` (chọn: bản dịch / song ngữ / tắt; cỡ chữ), giọng trình duyệt đọc câu đúng thời điểm
   (speechSynthesis, tự tăng tốc khi câu dài hơn khe, hạ âm lượng video khi đang đọc: YouTube `setVolume`, video `volume`),
-  giọng AI: phát track thuyết minh đồng bộ hoặc xem luôn mp4 đã ghép. Danh sách câu bên cạnh, bấm câu để tua tới.
+  giọng AI: phát track lồng tiếng đồng bộ hoặc xem luôn mp4 đã ghép. Danh sách câu bên cạnh, bấm câu để tua tới.
   Nút tải .srt/.vtt (bản dịch / song ngữ), .docx, .m4a, .mp4.
 - Trang công khai/landing nhắc tính năng mới; ghi rõ không hỗ trợ Netflix và dịch vụ có DRM.
 
@@ -140,13 +140,13 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   `no_vocals.wav` thay tiếng gốc khi trộn (hạ nhẹ 0,6 lúc đang đọc thay vì 0,2). File tách để trong thư mục tạm của phần,
   dùng lại khi thử lại, xoá khi phần xong. Chạy bằng CPU, không tính tiền. `job.separate` trong API; stage mới `separate`.
 
-## Chỉnh âm lượng nhạc nền / giọng thuyết minh (bổ sung)
+## Chỉnh âm lượng nhạc nền / giọng lồng tiếng (bổ sung)
 
-- Job giọng AI: mỗi phần có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh, mono 64k) và `p<n>.bg.m4a` (nhạc nền đã tách,
+- Job giọng AI: mỗi phần có thêm `p<n>.voice.m4a` (chỉ giọng lồng tiếng, mono 64k) và `p<n>.bg.m4a` (nhạc nền đã tách,
   hoặc tiếng gốc khi không tách; đã hạ sẵn lúc đang đọc, stereo 96k). Cột `video_parts.has_stems`; API phần có `voice`, `bg`;
   tải qua `GET /api/video/:id/audio?part=n&track=voice|bg`. Ack xoá cả hai như các file khác.
 - Trình duyệt lưu `voice`, `bg` vào IndexedDB (kind mới, không đổi cấu trúc store) và tự trộn: thẻ video/YouTube tắt tiếng,
-  hai thẻ audio đồng bộ theo thời gian hình. Hai thanh kéo "Nhạc nền"/"Tiếng gốc" và "Thuyết minh", nhớ trong localStorage
+  hai thẻ audio đồng bộ theo thời gian hình. Hai thanh kéo "Nhạc nền"/"Tiếng gốc" và "Lồng tiếng", nhớ trong localStorage
   `dichai-video-mix`. iPhone không cho đặt volume thẻ audio: lần đầu kéo thì chuyển sang Web Audio (GainNode).
 - Bản ghi cũ không có hai track: phát như trước (bản đã trộn), không hiện thanh kéo.
 

@@ -8,8 +8,8 @@ import VideoList from './VideoList';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
-  title: 'Thuyết minh video',
-  description: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và đọc thuyết minh.',
+  title: 'Lồng tiếng video',
+  description: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và lồng tiếng.',
 };
 
 export default async function VideoHome() {

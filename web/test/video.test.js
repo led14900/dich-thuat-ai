@@ -1,5 +1,5 @@
 /**
- * Thuyết minh video: cắt câu, chia phần, dịch theo lô, tính tiền, ack xoá kết quả, Range, kiểm link,
+ * Lồng tiếng video: cắt câu, chia phần, dịch theo lô, tính tiền, ack xoá kết quả, Range, kiểm link,
  * và worker chạy trọn (mock-ai.js thay ProxyAI, fake-yt-dlp.js thay YouTube). Cần ffmpeg/ffprobe trong PATH.
  */
 const { test, before, after } = require('node:test');
@@ -144,7 +144,7 @@ test('đọc kết quả dịch đánh số; giá chép lời ~0,43 USD/giờ; b
   assert.strictEqual(W.effortFor('codex/gpt-6-luna'), 'low');
 });
 
-test('xếp giọng thuyết minh: tăng tốc tối đa 1,35, dài hơn nữa thì lấn sang sau', () => {
+test('xếp giọng lồng tiếng: tăng tốc tối đa 1,35, dài hơn nữa thì lấn sang sau', () => {
   const groups = [{ start: 0, end: 2, text: 'a' }, { start: 2, end: 4, text: 'b' }, { start: 4.5, end: 5, text: 'c' }, { start: 12, end: 13, text: 'd' }];
   const p = W.placeVoice(groups, [2.4, 4, 1, 1], 20);
   assert.strictEqual(p[0].at, 0);
@@ -291,7 +291,7 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   const p0 = view.job.parts[0];
   const dur0 = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4]).toString());
   assert.ok(Math.abs(dur0 - (p0.end - p0.start)) < 0.6, `p0.mp4 ${dur0}s, phần ${p0.end - p0.start}s`);
-  // Hai track riêng (giọng thuyết minh, nhạc nền) để trình duyệt chỉnh âm lượng: dài bằng phần, giọng là mono.
+  // Hai track riêng (giọng lồng tiếng, nhạc nền) để trình duyệt chỉnh âm lượng: dài bằng phần, giọng là mono.
   assert.ok(p0.voice && p0.bg);
   const voiceF = V.partPath(r.jobId, 0, 'voice');
   const bgF = V.partPath(r.jobId, 0, 'bg');

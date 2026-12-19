@@ -1,4 +1,4 @@
-/** Nhãn hiển thị cho Thuyết minh video. */
+/** Nhãn hiển thị cho Lồng tiếng video. */
 export const VIDEO_STATUS = {
   queued: ['Đang chờ', 'bg-slate-100 text-slate-700'],
   running: ['Đang xử lý', 'bg-blue-50 text-blue-700'],

@@ -12,7 +12,7 @@ function resumeJob(jobId) {
   return tx((d) => {
     const cur = d.prepare('SELECT status, content_purged_at, user_id, kind FROM jobs WHERE id = ?').get(jobId);
     if (!cur) return { error: 'Không tìm thấy', code: 404 };
-    // Thuyết minh video không có "Dịch tiếp": file gốc đã xoá khi job kết thúc.
+    // Lồng tiếng video không có "Dịch tiếp": file gốc đã xoá khi job kết thúc.
     if (cur.kind === 'video') return { error: 'Video không dịch tiếp được. Hãy tạo video mới.', code: 400 };
     if (!['out_of_credit', 'cancelled', 'failed'].includes(cur.status)) return { error: 'Job này không cần dịch tiếp', code: 400 };
     if (cur.content_purged_at) return { error: 'Tài liệu đã được xoá khỏi máy chủ. Hãy tải file lên để dịch lại.', code: 410 };

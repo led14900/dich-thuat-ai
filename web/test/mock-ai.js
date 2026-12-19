@@ -17,7 +17,7 @@ const DICT = { Contract: 'Hợp đồng', 'The Buyer shall pay': 'Bên Mua thanh
   Second: 'Đoạn', paragraph: 'thứ hai' };
 const tr = (t) => Object.entries(DICT).reduce((a, [k, v]) => a.split(k).join(v), t);
 
-// ── Thuyết minh video ──
+// ── Lồng tiếng video ──
 // Chép lời: mỗi câu 4 từ × 0,35 giây rồi nghỉ 1 giây, phủ hết độ dài file (đo bằng ffprobe).
 function transcription(raw, contentType) {
   const boundary = (contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/) || [])[1] || (contentType.match(/boundary=([^;]+)/) || [])[1];

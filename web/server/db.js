@@ -156,7 +156,7 @@ const DEFAULT_SETTINGS = {
   cabin_tab_pipeline: 'subtitle',
   cabin_transcribe_model: 'google/gemini-transcribe-live-1',
   cabin_text_model: 'google/gemini-3.5-flash-lite',
-  // Thuyết minh video (docs/video/THIET-KE.md). Giá USD / 1 triệu token; âm thanh tính 25 token mỗi giây.
+  // Lồng tiếng video (docs/video/THIET-KE.md). Giá USD / 1 triệu token; âm thanh tính 25 token mỗi giây.
   video_max_minutes: '120',
   video_max_upload_mb: '500',
   video_part_seconds: '300',
@@ -323,7 +323,7 @@ function migrate(db) {
     db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('bonus_5_applied', '1')").run();
   }
 
-  // Thuyết minh video: job là dòng jobs kind='video'; thông tin riêng và kết quả từng phần ở hai bảng phụ.
+  // Lồng tiếng video: job là dòng jobs kind='video'; thông tin riêng và kết quả từng phần ở hai bảng phụ.
   // Kết quả (cues_json, file phần) chỉ giữ tới khi trình duyệt ack hoặc quá video_result_ttl_hours (retention.purgeJob).
   db.exec(`CREATE TABLE IF NOT EXISTS video_jobs (
     job_id        INTEGER PRIMARY KEY REFERENCES jobs(id),
@@ -363,7 +363,7 @@ function migrate(db) {
   // Tách nhạc nền (Demucs) khi ghép giọng AI: giữ nhạc/tiếng động, bỏ giọng gốc.
   const vjCols = db.prepare('PRAGMA table_info(video_jobs)').all().map(c => c.name);
   if (!vjCols.includes('separate')) db.exec('ALTER TABLE video_jobs ADD COLUMN separate INTEGER NOT NULL DEFAULT 0');
-  // Giọng AI: thêm hai track riêng (giọng thuyết minh, nhạc nền/tiếng gốc) để trình duyệt tự chỉnh âm lượng từng track.
+  // Giọng AI: thêm hai track riêng (giọng lồng tiếng, nhạc nền/tiếng gốc) để trình duyệt tự chỉnh âm lượng từng track.
   const vpCols = db.prepare('PRAGMA table_info(video_parts)').all().map(c => c.name);
   if (!vjCols.includes('tts_engine')) db.exec('ALTER TABLE video_jobs ADD COLUMN tts_engine TEXT');
   // Tiến độ trong bước đang chạy của một phần (đọc giọng: số câu đã đọc / tổng).

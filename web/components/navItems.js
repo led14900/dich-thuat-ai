@@ -4,7 +4,7 @@ import { IconTranslate, IconWallet, IconShield, IconFile, IconVideo, IconMic, Ic
 export const MAIN_NAV = [
   { href: '/app', label: 'Dịch', Icon: IconTranslate, match: (p) => p === '/app' || p.startsWith('/app/jobs') },
   { href: '/app/cabin', label: 'Cabin', Icon: IconMic, match: (p) => p.startsWith('/app/cabin') },
-  { href: '/app/video', label: 'Thuyết minh', Icon: IconVideo, match: (p) => p.startsWith('/app/video') },
+  { href: '/app/video', label: 'Lồng tiếng', Icon: IconVideo, match: (p) => p.startsWith('/app/video') },
 ];
 
 /** Mục tài khoản: gom vào menu "Tài khoản" (bản dịch đã lưu, credit, cài đặt, quản trị) ở cả hai giao diện. */

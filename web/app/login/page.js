@@ -10,7 +10,7 @@ import LoginButtons from './LoginButtons';
 export const dynamic = 'force-dynamic';
 
 // Mô tả chia sẻ theo cấu hình thưởng hiện hành: admin tắt thưởng đăng ký thì không quảng bá credit dịch thử.
-const description = (bonus) => `Đăng nhập ${BRAND} bằng Gmail để dịch PDF, Word, ảnh chụp bằng AI.`
+const description = (bonus) => `Đăng nhập ${BRAND} bằng Gmail để dịch tài liệu, phiên dịch trực tiếp và lồng tiếng video bằng AI.`
   + (bonus > 0 ? ' Tài khoản mới có credit dịch thử, không cần thẻ.' : ' Trả theo lượng dùng, không thuê bao.');
 
 // Mã lỗi next-auth gửi về /login?error=... Câu chữ dành cho người dùng; chi tiết cấu hình xem ở log máy chủ.
@@ -43,10 +43,10 @@ export function generateMetadata() {
 }
 
 const BENEFITS = [
-  'PDF (cả bản scan), Word, ảnh chụp, văn bản dán vào',
-  'Giữ tiêu đề, bảng, danh sách trong file Word',
-  'Song ngữ 2 cột, xen kẽ hoặc chỉ bản dịch',
-  'Trả theo token, không thuê bao',
+  'Dịch tài liệu: PDF (cả bản scan), Word, ảnh; giữ bảng, tiêu đề, song ngữ 2 cột',
+  'Dịch Cabin: phiên dịch trực tiếp khi họp, gọi video, xem livestream',
+  'Lồng tiếng video: phụ đề và giọng đọc bản dịch cho video YouTube hoặc file của bạn',
+  'Một số dư credit cho cả ba, trả theo mức dùng, không thuê bao',
 ];
 
 export default async function LoginPage({ searchParams }) {
@@ -61,14 +61,14 @@ export default async function LoginPage({ searchParams }) {
   return (
     <main className="wrap grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-16">
       <section className="order-2 md:order-1">
-        <p className="text-2xl font-bold">Dịch tài liệu bằng AI, giữ nguyên định dạng</p>
+        <p className="text-2xl font-bold">Dịch tài liệu, giọng nói và video bằng AI</p>
         <ul className="mt-5 space-y-3 text-muted">
           {BENEFITS.map(b => (
             <li key={b} className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-accent" />{b}</li>
           ))}
         </ul>
         <p className="mt-6 text-sm text-muted">
-          Xem <Link href="/#bang-gia" className="font-medium text-accent-dark underline">bảng giá theo model</Link> hoặc{' '}
+          Xem <Link href="/#bang-gia" className="font-medium text-accent-dark underline">bảng giá</Link> hoặc{' '}
           <Link href="/#hoi-dap" className="font-medium text-accent-dark underline">câu hỏi thường gặp</Link>.
         </p>
       </section>
@@ -78,7 +78,7 @@ export default async function LoginPage({ searchParams }) {
         <h1 className="mt-4 text-2xl font-bold">Đăng nhập {BRAND}</h1>
         <p className="mt-2 text-sm text-muted">
           Dùng Gmail, không cần mật khẩu riêng.
-          {bonus > 0 && <> Tài khoản mới có <b className="text-accent-dark">{bonus.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} credit</b> dịch thử.</>}
+          {bonus > 0 && <> Tài khoản mới có <b className="text-accent-dark">{bonus.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} credit</b> dùng thử.</>}
         </p>
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">

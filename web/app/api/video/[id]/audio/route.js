@@ -4,8 +4,8 @@ import { getVideoJobForUser, mediaResponse } from '@/server/video';
 export const dynamic = 'force-dynamic';
 
 /**
- * Âm thanh thuyết minh .m4a (giọng AI) của phần ?part=n (mốc từ 0). Có Range.
- * ?track=voice: chỉ giọng thuyết minh; ?track=bg: nhạc nền/tiếng gốc (trình duyệt tự trộn để chỉnh âm lượng).
+ * Âm thanh lồng tiếng .m4a (giọng AI) của phần ?part=n (mốc từ 0). Có Range.
+ * ?track=voice: chỉ giọng lồng tiếng; ?track=bg: nhạc nền/tiếng gốc (trình duyệt tự trộn để chỉnh âm lượng).
  */
 export const GET = handler(async (req, { params }) => {
   const u = await requireUser();

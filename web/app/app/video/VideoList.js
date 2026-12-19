@@ -76,7 +76,7 @@ export default function VideoList({ userId }) {
     const name = titleOf(j);
     const msg = offline
       ? `Xoá bản lưu "${name}" trên máy này?\n\nĐang mất kết nối: video trên máy chủ chưa bị xoá, sẽ hiện lại khi có mạng.`
-      : `Xoá "${name}"?\n\nPhụ đề và file thuyết minh đã lưu trên trình duyệt này sẽ bị xoá. Lịch sử credit vẫn giữ.`;
+      : `Xoá "${name}"?\n\nPhụ đề và file lồng tiếng đã lưu trên trình duyệt này sẽ bị xoá. Lịch sử credit vẫn giữ.`;
     if (clearing || busyIds.has(j.id) || !confirm(msg)) return;
     setBusyIds((s) => new Set(s).add(j.id));
     try {
@@ -90,7 +90,7 @@ export default function VideoList({ userId }) {
   }
 
   async function removeAll() {
-    if (clearing || busyIds.size || !confirm('Xoá hết video đã xong?\n\nPhụ đề và file thuyết minh đã lưu trên trình duyệt này sẽ bị xoá. Video đang xử lý vẫn giữ. Lịch sử credit vẫn giữ.')) return;
+    if (clearing || busyIds.size || !confirm('Xoá hết video đã xong?\n\nPhụ đề và file lồng tiếng đã lưu trên trình duyệt này sẽ bị xoá. Video đang xử lý vẫn giữ. Lịch sử credit vẫn giữ.')) return;
     setClearing(true);
     try {
       const r = await deleteAllVideoJobs(userId);

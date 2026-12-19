@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 const MAX_SEC = 8;
 const MIN_SEC = 3;
 const RATE = 24000;
-const SAMPLE_TEXT = 'Xin chào, mình đang thử giọng đọc thuyết minh. Hôm nay trời đẹp, mình đọc chậm rãi và rõ ràng từng chữ.';
+const SAMPLE_TEXT = 'Xin chào, mình đang thử giọng lồng tiếng. Hôm nay trời đẹp, mình đọc chậm rãi và rõ ràng từng chữ.';
 
 /** AudioBuffer → WAV 16-bit mono 24 kHz, cắt tối đa 8 giây. */
 async function toWav(buf) {
@@ -152,7 +152,7 @@ export default function VoiceClip({ uid, value, onChange, consent, onConsent }) 
       <label className="mt-3 flex cursor-pointer items-start gap-3">
         <input id={`${uid}-consent`} type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={consent} onChange={(e) => onConsent(e.target.checked)} />
         <span className="text-xs">
-          Tôi xác nhận đây là giọng của chính tôi, dùng để đọc thuyết minh video của tôi.
+          Tôi xác nhận đây là giọng của chính tôi, dùng để lồng tiếng video của tôi.
           <span className="block text-muted">Đoạn ghi âm chỉ dùng cho video này và bị xoá khỏi máy chủ khi video xử lý xong.</span>
         </span>
       </label>

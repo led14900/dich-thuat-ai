@@ -48,7 +48,7 @@ const FEATURES = [
 const TOOLS = [
   { href: '/app', Icon: IconFile, title: 'Dịch tài liệu', desc: 'PDF, Word, ảnh scan' },
   { href: '/app/cabin', Icon: IconMic, title: 'Dịch Cabin', desc: 'Họp, gọi video trực tiếp' },
-  { href: '/app/video', Icon: IconVideo, title: 'Thuyết minh video', desc: 'YouTube, file video' },
+  { href: '/app/video', Icon: IconVideo, title: 'Lồng tiếng video', desc: 'YouTube, file video' },
 ];
 
 /** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
@@ -58,15 +58,15 @@ function buildFaq({ vnd, market, ttl, video }) {
     ['Dịch tài liệu nhận file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
     ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
-    ['Có dịch được video không?', 'Có, ở mục Thuyết minh video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng thuyết minh. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
-    ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
-      'Khi xem, bạn chỉnh riêng âm lượng tiếng gốc và giọng thuyết minh. Chọn Giọng AI hoặc giọng Việt thì tải được file đã ghép giọng (.mp4, .m4a).',
+    ['Có dịch được video không?', 'Có, ở mục Lồng tiếng video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng lồng tiếng. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
+    ['Lồng tiếng video nghe có giống phim không?', [
+      'Khi xem, bạn chỉnh riêng âm lượng tiếng gốc và giọng lồng tiếng. Chọn Giọng AI hoặc giọng Việt thì tải được file đã ghép giọng (.mp4, .m4a).',
       video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
       video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt - VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
-      video.clone ? ' Bạn cũng có thể ghi âm 8 giây để thuyết minh bằng chính giọng mình.' : '',
+      video.clone ? ' Bạn cũng có thể ghi âm 8 giây để lồng tiếng bằng chính giọng mình.' : '',
     ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
-    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Dịch tài liệu trừ theo token thật của từng trang: (token vào × giá vào + token ra × giá ra) / 1.000.000. Dịch Cabin tính theo phút phiên chạy. Thuyết minh video báo giá theo độ dài trước khi làm, trừ theo từng phần đã xong. Không thuê bao.'],
+    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Dịch tài liệu trừ theo token thật của từng trang: (token vào × giá vào + token ra × giá ra) / 1.000.000. Dịch Cabin tính theo phút phiên chạy. Lồng tiếng video báo giá theo độ dài trước khi làm, trừ theo từng phần đã xong. Không thuê bao.'],
     ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
     ['Tài liệu, video có bị lưu trên máy chủ không?', `Không lâu. Lời nói ở Dịch Cabin không lưu trên máy chủ. Video và âm thanh tải lên chỉ nằm trên máy chủ trong lúc xử lý; kết quả từng phần xoá ngay khi trình duyệt của bạn đã lưu, hoặc sau vài giờ nếu không ai lấy. Với tài liệu, file gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa ${ttl} giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bản đã lưu trong trình duyệt bạn tự xoá được bất cứ lúc nào.`],
@@ -78,10 +78,10 @@ const bonusText = (bonus) => (bonus / 1e6).toLocaleString('vi-VN', { maximumFrac
 const steps = (bonus) => [
   ['1', 'Đăng nhập Gmail', bonus > 0 ? `Tặng ngay ${bonusText(bonus)} credit để dùng thử cả ba công cụ.` : 'Không cần mật khẩu riêng.'],
   ['2', 'Chọn việc cần dịch', 'Tải file lên, bật micro hoặc chia sẻ âm thanh tab, hay dán link YouTube.'],
-  ['3', 'Nhận kết quả', 'File Word đã dịch, phụ đề trực tiếp, hoặc video có phụ đề và giọng thuyết minh.'],
+  ['3', 'Nhận kết quả', 'File Word đã dịch, phụ đề trực tiếp, hoặc video có phụ đề và giọng lồng tiếng.'],
 ];
 
-/** Giá ước tính 10 phút video theo kiểu giọng; null khi thuyết minh video đang tạm dừng. */
+/** Giá ước tính 10 phút video theo kiểu giọng; null khi lồng tiếng video đang tạm dừng. */
 function videoPrices(vieneu) {
   try {
     const d = 600;
@@ -130,7 +130,7 @@ export default async function Home() {
               Dịch bằng AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
-              Một tài khoản, ba công cụ: dịch file giữ nguyên định dạng, phiên dịch trực tiếp khi họp, thuyết minh video YouTube.
+              Một tài khoản, ba công cụ: dịch file giữ nguyên định dạng, phiên dịch trực tiếp khi họp, lồng tiếng video YouTube.
               Trả theo mức dùng, không thuê bao.
             </p>
             <ul className="mt-6 grid gap-2 sm:grid-cols-3">
@@ -243,7 +243,7 @@ export default async function Home() {
             <p className="mt-3 text-sm text-muted">Chỉ tính thời gian phiên đang chạy. Dừng lúc nào thì thôi tính lúc đó.</p>
           </div>
           <div style={{ '--d': '200ms' }} className="reveal card flex flex-col p-5">
-            <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Thuyết minh video</div>
+            <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Lồng tiếng video</div>
             {vp ? (
               <>
                 <p className="mt-3 text-2xl font-bold text-accent-dark">~{price(vp.subs)}</p>
@@ -308,7 +308,7 @@ export default async function Home() {
             {FAQ.map(([q, a], k) => (
               <details key={q} style={{ '--d': `${k * 60}ms` }} className="reveal group py-5">
                 {/* Safari không ẩn tam giác mặc định chỉ bằng list-none: ẩn thêm ::-webkit-details-marker. */}
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
                   {q}<span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-accent-deep transition duration-300 group-open:rotate-45 group-open:bg-accent-dark group-open:text-white group-hover:scale-110">+</span>
                 </summary>
                 <p className="faq-a mt-3 text-muted">{a}</p>
@@ -352,7 +352,7 @@ function jsonLd(FAQ, bonus) {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: 'vi',
-      description: 'Dịch tài liệu PDF, Word, ảnh giữ nguyên định dạng; phiên dịch giọng nói trực tiếp; thuyết minh video YouTube có phụ đề và giọng đọc. Trả theo mức dùng.',
+      description: 'Dịch tài liệu PDF, Word, ảnh giữ nguyên định dạng; phiên dịch giọng nói trực tiếp; lồng tiếng video YouTube có phụ đề và giọng đọc. Trả theo mức dùng.',
       // Chỉ khai báo giá 0 khi thật sự có credit dùng thử miễn phí; dịch vụ còn lại tính theo lượng dùng.
       ...(bonus > 0 ? { offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Đăng ký miễn phí, tặng credit dùng thử; sau đó trả theo lượng dùng, không thuê bao' } } : {}),
     },

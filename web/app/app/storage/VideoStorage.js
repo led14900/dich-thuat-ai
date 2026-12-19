@@ -7,7 +7,7 @@ import { videoTitle, sizeLabel } from '@/components/video/labels';
 import { clock } from '@/components/video/subtitles';
 import { Spinner } from '@/components/Icons';
 
-/** Video thuyết minh lưu trong trình duyệt (IndexedDB riêng): dung lượng từng video, mở, xoá. */
+/** Video lồng tiếng lưu trong trình duyệt (IndexedDB riêng): dung lượng từng video, mở, xoá. */
 export default function VideoStorage({ userId, langLabels = {}, onChange }) {
   const [videos, setVideos] = useState(null);
   const [busy, setBusy] = useState(null); // id video đang xoá, hoặc 'all'
@@ -24,7 +24,7 @@ export default function VideoStorage({ userId, langLabels = {}, onChange }) {
   const dropServer = (id) => deleteVideoJob(id).then(() => true, (e) => e?.status === 400 || e?.status === 404);
 
   async function removeOne(v) {
-    if (!confirm(`Xoá video "${videoTitle(v)}" khỏi trình duyệt này? Phụ đề và file thuyết minh đã lưu sẽ mất. Bản tạm trên máy chủ (nếu còn) cũng bị xoá.`)) return;
+    if (!confirm(`Xoá video "${videoTitle(v)}" khỏi trình duyệt này? Phụ đề và file lồng tiếng đã lưu sẽ mất. Bản tạm trên máy chủ (nếu còn) cũng bị xoá.`)) return;
     setBusy(v.id); setErr('');
     try {
       const ok = await dropServer(v.id);
@@ -57,7 +57,7 @@ export default function VideoStorage({ userId, langLabels = {}, onChange }) {
     <section className="mt-8" aria-labelledby="vid-h">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="vid-h" className="text-lg font-bold">Video thuyết minh</h2>
+          <h2 id="vid-h" className="text-lg font-bold">Video lồng tiếng</h2>
           <p className="text-sm text-muted">{videos ? `${videos.length} video · ${sizeLabel(total)}` : 'Đang đọc…'}</p>
         </div>
         <button onClick={removeAll} disabled={busy !== null || !videos?.length} className="btn-ghost text-red-700 disabled:opacity-50">{busy === 'all' && <Spinner />} Xoá toàn bộ video</button>
@@ -69,14 +69,14 @@ export default function VideoStorage({ userId, langLabels = {}, onChange }) {
         {videos?.length === 0 && (
           <div className="p-6 text-center text-sm text-muted">
             <p>Trình duyệt này chưa lưu video nào.</p>
-            <Link href="/app/video" className="btn-primary mt-4">Thuyết minh video</Link>
+            <Link href="/app/video" className="btn-primary mt-4">Lồng tiếng video</Link>
           </div>
         )}
         {videos?.length > 0 && (
           <ul className="divide-y divide-line">
             {videos.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <Link href={`/app/video/${v.id}`} className="block truncate font-medium hover:text-accent-dark">{videoTitle(v)}</Link>
                   <div className="text-xs text-muted">{[langLabels[v.target_lang] || v.target_lang, v.duration_sec ? clock(v.duration_sec) : null, `${v.cues} câu`, v.complete ? null : 'chưa lưu đủ'].filter(Boolean).join(' · ')}</div>
                 </div>

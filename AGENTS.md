@@ -8,7 +8,7 @@ Quy ước cho agent lập trình. Chi tiết cấu hình, vận hành, triển 
   - `server/`: SQLite `db.js`, `billing.js` (credit, sổ cái), `ingest.js`, `retention.js`, `payments.js` (SePay); `server/cabin/` relay WebSocket Live.
   - `server.js`: Next + WebSocket `/api/cabin/ws` chung cổng; chạy bằng `node server.js`, không `next start`.
   - `worker/index.js`: dịch tài liệu nền (đọc trang PDF/ảnh bằng model vision → Markdown → dịch → Word).
-  - Thuyết minh video (`docs/video/THIET-KE.md`): `server/video.js`, `worker/video.js` (job `kind='video'`, chia phần,
+  - Lồng tiếng video (`docs/video/THIET-KE.md`): `server/video.js`, `worker/video.js` (job `kind='video'`, chia phần,
     ffmpeg + yt-dlp), `app/api/video/*`. Tách khỏi Dịch Cabin. Máy chủ chỉ giữ kết quả tới khi trình duyệt ack.
   - `test/`: `node --test`; mock `mock-ai.js` (chat), `mock-live-upstream.js` (Live).
 - `lib/` — thư viện dịch dùng chung với app desktop. Web chỉ dùng `providers/{openai-compatible,base-provider,translate-utils}.js`, `extract-prompt.js`, `prompt-templates.js`, `docx-generator.js`, `markdown-parser.js`, `docx-math.js`, `markdown-two-column.js`. Giữ CommonJS, không `require('electron')` ở đường code web chạy tới.

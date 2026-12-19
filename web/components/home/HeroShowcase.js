@@ -3,14 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import LiveDemo from './LiveDemo';
 
 /**
- * Khung minh hoạ đầu trang chủ: luân phiên ba công cụ (dịch tài liệu → Dịch Cabin → thuyết minh video).
+ * Khung minh hoạ đầu trang chủ: luân phiên ba công cụ (dịch tài liệu → Dịch Cabin → lồng tiếng video).
  * Chỉ là hoạt cảnh, không gọi máy chủ. Bấm nút phía trên để xem công cụ khác (dừng tự chuyển).
  * Giảm chuyển động: hiện luôn nội dung đầy đủ, không tự chuyển. Khuất màn hình hoặc tab ẩn: dừng hẹn giờ.
  */
 const SCENES = [
   { key: 'doc', label: 'Tài liệu' },
   { key: 'cabin', label: 'Dịch Cabin' },
-  { key: 'video', label: 'Thuyết minh' },
+  { key: 'video', label: 'Lồng tiếng' },
 ];
 
 const CABIN = [
@@ -126,13 +126,13 @@ function CabinScene({ reduce, paused, onDone }) {
   );
 }
 
-/** Thuyết minh video: khung phát có phụ đề bản dịch, các phần làm cuốn chiếu, chỉnh riêng âm lượng. */
+/** Lồng tiếng video: khung phát có phụ đề bản dịch, các phần làm cuốn chiếu, chỉnh riêng âm lượng. */
 function VideoScene({ reduce, paused, onDone }) {
   const { k, n } = useLines(VIDEO, { reduce, paused, onDone });
   const [src, dst] = VIDEO[k];
   return (
-    <div role="figure" aria-label="Minh hoạ thuyết minh video: phụ đề và giọng đọc bản dịch">
-      <Bar title="youtube.com/watch?v=… → Tiếng Việt · Giọng AI" status={k < VIDEO.length - 1 || n < dst.length ? 'Đang thuyết minh' : 'Phần 1 đã xong'} live={k < VIDEO.length - 1 || n < dst.length} />
+    <div role="figure" aria-label="Minh hoạ lồng tiếng video: phụ đề và giọng đọc bản dịch">
+      <Bar title="youtube.com/watch?v=… → Tiếng Việt · Giọng AI" status={k < VIDEO.length - 1 || n < dst.length ? 'Đang lồng tiếng' : 'Phần 1 đã xong'} live={k < VIDEO.length - 1 || n < dst.length} />
       <div className="flex min-h-[15rem] flex-1 flex-col gap-3 p-3 sm:p-4">
         <div className="relative grid min-h-32 flex-1 place-items-center overflow-hidden rounded-lg pb-12 bg-gradient-to-br from-ink via-[#123a63] to-[#0e6f6c]">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15 ring-1 ring-white/30" aria-hidden>
@@ -150,7 +150,7 @@ function VideoScene({ reduce, paused, onDone }) {
           <span className="h-1.5 flex-1 rounded-full bg-line" />
         </div>
         <div className="grid grid-cols-2 gap-3 text-[11px] text-muted sm:text-xs" aria-hidden>
-          {[['Thuyết minh', 80], ['Nhạc nền', 30]].map(([t, v]) => (
+          {[['Lồng tiếng', 80], ['Nhạc nền', 30]].map(([t, v]) => (
             <div key={t}>
               <div className="flex justify-between"><span>{t}</span><span className="tabular-nums text-ink">{v}%</span></div>
               <div className="mt-1 h-1 rounded-full bg-line"><div className="relative h-full rounded-full bg-accent" style={{ width: `${v}%` }}><span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-accent shadow" /></div></div>
