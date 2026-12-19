@@ -9,6 +9,10 @@ if [ "$(id -u)" = "0" ]; then
   if [ "$(stat -c %U "$DIR")" != "node" ] || [ -n "$(find "$DIR" ! -user node -print -quit 2>/dev/null)" ]; then
     chown -R node:node "$DIR"
   fi
+  # YouTube đổi cách chặn thường xuyên: YTDLP_AUTO_UPDATE=1 thì cập nhật yt-dlp mỗi lần khởi động (lỗi mạng thì bỏ qua).
+  if [ "${YTDLP_AUTO_UPDATE:-0}" = "1" ] && command -v yt-dlp >/dev/null 2>&1; then
+    timeout 60 yt-dlp -U >/dev/null 2>&1 || echo "Không cập nhật được yt-dlp, dùng bản hiện có."
+  fi
   exec setpriv --reuid=node --regid=node --init-groups -- "$@"
 fi
 exec "$@"

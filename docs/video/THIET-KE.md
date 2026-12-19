@@ -1,5 +1,25 @@
 # Thuyết minh video — thiết kế (12/2026)
 
+## Thay đổi so với hợp đồng (phía máy chủ, 19/12/2026)
+Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
+- `GET /api/video?page=&size=` → `{ jobs, total, page, size, active, viewer_id }`; mỗi phần tử cùng dạng `job` của
+  `GET /api/video/:id` (có `parts`, không có `cues`).
+- `job` thêm: `ai_voice`, `used_captions` (dùng phụ đề sẵn của YouTube), `purged` (máy chủ đã xoá mọi kết quả),
+  `parts_done`, `parts[].acked`; `source` của file thêm `hasVideo`. `error` của job `done` là cảnh báo (VD có phần lỗi).
+  Trạng thái `out_of_credit` của bảng jobs trả ra là `failed` (kèm `error` giải thích); `cancelled` trả ra `canceled`.
+- `cue.i` = `part × 10000 + thứ tự trong phần` (duy nhất trong job, các phần làm song song nên không đánh số liên tục);
+  sắp theo `start` để hiển thị.
+- `ready_until`: hết dãy phần liên tục đã xong; job đã kết thúc (`done`) thì bằng `duration_sec` (phần lỗi không có phụ đề).
+- `files.audio`/`files.video`: lấy được file trọn bộ — file đã nối còn trên máy chủ, hoặc mọi phần xong và file phần chưa bị
+  ack (máy chủ nối khi được gọi). Sau khi ack phần / quá hạn thì `false`.
+- `audio`/`media`: thêm `&download=1` để có tên file tải về. 404 = file phần không có/đã xoá; 410 = máy chủ đã xoá mọi kết quả;
+  409 = chưa đủ phần để nối file trọn bộ.
+- `POST /api/video` trả thêm mã lỗi 413 (file quá lớn), 503 (máy chủ thiếu yt-dlp / model dịch chưa cấu hình).
+  `sourceLang` nhận `auto`, mã ISO (`en`, `zh`, `zh-Hant`…) hoặc tên trong LANGUAGES; lưu dạng mã.
+- `GET /api/video/estimate` nhận thêm `sourceLang` (để biết có phụ đề sẵn không); trả thêm `maxMinutes`, `isLive`.
+- `POST /api/video/export`: `mode` nhận `translated` | `source` | `bilingual`.
+- `POST /api/video/:id/cancel` trả `{ ok, status }` với `status` theo cùng cách đặt tên (`canceled`).
+
 Tính năng mới của Dịch AI: dán link YouTube hoặc tải video/âm thanh lên → máy chủ chép lời có mốc thời gian
 → dịch từng câu → trả phụ đề bản dịch, giọng thuyết minh, và video đã ghép tiếng thuyết minh.
 **Tính năng riêng, tách hẳn khỏi Dịch Cabin**: trang riêng `/app/video`, mục menu riêng, tính tiền theo độ dài video,

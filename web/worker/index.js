@@ -705,6 +705,10 @@ async function runJob(job) {
   }
 }
 
+function runVideo(job) {
+  return require('./video').runVideoJob(job, { isStopping: () => stopping, log });
+}
+
 /**
  * Nhận một job queued. Hệ thống chỉ chạy MỘT tiến trình worker (lúc khởi động worker đưa mọi job
  * "running" về hàng đợi, nên hai worker sẽ giành job của nhau).
@@ -768,7 +772,8 @@ async function main() {
           const job = claimJob();
           if (!job) break;
           running++;
-          runJob(job)
+          // Thuyết minh video có quy trình riêng (worker/video.js); tài liệu giữ nguyên runJob.
+          (job.kind === 'video' ? runVideo(job) : runJob(job))
             .catch((e) => log(`job #${job.id} lỗi ngoài dự kiến:`, e))
             .finally(() => { running--; });
         }

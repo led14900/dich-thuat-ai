@@ -19,20 +19,21 @@ export const GET = handler(async (req) => {
   // 50 tài liệu mới nhất (trừ những cái người dùng đã xoá khỏi danh sách), CỘNG mọi job đang chờ/đang dịch
   // và mọi bản dịch máy chủ còn giữ chờ trình duyệt tải về: job cũ vừa "Dịch tiếp" hay kết quả chưa lưu
   // không bị đẩy ra khỏi danh sách (giữ id cũ nên có thể nằm ngoài 50 cái mới nhất).
-  const nth = db.prepare('SELECT id FROM jobs WHERE user_id = ? AND hidden_at IS NULL ORDER BY id DESC LIMIT 1 OFFSET ?')
+  // Job thuyết minh video có danh sách riêng (/api/video).
+  const nth = db.prepare("SELECT id FROM jobs WHERE user_id = ? AND hidden_at IS NULL AND kind != 'video' ORDER BY id DESC LIMIT 1 OFFSET ?")
     .get(u.id, RECENT_MAX - 1);
   const minId = nth ? nth.id : 0;
-  const WHERE = `user_id = ? AND hidden_at IS NULL
+  const WHERE = `user_id = ? AND hidden_at IS NULL AND kind != 'video'
     AND (id >= ? OR status IN ('queued', 'running') OR content_purged_at IS NULL)`;
   const jobs = db.prepare(
     `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
        cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
      FROM jobs WHERE ${WHERE} ORDER BY id DESC LIMIT ? OFFSET ?`
   ).all(u.id, minId, size, offset);
-  const { count } = db.prepare('SELECT COUNT(*) AS count FROM jobs WHERE user_id = ? AND hidden_at IS NULL').get(u.id);
+  const { count } = db.prepare("SELECT COUNT(*) AS count FROM jobs WHERE user_id = ? AND hidden_at IS NULL AND kind != 'video'").get(u.id);
   const { total } = db.prepare(`SELECT COUNT(*) AS total FROM jobs WHERE ${WHERE}`).get(u.id, minId);
   // Có job đang chạy ở bất kỳ trang nào: giao diện cập nhật nhanh hơn.
-  const active = !!db.prepare("SELECT 1 FROM jobs WHERE user_id = ? AND status IN ('queued', 'running') LIMIT 1").get(u.id);
+  const active = !!db.prepare("SELECT 1 FROM jobs WHERE user_id = ? AND kind != 'video' AND status IN ('queued', 'running') LIMIT 1").get(u.id);
   // viewer_id: tab mở từ trước có thể đang hiện kho tài liệu (IndexedDB) của tài khoản khác nếu vừa đổi
   // tài khoản ở tab khác; JobList so mã này với chủ kho trước khi dùng danh sách.
   return json({ jobs, total, page, size, active, capped: count > total, viewer_id: u.id });

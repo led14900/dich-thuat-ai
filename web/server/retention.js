@@ -4,6 +4,8 @@
  *  - Bản dịch giữ tạm tới khi trình duyệt của chủ tài khoản tải về lưu vào IndexedDB
  *    (POST /api/jobs/[id]/purge) rồi xoá. Không ai mở lại thì xoá sau result_ttl_hours.
  *  - Job dừng giữa chừng (hết credit / huỷ / lỗi) giữ file gốc để "Dịch tiếp", cũng chỉ tới hạn đó.
+ *  - Thuyết minh video: phụ đề và file kết quả từng phần giữ tới khi trình duyệt ack (server/video.js ackPart)
+ *    hoặc tới hạn đó; file tải lên/tải từ YouTube và file trung gian xoá ngay khi worker xử lý xong.
  * Chỉ giữ thông tin tính tiền: tên file, số trang, token, credit.
  */
 const fs = require('fs');
@@ -41,6 +43,11 @@ function purgeJob(jobId) {
     d.prepare(
       `UPDATE job_units SET source_text = NULL, markdown = NULL, sections_json = NULL,
          live_text = NULL, live_stage = NULL, error = NULL WHERE job_id = ?`
+    ).run(jobId);
+    // Thuyết minh video: phụ đề từng phần; file phần/file trọn bộ nằm trong jobDir, xoá cùng thư mục bên dưới.
+    d.prepare(
+      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0,
+         acked_at = COALESCE(acked_at, datetime('now')) WHERE job_id = ?`
     ).run(jobId);
     return true;
   });

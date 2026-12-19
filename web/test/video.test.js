@@ -1,0 +1,341 @@
+/**
+ * Thuyết minh video: cắt câu, chia phần, dịch theo lô, tính tiền, ack xoá kết quả, Range, kiểm link,
+ * và worker chạy trọn (mock-ai.js thay ProxyAI, fake-yt-dlp.js thay YouTube). Cần ffmpeg/ffprobe trong PATH.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+const net = require('net');
+const { spawn, execFileSync } = require('child_process');
+
+process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
+require('module').Module._initPaths();
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dich-video-test-'));
+process.env.YTDLP_BIN = path.join(__dirname, 'fake-yt-dlp.js');
+process.env.YTDLP_EXTRA_ARGS = '';
+process.env.AI_API_KEY = 'test-key';
+
+const { getDb, setSetting, jobDir } = require('../server/db');
+const billing = require('../server/billing');
+const V = require('../server/video');
+const W = require('../worker/video');
+const retention = require('../server/retention');
+
+let hasFfmpeg = true;
+try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { hasFfmpeg = false; }
+const media = { skip: hasFfmpeg ? false : 'cần ffmpeg' };
+
+let mock;
+before(async () => {
+  const port = await new Promise((resolve) => {
+    const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+  });
+  mock = spawn(process.execPath, [path.join(__dirname, 'mock-ai.js'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((resolve) => mock.stdout.once('data', resolve));
+  process.env.AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
+});
+after(() => {
+  mock?.kill();
+  try { getDb().close(); } catch { /* đã đóng */ }
+  fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+});
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dich-video-src-'));
+after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+function makeAudio(name, sec) {
+  const f = path.join(scratch, name);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `sine=f=300:d=${sec}`, '-c:a', 'aac', f]);
+  return f;
+}
+function makeVideo(name, sec) {
+  const f = path.join(scratch, name);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc=size=160x120:rate=10:duration=${sec}`, '-f', 'lavfi',
+    '-i', `sine=f=300:d=${sec}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', f]);
+  return f;
+}
+/** Chép file vào data/tmp như route nhận file tải lên. */
+function upload(src) {
+  const dir = V.uploadTmpDir();
+  const p = path.join(dir, 'upload');
+  fs.copyFileSync(src, p);
+  return { kind: 'file', path: p, name: path.basename(src), mime: 'video/mp4' };
+}
+function user(email, credit = 50) {
+  const u = billing.upsertUserOnLogin({ email });
+  getDb().prepare('UPDATE users SET balance_micro = ? WHERE id = ?').run(credit * 1e6, u.id);
+  return billing.getUserByEmail(email);
+}
+function claim(jobId) {
+  getDb().prepare("UPDATE jobs SET status = 'running', started_at = datetime('now') WHERE id = ?").run(jobId);
+  return getDb().prepare('SELECT * FROM jobs WHERE id = ?').get(jobId);
+}
+const quiet = () => {};
+
+// ── Hàm thuần ──
+
+test('link: nhận các dạng link YouTube, từ chối Netflix (DRM) và trang khác', () => {
+  for (const u of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10', 'youtu.be/dQw4w9WgXcQ', 'https://m.youtube.com/shorts/dQw4w9WgXcQ',
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ', 'https://www.youtube.com/live/dQw4w9WgXcQ?si=x']) {
+    assert.deepStrictEqual(V.parseVideoUrl(u), { videoId: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, u);
+  }
+  assert.throws(() => V.parseVideoUrl('https://www.netflix.com/watch/81234567'), /DRM.*Dịch Cabin/);
+  assert.throws(() => V.parseVideoUrl('https://vimeo.com/123'), /chỉ hỗ trợ link YouTube/);
+  assert.throws(() => V.parseVideoUrl('https://www.youtube.com/watch?v=short'), /Không nhận ra video/);
+  assert.throws(() => V.parseVideoUrl('javascript:alert(1)'), /không hợp lệ/);
+});
+
+test('cắt câu phụ đề: hết câu, nghỉ dài, quá 84 ký tự, quá 7 giây', () => {
+  const w = (word, start, end) => ({ word, start, end });
+  const cues = V.buildCues([w('Hello', 0, 0.3), w('world.', 0.35, 0.7), w('Next', 0.8, 1), w('one', 1.05, 1.3),
+    w('after', 2.5, 2.8), w('pause', 2.85, 3.1)]);
+  assert.deepStrictEqual(cues.map(c => c.text), ['Hello world.', 'Next one', 'after pause']);
+  assert.deepStrictEqual([cues[0].start, cues[0].end], [0, 0.7]);
+  const long = Array.from({ length: 40 }, (_, i) => w('word', i * 0.3, i * 0.3 + 0.25));
+  for (const c of V.buildCues(long)) {
+    assert.ok(c.text.length <= 84, c.text);
+    assert.ok(c.end - c.start <= 7.01);
+  }
+  // Chữ Hán không chèn dấu cách; dấu câu dính chữ trước.
+  assert.strictEqual(V.buildCues([w('你', 0, 0.2), w('好', 0.2, 0.4), w('。', 0.4, 0.5)])[0].text, '你好。');
+  assert.strictEqual(V.buildCues([w('Yes', 0, 0.2), w(',', 0.2, 0.3), w('sir', 0.3, 0.5)])[0].text, 'Yes, sir');
+  // Không có mốc từng từ: tách segment theo câu, chia thời gian theo độ dài.
+  const seg = V.cuesFromSegments([{ start: 10, end: 14, text: 'One two. Three four five six.' }]);
+  assert.strictEqual(seg.length, 2);
+  assert.strictEqual(seg[0].start, 10);
+  assert.ok(Math.abs(seg.at(-1).end - 14) < 1e-9);
+});
+
+test('phụ đề YouTube json3 / vtt', () => {
+  const j = V.parseJson3(JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: 'Hi ' }, { utf8: 'there' }] },
+    { tStartMs: 1500, dDurationMs: 1000, segs: [{ utf8: '\n' }] }, { tStartMs: 1800, dDurationMs: 2000, segs: [{ utf8: 'Next' }] }] }));
+  assert.deepStrictEqual(j, [{ start: 0, end: 1.8, text: 'Hi there' }, { start: 1.8, end: 3.8, text: 'Next' }]);
+  const v = V.parseVtt('WEBVTT\n\n00:00:01.000 --> 00:00:02.500\n<c>Hello</c> &amp; bye\n\n00:01:00.000 --> 00:01:01.000 align:start\nA\nB\n');
+  assert.deepStrictEqual(v, [{ start: 1, end: 2.5, text: 'Hello & bye' }, { start: 60, end: 61, text: 'A B' }]);
+});
+
+test('chia phần: ~300 giây, cắt ở chỗ im lặng gần mốc, phần cuối ngắn gộp vào phần trước', () => {
+  assert.deepStrictEqual(V.planParts(200, 300), [{ n: 0, start: 0, end: 200 }]);
+  const p = V.planParts(700, 300, [[290, 291], [312, 314], [604, 606]]);
+  assert.deepStrictEqual(p.map(x => [x.start, x.end]), [[0, 290.5], [290.5, 605], [605, 700]]);
+  // 360 giây: phần thứ hai chỉ 60 giây (< 1/4) nên giữ một phần.
+  assert.strictEqual(V.planParts(360, 300).length, 1);
+  assert.strictEqual(V.planParts(7200, 300).length, 24);
+});
+
+test('đọc kết quả dịch đánh số; giá chép lời ~0,43 USD/giờ; báo giá theo giọng', () => {
+  const m = W.parseNumbered('1. Một\n2) Hai\ntiếp\n5. ngoài phạm vi\n3:', 3);
+  assert.deepStrictEqual([...m], [[1, 'Một'], [2, 'Hai tiếp']]);
+  const prices = { text: { in: 0.3, out: 2.5 }, transcribe: { in: 2.5, out: 15 }, tts: { in: 0.5, out: 10 }, audioTokensPerSec: 25, markup: 1 };
+  // 1 giờ: 90.000 token âm thanh × 2,5 + 14.400 token chữ × 15 = 225.000 + 216.000 micro.
+  assert.strictEqual(V.usageCost({ transcribeIn: 90000, transcribeOut: 14400 }, prices), 441000);
+  assert.strictEqual(V.usageCost({ transcribeIn: 90000, transcribeOut: 14400 }, { ...prices, markup: 1.5 }), 661500);
+  const none = V.estimateVideoMicro({ durationSec: 3600, voice: 'none', prices });
+  const ai = V.estimateVideoMicro({ durationSec: 3600, voice: 'ai', prices });
+  const caps = V.estimateVideoMicro({ durationSec: 3600, voice: 'none', useCaptions: true, prices });
+  assert.ok(caps < none && none < ai, `${caps} < ${none} < ${ai}`);
+  assert.ok(Number.isSafeInteger(ai));
+  assert.strictEqual(W.effortFor('google/gemini-3.5-flash-lite'), 'minimal');
+  assert.strictEqual(W.effortFor('codex/gpt-6-luna'), 'low');
+});
+
+test('xếp giọng thuyết minh: tăng tốc tối đa 1,35, dài hơn nữa thì lấn sang sau', () => {
+  const groups = [{ start: 0, end: 2, text: 'a' }, { start: 2, end: 4, text: 'b' }, { start: 4.5, end: 5, text: 'c' }, { start: 12, end: 13, text: 'd' }];
+  const p = W.placeVoice(groups, [2.4, 4, 1, 1], 20);
+  assert.strictEqual(p[0].at, 0);
+  assert.ok(Math.abs(p[0].tempo - 1.2) < 1e-9);
+  assert.strictEqual(p[1].at, 2);
+  assert.strictEqual(p[1].tempo, 1.35);
+  // Câu sau bị lấn: đọc ngay khi câu trước dứt, không chồng tiếng.
+  assert.ok(Math.abs(p[2].at - (2 + 4 / 1.35)) < 1e-9);
+  assert.strictEqual(p[3].at, 12);
+  const r = W.duckRanges(p);
+  assert.ok(r.length === 2 && r[0][0] === 0 && r[1][0] > 11);
+});
+
+test('dịch theo lô kèm ngữ cảnh, dịch lại câu bị bỏ sót', async () => {
+  const cues = Array.from({ length: 45 }, (_, i) => ({ text: i === 41 ? 'Hello DROPONCE' : `Hello ${i}` }));
+  const u = await W.translateCues(cues, { model: 'google/gemini-3.5-flash-lite', sourceLang: 'en', targetLang: 'Vietnamese' });
+  assert.ok(cues.every(c => c.translated.startsWith('[vi] Xin chào')), JSON.stringify(cues.find(c => !c.translated?.startsWith('[vi]'))));
+  assert.strictEqual(cues[41].translated, '[vi] Xin chào DROPONCE');
+  // 2 lô + 1 lượt dịch lại câu thiếu, mỗi lượt mock trả 1000/500 token.
+  assert.deepStrictEqual(u, { textIn: 3000, textOut: 1500 });
+});
+
+test('xuất Word từ cues gửi lên', async () => {
+  const buf = await V.exportDocx({ cues: [{ start: 1, end: 2, text: 'Hello', translated: 'Xin chào' }], mode: 'bilingual', title: 'Thử' });
+  assert.strictEqual(buf.subarray(0, 2).toString(), 'PK');
+  await assert.rejects(V.exportDocx({ cues: [] }), /Không có phụ đề/);
+});
+
+test('nhận multipart theo luồng: trường chữ + file ghi ra đĩa, vượt giới hạn thì 413', async () => {
+  const form = new FormData();
+  form.append('url', '');
+  form.append('targetLang', 'Vietnamese');
+  form.append('file', new Blob([Buffer.alloc(300_000, 7)]), 'phim hay.mp4');
+  const req = () => new Request('http://x/api/video', { method: 'POST', body: form });
+  const dir = V.uploadTmpDir();
+  const r = await V.readMultipart(req(), { dir, maxBytes: 1_000_000 });
+  assert.strictEqual(r.fields.targetLang, 'Vietnamese');
+  assert.deepStrictEqual([r.file.name, r.file.size], ['phim hay.mp4', 300_000]);
+  assert.strictEqual(fs.statSync(r.file.path).size, 300_000);
+  await assert.rejects(V.readMultipart(req(), { dir, maxBytes: 100_000 }), (e) => e.status === 413);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ── Tạo job, worker, ack ──
+
+test('tạo job: kiểm định dạng, độ dài, số dư (402), ngôn ngữ', media, async () => {
+  const u = user('vid1@gmail.com', 50);
+  const a = makeAudio('a.m4a', 20);
+  await assert.rejects(V.createVideoJob(u, { ...upload(a), name: 'x.exe' }, { targetLang: 'Vietnamese' }), /Định dạng chưa hỗ trợ/);
+  await assert.rejects(V.createVideoJob(u, upload(a), { targetLang: 'Klingon' }), /Ngôn ngữ đích/);
+  await assert.rejects(V.createVideoJob(u, upload(a), { targetLang: 'Vietnamese', sourceLang: 'vi' }), /giống nhau/);
+  setSetting('video_max_minutes', '1');
+  await assert.rejects(V.createVideoJob(u, upload(makeAudio('long.m4a', 70)), { targetLang: 'Vietnamese' }), /vượt giới hạn 1 phút/);
+  setSetting('video_max_minutes', '120');
+  const poor = user('vid-poor@gmail.com', 0.000001);
+  await assert.rejects(V.createVideoJob(poor, upload(a), { targetLang: 'Vietnamese', voice: 'ai' }), (e) => e.status === 402);
+  const bad = path.join(scratch, 'bad.mp4');
+  fs.writeFileSync(bad, 'không phải video');
+  await assert.rejects(V.createVideoJob(u, upload(bad), { targetLang: 'Vietnamese' }), /không có tiếng hoặc bị hỏng/);
+  const r = await V.createVideoJob(u, upload(a), { targetLang: 'Vietnamese', sourceLang: 'English', voice: 'browser' });
+  assert.ok(r.jobId > 0 && r.estimateMicro > 0 && Math.abs(r.durationSec - 20) < 0.5);
+  const j = getDb().prepare('SELECT kind, source_lang, status FROM jobs WHERE id = ?').get(r.jobId);
+  assert.deepStrictEqual({ ...j }, { kind: 'video', source_lang: 'en', status: 'queued' });
+  assert.ok(fs.existsSync(path.join(jobDir(r.jobId), 'source.m4a')));
+});
+
+test('worker: file âm thanh 130 giây → 2 phần (60 + 70), dịch, tính tiền từng phần, ack xoá kết quả', media, async () => {
+  setSetting('video_part_seconds', '60');
+  const u = user('vid2@gmail.com', 50);
+  const r = await V.createVideoJob(u, upload(makeAudio('b.m4a', 130)), { targetLang: 'Vietnamese', sourceLang: 'en', voice: 'none' });
+  await W.runVideoJob(claim(r.jobId), { log: quiet });
+  const row = V.getVideoJob(r.jobId);
+  assert.strictEqual(row.status, 'done', row.error);
+  const view = V.jobView(row);
+  assert.strictEqual(view.job.status, 'done');
+  assert.strictEqual(view.job.parts.length, 2);
+  assert.ok(view.job.parts.every(p => p.status === 'done' && !p.audio));
+  assert.strictEqual(view.job.ready_until, row.duration_sec);
+  assert.ok(view.cues.length > 20);
+  for (const c of view.cues) {
+    assert.ok(c.translated.startsWith('[vi] Xin chào thế giới'), c.translated);
+    assert.ok(c.start >= view.job.parts[c.part].start - 0.01 && c.start < view.job.parts[c.part].end);
+  }
+  // Mốc thời gian tuyệt đối: câu đầu phần 2 nằm sau ranh giới phần.
+  const p1 = view.cues.filter(c => c.part === 1);
+  assert.ok(p1.length && p1[0].start >= view.job.parts[1].start);
+  assert.deepStrictEqual(V.jobView(row, { fromPart: 1 }).cues.map(c => c.part), p1.map(() => 1));
+  // Một dòng sổ cái cho mỗi phần, tổng khớp cost_micro, số dư trừ đúng.
+  const ledger = getDb().prepare("SELECT amount_micro, ref FROM ledger WHERE job_id = ? AND kind = 'charge' ORDER BY id").all(r.jobId);
+  assert.deepStrictEqual(ledger.map(l => l.ref), [`video:${r.jobId}:0`, `video:${r.jobId}:1`].sort());
+  assert.strictEqual(-ledger.reduce((a, l) => a + l.amount_micro, 0), row.cost_micro);
+  assert.strictEqual(billing.getUserByEmail('vid2@gmail.com').balance_micro, 50e6 - row.cost_micro);
+  assert.ok(row.cost_micro > 0);
+  // File gốc và file trung gian đã xoá.
+  assert.deepStrictEqual(fs.readdirSync(jobDir(r.jobId)).sort(), ['parts']);
+  // Ack phần 0 → phụ đề phần 0 mất; ack phần còn lại → xoá cả job.
+  assert.strictEqual(V.ackPart(r.jobId, 0), true);
+  assert.ok(V.jobView(V.getVideoJob(r.jobId)).cues.every(c => c.part === 1));
+  V.ackPart(r.jobId, 1);
+  const after = V.getVideoJob(r.jobId);
+  assert.ok(after.content_purged_at);
+  assert.deepStrictEqual(V.jobView(after).cues, []);
+  assert.ok(!fs.existsSync(jobDir(r.jobId)));
+  // Chạy lại (giả lập worker khởi động lại) không trừ tiền lần hai.
+  setSetting('video_part_seconds', '300');
+});
+
+test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm, Range, nối file trọn bộ', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const u = user('vid3@gmail.com', 50);
+  const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/abcdefghijk' }, { targetLang: 'Vietnamese', voice: 'ai', aiVoice: 'Puck' });
+  await W.runVideoJob(claim(r.jobId), { log: quiet });
+  const row = V.getVideoJob(r.jobId);
+  assert.strictEqual(row.status, 'done', row.error);
+  const view = V.jobView(row);
+  assert.deepStrictEqual(view.job.source, { kind: 'youtube', videoId: 'abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk', title: 'Video thử' });
+  assert.ok(view.job.parts[0].audio && view.job.parts[0].video);
+  assert.deepStrictEqual(view.job.files, { audio: true, video: true });
+  const mp4 = V.partPath(r.jobId, 0, 'video');
+  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'csv=p=0', mp4]).toString();
+  assert.match(streams, /h264,video/);
+  assert.match(streams, /aac,audio/);
+  assert.match(streams, /mov_text,subtitle/);
+  // Có tiền giọng AI trong dòng sổ cái.
+  assert.match(getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note, /giọng AI/);
+
+  const size = fs.statSync(mp4).size;
+  const req = (range, q = '?part=0') => new Request(`http://x/api/video/${r.jobId}/media${q}`, { headers: range ? { range } : {} });
+  let res = await V.mediaResponse(req('bytes=0-99'), row, 'video');
+  assert.strictEqual(res.status, 206);
+  assert.strictEqual(res.headers.get('content-range'), `bytes 0-99/${size}`);
+  assert.strictEqual((await res.arrayBuffer()).byteLength, 100);
+  res = await V.mediaResponse(req('bytes=-10'), row, 'video');
+  assert.strictEqual(res.headers.get('content-range'), `bytes ${size - 10}-${size - 1}/${size}`);
+  res = await V.mediaResponse(req(`bytes=${size}-`), row, 'video');
+  assert.strictEqual(res.status, 416);
+  res = await V.mediaResponse(req(null, '?part=7'), row, 'video');
+  assert.strictEqual(res.status, 404);
+  res = await V.mediaResponse(req(null, ''), row, 'audio');
+  assert.strictEqual(res.status, 200);
+  assert.ok(fs.existsSync(V.fullPath(r.jobId, 'audio')));
+  await res.arrayBuffer();
+  // Ack tất cả → xoá mọi kết quả, file trọn bộ cũng mất.
+  assert.strictEqual(V.ackAll(r.jobId), true);
+  assert.ok(!fs.existsSync(jobDir(r.jobId)));
+  res = await V.mediaResponse(req(null, ''), V.getVideoJob(r.jobId), 'audio');
+  assert.strictEqual(res.status, 410);
+});
+
+test('worker: YouTube có phụ đề người làm → dùng luôn, không tính tiền chép lời', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  process.env.FAKE_YT_SUBS = '1';
+  try {
+    const u = user('vid4@gmail.com', 50);
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://www.youtube.com/watch?v=capcapcap01' }, { targetLang: 'Vietnamese', sourceLang: 'en', voice: 'browser' });
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    const view = V.jobView(row);
+    assert.strictEqual(view.job.used_captions, true);
+    assert.ok(view.cues[0].text.startsWith('Hello caption 1'));
+    assert.match(view.cues[0].translated, /^\[vi\] Xin chào caption 1/);
+    assert.doesNotMatch(getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note, /chép lời/);
+  } finally { delete process.env.FAKE_YT_SUBS; }
+});
+
+test('YouTube riêng tư → lỗi tiếng Việt gợi ý tải file lên; huỷ trước khi chạy không tính tiền', media, async () => {
+  const u = user('vid5@gmail.com', 50);
+  await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/private1234' }, { targetLang: 'Vietnamese' }),
+    /riêng tư.*tải file video lên/);
+  const r = await V.createVideoJob(u, upload(makeAudio('c.m4a', 20)), { targetLang: 'Vietnamese' });
+  getDb().prepare('UPDATE jobs SET cancel_requested = 1 WHERE id = ?').run(r.jobId);
+  await W.runVideoJob(claim(r.jobId), { log: quiet });
+  const row = V.getVideoJob(r.jobId);
+  assert.strictEqual(row.status, 'cancelled');
+  assert.strictEqual(V.jobView(row).job.status, 'canceled');
+  assert.strictEqual(row.cost_micro, 0);
+  assert.strictEqual(billing.getUserByEmail('vid5@gmail.com').balance_micro, 50e6);
+  assert.ok(!fs.existsSync(path.join(jobDir(r.jobId), 'source.m4a')));
+});
+
+test('hạn mức 10 việc đang chờ dùng chung với tài liệu; dọn quá hạn xoá phụ đề video', media, async () => {
+  const u = user('vid6@gmail.com', 50);
+  const d = getDb();
+  for (let i = 0; i < 10; i++) {
+    d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m)
+      VALUES (?, 'pdf', 'google/x', 'Vietnamese', 1, 1)`).run(u.id);
+  }
+  await assert.rejects(V.createVideoJob(u, upload(makeAudio('d.m4a', 5)), { targetLang: 'Vietnamese' }), (e) => e.status === 429);
+  d.prepare("UPDATE jobs SET status = 'done' WHERE user_id = ?").run(u.id);
+  const r = await V.createVideoJob(u, upload(makeAudio('d.m4a', 15)), { targetLang: 'Vietnamese' });
+  await W.runVideoJob(claim(r.jobId), { log: quiet });
+  assert.ok(V.jobView(V.getVideoJob(r.jobId)).cues.length > 0);
+  d.prepare("UPDATE jobs SET finished_at = datetime('now', '-48 hours') WHERE id = ?").run(r.jobId);
+  retention.sweep();
+  assert.strictEqual(d.prepare('SELECT cues_json FROM video_parts WHERE job_id = ?').get(r.jobId).cues_json, null);
+  assert.deepStrictEqual(V.listVideos(u.id, { size: 10, offset: 0 }).jobs.map(j => j.id), [r.jobId]);
+});

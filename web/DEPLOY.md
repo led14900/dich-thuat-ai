@@ -7,7 +7,7 @@ Tái sử dụng phần dịch của app desktop trong `../lib` (đọc trang PD
 web/
   app/            Next.js: trang chủ, /app (dịch), /app/jobs/[id], /app/billing, /admin, /api/*
   server/         db (SQLite), billing (credit, sổ cái, giá), ingest (nhận file), markdown-export
-  worker/         tiến trình nền xử lý hàng đợi dịch
+  worker/         tiến trình nền xử lý hàng đợi dịch (tài liệu: index.js; thuyết minh video: video.js)
 
 ```
 
@@ -123,6 +123,40 @@ cd C:\dich-thuat-ai; docker compose exec web node scripts/probe-live.js
 Muốn dùng file riêng: chép WAV PCM16 mono (tần số bất kỳ 8–192 kHz) vào container rồi truyền đường dẫn làm tham số. Script in bảng model, gửi tối đa 10 giây rồi 3 giây im lặng và `media_end`, đợi 5 giây rồi đóng. Kiểm tra `transcription.text`, `finished`, các khung sau `media_end` và mã đóng (1000 là tốt). Đầu ra đã rút gọn `data` và che khoá/token nhưng **có lời nói**, không đưa vào repo hay log công khai.
 
 **Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production cổng 3231–3232, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only`, `AI_BASE_URL=http://127.0.0.1:3211/v1` (dịch chữ của tab phụ đề gọi địa chỉ này) và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
+
+## Thuyết minh video
+
+Thiết kế và hợp đồng API: `docs/video/THIET-KE.md`. Khách dán link YouTube hoặc tải video/âm thanh lên; worker chép lời,
+dịch, (tuỳ chọn) đọc bằng giọng AI và ghép mp4, **cuốn chiếu từng phần** (mặc định 5 phút) để khách xem ngay phần đầu.
+Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker/video.js` (quy trình), `app/api/video/*`.
+
+- **Công cụ trong image Docker**: `ffmpeg`/`ffprobe` (apt) và `yt-dlp` (bản chạy độc lập chính thức tải từ GitHub lúc build,
+  `/usr/local/bin/yt-dlp`). Cả web (báo giá, đọc thông tin YouTube) và worker đều cần.
+  - YouTube đổi cách chặn thường xuyên, nên cập nhật yt-dlp: build lại image (`docker compose build --pull && docker compose up -d`)
+    lấy bản mới nhất; hoặc thêm `YTDLP_AUTO_UPDATE=1` vào `web/.env` để mỗi lần container khởi động tự chạy `yt-dlp -U`;
+    hoặc cập nhật ngay không khởi động lại: `docker compose exec -u root worker yt-dlp -U` (và `web`). Ghim phiên bản:
+    `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux`.
+  - `YTDLP_EXTRA_ARGS` (mặc định trong image `--js-runtimes node`: YouTube cần chạy JavaScript, image có Node): tham số thêm
+    cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ.
+    `YTDLP_BIN`: đường dẫn yt-dlp khác (test dùng `test/fake-yt-dlp.js`). Chạy ngoài Docker thì tự cài ffmpeg và yt-dlp vào PATH.
+- **Quản trị → Cài đặt → Thuyết minh video**: độ dài tối đa (`video_max_minutes`, 120 phút), dung lượng tải lên
+  (`video_max_upload_mb`, 500 MB), độ dài mỗi phần (`video_part_seconds`, 300 giây, 60–600), model dịch
+  (`video_text_model`, mặc định `google/gemini-3.5-flash-lite`, giá lấy ở Model & giá), model chép lời
+  (`video_transcribe_model`, `google/gemini-transcribe-1`), model giọng AI (`video_tts_model`, `google/gemini-3.8-flash-tts`),
+  giá chép lời (2,5 / 15 USD mỗi 1M token vào/ra, âm thanh 25 token/giây ≈ 0,43 USD/giờ), giá giọng AI (0,5 / 10: chữ vào, âm thanh ra
+  tính 25 token/giây — kiểm lại với bảng giá ProxyAI), hệ số giá bán `video_markup` (1).
+- **Tính tiền**: báo giá theo độ dài lúc tạo (số dư phải đủ, thiếu thì báo 402); tiền thật trừ khi **mỗi phần** xong (một dòng
+  sổ cái `charge`, ref `video:<job>:<phần>`, không trừ hai lần khi worker chạy lại). Huỷ/hết credit giữa chừng: chỉ trả các phần đã xong.
+  Phần lỗi thử lại 2 lần, vẫn lỗi thì bỏ qua (không tính tiền), job xong kèm cảnh báo. Dùng phụ đề sẵn có của YouTube thì không tính phí chép lời.
+- **Lưu trữ**: file tải lên, âm thanh/video tải từ YouTube và file trung gian (`data/jobs/<id>/work`) xoá ngay khi job kết thúc.
+  Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`, file trọn bộ `full.*`
+  nối khi khách tải) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá; không ai lấy thì xoá sau `result_ttl_hours`.
+- Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
+  Giọng AI mã hoá lại video 720p (libx264 veryfast) cho từng phần: tốn CPU, máy yếu thì chỉnh `WORKER_JOB_CONCURRENCY`.
+- `VIDEO_TEXT_REASONING`: mức suy nghĩ model dịch phụ đề (mặc định `minimal` cho Gemini, `low` cho GPT; `omit` để không gửi).
+- Netflix và dịch vụ có DRM bị từ chối ngay ở bước kiểm link (giao diện gợi ý Dịch Cabin âm thanh tab). Lỗi YouTube
+  (riêng tư, giới hạn tuổi, chặn máy chủ) báo câu tiếng Việt và gợi ý tải file lên; chi tiết lỗi chỉ ở log.
+- Test (`test/video.test.js`) dùng `mock-ai.js` (có `/audio/transcriptions`, `/audio/speech`) và `test/fake-yt-dlp.js`, cần ffmpeg.
 
 ## Nạp tiền tự động qua SePay
 

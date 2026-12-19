@@ -156,6 +156,19 @@ const DEFAULT_SETTINGS = {
   cabin_tab_pipeline: 'subtitle',
   cabin_transcribe_model: 'google/gemini-transcribe-live-1',
   cabin_text_model: 'google/gemini-3.5-flash-lite',
+  // Thuyết minh video (docs/video/THIET-KE.md). Giá USD / 1 triệu token; âm thanh tính 25 token mỗi giây.
+  video_max_minutes: '120',
+  video_max_upload_mb: '500',
+  video_part_seconds: '300',
+  video_text_model: 'google/gemini-3.5-flash-lite',
+  video_transcribe_model: 'google/gemini-transcribe-1',
+  video_tts_model: 'google/gemini-3.8-flash-tts',
+  video_audio_tokens_per_sec: '25',
+  video_transcribe_input_price_per_m: '2.5',
+  video_transcribe_output_price_per_m: '15',
+  video_tts_input_price_per_m: '0.5',
+  video_tts_output_price_per_m: '10',
+  video_markup: '1',
 };
 
 // Bảng giá model chat của ProxyAI (proxyai.mailpilot.vn/#bang-gia, lấy ngày 16/12/2026),
@@ -302,6 +315,44 @@ function migrate(db) {
     db.prepare("UPDATE settings SET value = ? WHERE key = 'signup_bonus_micro' AND value = ?").run(String(5 * MICRO), String(Math.round(0.5 * MICRO)));
     db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('bonus_5_applied', '1')").run();
   }
+
+  // Thuyết minh video: job là dòng jobs kind='video'; thông tin riêng và kết quả từng phần ở hai bảng phụ.
+  // Kết quả (cues_json, file phần) chỉ giữ tới khi trình duyệt ack hoặc quá result_ttl_hours (retention.purgeJob).
+  db.exec(`CREATE TABLE IF NOT EXISTS video_jobs (
+    job_id        INTEGER PRIMARY KEY REFERENCES jobs(id),
+    source_kind   TEXT NOT NULL,
+    video_id      TEXT,
+    url           TEXT,
+    title         TEXT,
+    file_mime     TEXT,
+    has_video     INTEGER NOT NULL DEFAULT 0,
+    voice         TEXT NOT NULL DEFAULT 'none',
+    ai_voice      TEXT,
+    duration_sec  REAL NOT NULL DEFAULT 0,
+    part_seconds  INTEGER NOT NULL DEFAULT 300,
+    stage         TEXT NOT NULL DEFAULT 'fetch',
+    progress      REAL NOT NULL DEFAULT 0,
+    used_captions INTEGER NOT NULL DEFAULT 0,
+    text_model    TEXT NOT NULL,
+    prices_json   TEXT NOT NULL,
+    warning       TEXT
+  )`);
+  // status: pending | running | done | failed. cues_json: [{i, start, end, text, translated, part}] (giây tính từ đầu video).
+  db.exec(`CREATE TABLE IF NOT EXISTS video_parts (
+    job_id      INTEGER NOT NULL REFERENCES jobs(id),
+    n           INTEGER NOT NULL,
+    start_sec   REAL NOT NULL,
+    end_sec     REAL NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    stage       TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    cues_json   TEXT,
+    has_audio   INTEGER NOT NULL DEFAULT 0,
+    has_video   INTEGER NOT NULL DEFAULT 0,
+    cost_micro  INTEGER NOT NULL DEFAULT 0,
+    acked_at    TEXT,
+    PRIMARY KEY (job_id, n)
+  )`);
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.
   db.prepare("UPDATE settings SET value = 'google/gemini-live-1' WHERE key = 'cabin_model' AND value IN ('google/gemini-4-live-translate', 'google/gemini-3.5-live-translate-preview')").run();

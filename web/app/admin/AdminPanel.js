@@ -48,6 +48,20 @@ const SETTING_GROUPS = [
     ['pages', 'max_pdf_pages', 'Số trang PDF tối đa', '', 'int'],
     ['ttl', 'result_ttl_hours', 'Giữ bản dịch chờ tải về (giờ)', 'Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.', 'int'],
   ] },
+  { title: 'Thuyết minh video', desc: 'Giới hạn, model và giá cho tính năng Video. Giá tính bằng USD cho 1 triệu token; giá model dịch lấy ở mục Model & giá.', fields: [
+    ['vmin', 'video_max_minutes', 'Độ dài video tối đa (phút)', '', 'int'],
+    ['vmb', 'video_max_upload_mb', 'Dung lượng tải lên tối đa (MB)', '', 'int'],
+    ['vpart', 'video_part_seconds', 'Độ dài mỗi phần (giây)', 'Xử lý cuốn chiếu từng phần, 60–600 giây.', 'int'],
+    ['vtext', 'video_text_model', 'Model dịch phụ đề', '', 'text'],
+    ['vtr', 'video_transcribe_model', 'Model chép lời', '', 'text'],
+    ['vtts', 'video_tts_model', 'Model giọng AI', '', 'text'],
+    ['vtrin', 'video_transcribe_input_price_per_m', 'Chép lời: giá vào', 'Âm thanh tính theo số token mỗi giây.', 'decimal'],
+    ['vtrout', 'video_transcribe_output_price_per_m', 'Chép lời: giá ra', '', 'decimal'],
+    ['vaps', 'video_audio_tokens_per_sec', 'Token âm thanh mỗi giây', '', 'decimal'],
+    ['vttsin', 'video_tts_input_price_per_m', 'Giọng AI: giá vào (chữ)', '', 'decimal'],
+    ['vttsout', 'video_tts_output_price_per_m', 'Giọng AI: giá ra (âm thanh)', '', 'decimal'],
+    ['vmarkup', 'video_markup', 'Hệ số giá bán', '1 = bán đúng giá gốc.', 'decimal'],
+  ] },
 ];
 const ALL_FIELDS = SETTING_GROUPS.flatMap(g => g.fields);
 // Nhận cả "0,5" lẫn "0.5".
@@ -81,8 +95,9 @@ function Settings() {
   if (err) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{err}</p>;
   if (!f) return <p className="text-sm text-muted">Đang tải…</p>;
 
-  const values = Object.fromEntries(ALL_FIELDS.map(([k, , , , type]) => [k, type === 'decimal' ? parseDec(f[k]) : parseInt3(f[k])]));
-  const invalid = new Set(ALL_FIELDS.filter(([k]) => String(f[k]).trim() === '' || !Number.isFinite(values[k]) || values[k] < 0).map(([k]) => k));
+  const values = Object.fromEntries(ALL_FIELDS.map(([k, , , , type]) => [k, type === 'text' ? String(f[k]).trim() : type === 'decimal' ? parseDec(f[k]) : parseInt3(f[k])]));
+  const invalid = new Set(ALL_FIELDS.filter(([k, , , , type]) => String(f[k]).trim() === ''
+    || (type !== 'text' && (!Number.isFinite(values[k]) || values[k] < 0))).map(([k]) => k));
   const dirty = ALL_FIELDS.some(([k]) => f[k] !== saved[k]);
 
   async function save(e) {
@@ -110,7 +125,7 @@ function Settings() {
                 <div key={k}>
                   <label className="label" htmlFor={`${id}-${k}`}>{label}</label>
                   <input id={`${id}-${k}`} name={k} value={f[k]} onChange={e => { setF(x => ({ ...x, [k]: e.target.value })); setNote(null); }}
-                    inputMode={type === 'decimal' ? 'decimal' : 'numeric'} aria-invalid={invalid.has(k) || undefined}
+                    inputMode={type === 'text' ? 'text' : type === 'decimal' ? 'decimal' : 'numeric'} aria-invalid={invalid.has(k) || undefined}
                     aria-describedby={hint ? `${id}-${k}-d` : undefined}
                     className={`input ${invalid.has(k) ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : ''} ${f[k] !== saved[k] ? 'bg-amber-50/60' : ''}`} />
                   {hint && <p id={`${id}-${k}-d`} className="mt-1 text-xs text-muted">{hint}</p>}
