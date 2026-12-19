@@ -112,7 +112,7 @@ export default function VideoList({ userId }) {
         <h2 className="font-bold">Video của bạn</h2>
         {canClear && (
           <button type="button" onClick={removeAll} disabled={clearing || busyIds.size > 0}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+            className="inline-flex min-h-11 items-center gap-1 rounded-lg border sm:min-h-9 border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
             {clearing && <Spinner className="h-3 w-3" />}Xoá hết
           </button>
         )}

@@ -22,7 +22,7 @@ export default async function AppPage() {
     <main className="wrap grid gap-6 py-4 sm:gap-8 sm:py-8 lg:grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_440px] [&>*]:min-w-0">
       <TranslateForm models={models} languages={LANGUAGES} templates={templateOptions()} balance={user.balance_micro}
         maxMb={Number(getSetting('max_upload_mb')) || 50} />
-      <JobList userId={user.id} />
+      <JobList key={user.id} userId={user.id} />
     </main>
   );
 }

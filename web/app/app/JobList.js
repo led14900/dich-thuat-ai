@@ -28,7 +28,7 @@ export default function JobList({ userId }) {
   useEffect(() => {
     // Chỉ hỏi lại theo nhịp khi có tài liệu đang chờ/đang dịch (hoặc vừa lỗi mạng). Không có gì chạy thì dừng hẳn,
     // tải lại khi quay lại tab (focus/visibilitychange) hoặc khi vừa gửi tài liệu mới (sự kiện JOBS_CHANGED).
-    let alive = true, timer, fails = 0, inflight = false, lastAt = 0, stopped = false;
+    let alive = true, timer, fails = 0, inflight = false, lastAt = 0, stopped = false, again = false;
     const load = async () => {
       clearTimeout(timer); timer = undefined;
       inflight = true; lastAt = Date.now();
@@ -36,7 +36,8 @@ export default function JobList({ userId }) {
       try {
         const r = await fetch(`/api/jobs?page=${page}&size=${SIZE}`, { cache: 'no-store' });
         // Hết phiên hoặc tài khoản bị khoá: hỏi lại cũng vô ích, nhắc đăng nhập lại.
-        if (r.status === 401 || r.status === 403) { stopped = true; if (alive) setExpired(true); return; }
+        // Ẩn danh sách cũ (tên tài liệu, nút xoá) khi phiên đã hết.
+        if (r.status === 401 || r.status === 403) { stopped = true; if (alive) { setExpired(true); setJobs([]); setSaved(new Set()); setTotal(0); } return; }
         if (!r.ok) throw new Error(String(r.status));
         const { jobs, total, active, capped, viewer_id } = await r.json();
         if (!alive) return;
@@ -53,6 +54,7 @@ export default function JobList({ userId }) {
         setCapped(!!capped);
         fails = 0;
         setFailed(false);
+        setExpired(false);
         setJobs(jobs || []);
         listDocIds(userId).then(ids => { if (alive) setSaved(ids); }).catch(() => {});
         const nowActive = !!active || (jobs || []).some(j => j.status === 'queued' || j.status === 'running');
@@ -68,8 +70,11 @@ export default function JobList({ userId }) {
       } finally {
         inflight = false;
       }
+      // Có yêu cầu tải trong lúc đang tải (VD vừa gửi tài liệu mới): tải lại ngay, không chạy song song.
+      if (alive && again) { again = false; return load(); }
       if (alive && next != null) timer = setTimeout(load, document.hidden ? Math.max(next, 15000) : next);
     };
+    const reloadNow = () => { if (!alive) return; if (inflight) again = true; else load(); };
     const kick = () => {
       if (!alive || stopped || inflight || document.hidden) return;
       if (Date.now() - lastAt < 2000) return; // focus và visibilitychange thường bắn liền nhau
@@ -79,12 +84,12 @@ export default function JobList({ userId }) {
     load();
     window.addEventListener('focus', kick);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener(JOBS_CHANGED, load);
+    window.addEventListener(JOBS_CHANGED, reloadNow);
     return () => {
       alive = false; clearTimeout(timer);
       window.removeEventListener('focus', kick);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener(JOBS_CHANGED, load);
+      window.removeEventListener(JOBS_CHANGED, reloadNow);
     };
   }, [userId, page, tick, router]);
 
@@ -92,12 +97,11 @@ export default function JobList({ userId }) {
   // Lịch sử credit vẫn giữ dòng phí của tài liệu.
   async function removeJob(j) {
     if (!confirm(`Xoá "${j.file_name}" khỏi Tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Hãy tải file về trước nếu cần giữ. Lịch sử credit vẫn giữ.`)) return;
-    if (busyIds.has(j.id)) return;
+    if (clearing || busyIds.has(j.id)) return;
     setBusyIds(s => new Set(s).add(j.id));
     try {
       const r = await fetch(`/api/jobs/${j.id}`, { method: 'DELETE' });
       const d = await r.json().catch(() => ({}));
-      if (r.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
       if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
       const localOk = await deleteDoc(userId, j.id).then(() => true, () => false);
       setJobs(list => (list || []).filter(x => x.id !== j.id));
@@ -108,20 +112,24 @@ export default function JobList({ userId }) {
   }
   // Xoá hết: xoá mọi tài liệu đã xong khỏi danh sách, trên máy chủ và trên trình duyệt này. Tài liệu đang dịch giữ nguyên.
   async function removeAll() {
-    if (clearing || !confirm('Xoá hết tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Tài liệu đang dịch vẫn giữ. Lịch sử credit vẫn giữ.')) return;
+    if (clearing || busyIds.size || !confirm('Xoá hết tài liệu?\n\nMọi tài liệu đã xong (mọi trang) và mọi bản dịch đã lưu trên trình duyệt này sẽ bị xoá, không mở lại được. Tài liệu đang dịch vẫn giữ. Lịch sử credit vẫn giữ.')) return;
     setClearing(true);
     try {
+      // Chụp kho trước khi gửi: bản dịch tab khác vừa lưu sau đó không bị xoá nhầm.
+      const before = await listDocIds(userId);
       const r = await fetch(`/api/jobs?viewer=${encodeURIComponent(userId)}`, { method: 'DELETE' });
-      const d = await r.json().catch(() => ({}));
+      const d = await r.json().catch(() => null);
       if (r.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
-      if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
-      // Kho trình duyệt của tài khoản khác (vừa đổi tài khoản ở tab khác): tải lại, không đụng tới.
-      if (d.viewer_id != null && String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }
-      const keep = new Set((d.active || []).map(String));
-      const ids = await listDocIds(userId).catch(() => []);
-      for (const id of ids) if (!keep.has(String(id))) await deleteDoc(userId, id).catch(() => {});
+      if (!r.ok) throw new Error(d?.error || 'Không xoá được, thử lại sau.');
+      // Chỉ xoá kho trình duyệt khi phản hồi hợp lệ và đúng tài khoản này.
+      if (!d?.ok || !Array.isArray(d.active) || String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }
+      setJobs(null); // đang tải lại: không để danh sách đã xoá còn bấm được
+      const keep = new Set(d.active.map(String));
+      let failed = 0;
+      for (const id of before) if (!keep.has(String(id))) await deleteDoc(userId, id).catch(() => { failed++; });
       setPage(1);
       setTick(t => t + 1);
+      if (failed) alert(`Đã xoá trên máy chủ nhưng chưa xoá được ${failed} bản dịch trên trình duyệt này. Vào mục "Bản dịch" để xoá.`);
     } catch (e) { alert(e.message); }
     finally { setClearing(false); }
   }
@@ -130,9 +138,9 @@ export default function JobList({ userId }) {
     <aside className="card h-fit p-5">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-bold">Tài liệu gần đây</h2>
-        {(saved.size > 0 || jobs?.some(j => j.status !== 'queued' && j.status !== 'running')) && (
-          <button type="button" onClick={removeAll} disabled={clearing}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+        {!expired && (saved.size > 0 || jobs?.some(j => j.status !== 'queued' && j.status !== 'running')) && (
+          <button type="button" onClick={removeAll} disabled={clearing || busyIds.size > 0} aria-busy={clearing || undefined}
+            className="inline-flex min-h-11 items-center sm:min-h-9 gap-1 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
             {clearing && <Spinner className="h-3 w-3" />}Xoá hết
           </button>
         )}
@@ -175,7 +183,7 @@ export default function JobList({ userId }) {
                     : j.status === 'done' ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu bản dịch</Link>
                     // Dừng giữa chừng (hết credit, huỷ, lỗi): phần đã dịch vẫn tải được tới khi máy chủ xoá.
                     : j.units_done > 0 ? <Link href={`/app/jobs/${j.id}`} className="text-accent-dark">Mở để lưu phần đã dịch</Link> : <span />}
-                  <button type="button" onClick={() => removeJob(j)} disabled={busyIds.has(j.id)} className="inline-flex min-h-11 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
+                  <button type="button" onClick={() => removeJob(j)} disabled={clearing || busyIds.has(j.id)} className="inline-flex min-h-11 items-center gap-1 px-2 text-red-700 hover:underline disabled:opacity-50" aria-label={`Xoá ${j.file_name} khỏi danh sách`}>
                     {busyIds.has(j.id) && <Spinner className="h-3 w-3" />}Xoá
                   </button>
                 </div>
