@@ -48,7 +48,8 @@ async function run(userId, names, mode, fn) {
   const db = await open(userId);
   try {
     return await new Promise((resolve, reject) => {
-      const t = db.transaction(names, mode);
+      // readwrite: 'strict' để bản lưu đã xuống đĩa trước khi báo máy chủ xoá (trình duyệt cũ bỏ qua tuỳ chọn).
+      const t = mode === 'readwrite' ? db.transaction(names, mode, { durability: 'strict' }) : db.transaction(names, mode);
       const stores = Object.fromEntries([].concat(names).map((n) => [n, t.objectStore(n)]));
       const req = fn(stores);
       t.oncomplete = () => resolve(req?.result);
@@ -101,13 +102,14 @@ export async function listBlobs(userId, id) {
 
 /** Xoá video và mọi file đi kèm trong một transaction. */
 export const deleteVideo = (userId, id) => run(userId, [VIDEOS, BLOBS], 'readwrite', (s) => {
+  pendingFiles.delete(String(id));
   s[VIDEOS].delete(videoKey(id));
   const c = s[BLOBS].index('vid').openKeyCursor(IDBKeyRange.only(videoKey(id)));
   c.onsuccess = () => { const cur = c.result; if (cur) { s[BLOBS].delete(cur.primaryKey); cur.continue(); } };
   return c;
 });
 
-export const clearVideos = (userId) => run(userId, [VIDEOS, BLOBS], 'readwrite', (s) => { s[VIDEOS].clear(); return s[BLOBS].clear(); });
+export const clearVideos = (userId) => run(userId, [VIDEOS, BLOBS], 'readwrite', (s) => { pendingFiles.clear(); s[VIDEOS].clear(); return s[BLOBS].clear(); });
 
 /** Thông tin gọn của mọi video đã lưu (không kèm cues/Blob); size = tổng dung lượng file + ước lượng phụ đề. */
 export async function listVideoMeta(userId) {
@@ -157,6 +159,12 @@ export async function roomFor(bytes) {
 }
 
 // File gốc người dùng vừa chọn, giữ trong bộ nhớ của tab để trang xem phát được ngay (kể cả khi không lưu vào máy).
+// Chỉ giữ vài file gần nhất: tab mở lâu không giữ mãi các file lớn đã gửi.
 const pendingFiles = new Map();
-export const stashFile = (id, file) => { if (file) pendingFiles.set(String(id), file); };
+export const stashFile = (id, file) => {
+  if (!file) return;
+  pendingFiles.delete(String(id));
+  pendingFiles.set(String(id), file);
+  while (pendingFiles.size > 3) pendingFiles.delete(pendingFiles.keys().next().value);
+};
 export const stashedFile = (id) => pendingFiles.get(String(id)) || null;

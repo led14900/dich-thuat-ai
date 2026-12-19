@@ -32,7 +32,8 @@ export const POST = handler(async (req) => {
   const maxMb = videoSettings().maxUploadMb;
   const maxBytes = maxMb * 1024 * 1024;
   const len = Number(req.headers.get('content-length'));
-  if (len > maxBytes + 1024 * 1024) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
+  // video + giọng mẫu (≤ 2 MB) + phần chữ: cùng trần với readMultipart
+  if (len > maxBytes + 4 * 1024 * 1024) return json({ error: `File quá lớn (tối đa ${maxMb} MB).` }, 413);
   // Gửi lại cùng requestId (mất mạng) phải trả job cũ, nên chưa chặn theo số việc đang chờ ở đây.
   try { precheckCreate(u, { active: false }); } catch (e) {
     if (e instanceof VideoError) return json({ error: e.message }, e.status);
@@ -72,7 +73,8 @@ export const POST = handler(async (req) => {
       throw e;
     }
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // lỗi dọn thư mục tạm không được che kết quả (job có thể đã tạo); sweep dọn lại sau
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { console.error('[video] dọn upload tạm:', e.code || e.message); }
   }
 });
 
@@ -82,15 +84,18 @@ export const POST = handler(async (req) => {
  */
 export const DELETE = handler(async (req) => {
   const u = await requireUser();
-  // ?viewer=: tab đang hiển thị danh sách của tài khoản khác (đã đổi phiên ở tab khác) thì không xoá.
+  // ?viewer= bắt buộc: tab đang hiển thị danh sách của tài khoản khác (đã đổi phiên ở tab khác) thì không xoá;
+  // thiếu tham số (VD DELETE /api/video/ bị chuyển hướng về đây) cũng không xoá.
   const viewer = new URL(req.url).searchParams.get('viewer');
-  if (viewer !== null && viewer !== String(u.id)) return json({ error: 'Tài khoản đã đổi, hãy tải lại trang.' }, 409);
+  if (viewer === null) return json({ error: 'Yêu cầu không hợp lệ' }, 400);
+  if (viewer !== String(u.id)) return json({ error: 'Tài khoản đã đổi, hãy tải lại trang.' }, 409);
   const d = getDb();
   const rows = d.prepare("SELECT id FROM jobs WHERE user_id = ? AND kind = 'video' AND hidden_at IS NULL AND status NOT IN ('queued', 'running')").all(u.id);
   const ids = [];
+  const hide = d.prepare("UPDATE jobs SET hidden_at = datetime('now') WHERE id = ? AND user_id = ?");
   for (const { id } of rows) {
     if (!purgeJob(id)) continue;
-    d.prepare("UPDATE jobs SET hidden_at = datetime('now') WHERE id = ? AND user_id = ?").run(id, u.id);
+    hide.run(id, u.id);
     ids.push(id);
   }
   const { kept } = d.prepare("SELECT COUNT(*) AS kept FROM jobs WHERE user_id = ? AND kind = 'video' AND hidden_at IS NULL").get(u.id);

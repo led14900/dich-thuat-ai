@@ -27,9 +27,11 @@ export async function listVideoJobs(page = 1, size = 10) {
   return json(await fetch(`/api/video?page=${page}&size=${size}`, { cache: 'no-store' }), 'Không tải được danh sách video.');
 }
 
-/** Báo máy chủ đã lưu xong (part: số phần; bỏ trống = tất cả) để máy chủ xoá kết quả. */
+/** Báo máy chủ đã lưu xong phần `part` để máy chủ xoá kết quả của phần đó. */
 export async function ackVideo(id, part) {
-  const body = Number.isInteger(part) ? { part } : { all: true };
+  // Số phần sai không được biến thành "xoá hết" (máy chủ chỉ xoá hết khi nhận { all: true }).
+  if (!Number.isSafeInteger(part) || part < 0) throw new Error('Phần không hợp lệ.');
+  const body = { part };
   return json(await fetch(`/api/video/${encodeURIComponent(id)}/ack`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }), 'Chưa báo được máy chủ xoá kết quả.');
@@ -48,11 +50,12 @@ export async function cancelVideo(id) {
 
 /** Xoá hết video đã kết thúc (video đang xử lý giữ nguyên). → { ids, kept } */
 export async function deleteAllVideoJobs(viewer) {
-  const q = viewer != null ? `?viewer=${encodeURIComponent(viewer)}` : '';
-  return json(await fetch(`/api/video${q}`, { method: 'DELETE' }), 'Không xoá được, thử lại sau.');
+  return json(await fetch(`/api/video?viewer=${encodeURIComponent(viewer)}`, { method: 'DELETE' }), 'Không xoá được, thử lại sau.');
 }
 
 export async function deleteVideoJob(id) {
+  // id rỗng thành /api/video/ (chuyển hướng về /api/video = xoá hết): chặn từ đầu.
+  if (!/^\d+$/.test(String(id ?? ''))) throw new Error('Video không hợp lệ.');
   const r = await fetch(`/api/video/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (r.status === 404) return { ok: true }; // máy chủ đã không còn: coi như xoá xong
   return json(r, 'Không xoá được, thử lại sau.');
