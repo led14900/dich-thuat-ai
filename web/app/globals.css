@@ -16,6 +16,8 @@
 body { @apply bg-paper text-ink antialiased; }
 /* viewport-fit=cover: xoay ngang iPhone có tai thỏ thì chừa vùng an toàn hai bên (dọc thì giá trị là 0). */
 body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* Lưới an toàn: hiệu ứng trang trí lỡ vượt mép không tạo thanh cuộn ngang (clip không phá position: sticky). */
+html, body { overflow-x: clip; }
 
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100; }
 @utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-2; }
@@ -97,7 +99,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 @keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 /* Chấm chạy dọc đường nối: dịch chuyển cả "đường ray" rộng bằng cha bằng transform (chỉ GPU ghép lớp),
    không đổi left/top (mỗi khung hình phải tính lại bố cục). */
-@keyframes travel { 0% { transform: translateX(0); opacity: 0; } 10%, 90% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+/* Chấm chạy: dời 'left' của một điểm rộng 0 (dời cả khung rộng 100% bằng transform sẽ đẩy trang tràn ngang). */
+@keyframes travel { 0% { left: 0; opacity: 0; } 10%, 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
 @keyframes live-ring { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(4); opacity: 0; } }
 @keyframes gradient-pan { to { background-position: 200% center; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
@@ -116,7 +119,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .marquee { animation: marquee 110s linear infinite; }
 .marquee-wrap:hover .marquee { animation-play-state: paused; }
 .float-y { animation: float-y 3.2s ease-in-out infinite; }
-.travel-track { position: absolute; inset: 0 auto auto 0; width: 100%; height: 0; animation: travel 2.6s ease-in-out infinite; }
+.travel-track { position: absolute; top: 0; left: 0; width: 0; height: 0; animation: travel 2.6s ease-in-out infinite; }
 .text-shine {
   background: linear-gradient(90deg, var(--color-accent-dark), #22c3bd, var(--color-ink-2), var(--color-accent-dark));
   background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -169,6 +172,26 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
 .sub-swap { animation: sub-swap 6s ease-in-out infinite; }
 .sub-swap-2 { animation-delay: -3s; }
 
+/* Cảnh động ba thẻ công cụ (components/home/ProductScenes.js): quét trang, bản dịch hiện từng dòng, bóng thoại,
+   sóng âm, thanh tiến độ, nốt nhạc. Chỉ transform/opacity. */
+@keyframes ps-scan { 0% { transform: translateY(-16%); } 100% { transform: translateY(100%); } }
+@keyframes ps-write { 0%, 10% { transform: scaleX(0); opacity: 0; } 28%, 86% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes ps-pulse { 0%, 100% { scale: 1; } 50% { scale: 1.1; } }
+@keyframes ps-ring { 0% { transform: scale(.6); opacity: .8; } 100% { transform: scale(1.8); opacity: 0; } }
+@keyframes ps-b1 { 0% { opacity: 0; transform: translateY(8px); } 8%, 86% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+@keyframes ps-b2 { 0%, 32% { opacity: 0; transform: translateY(8px) scale(.96); } 42%, 86% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+@keyframes ps-note { 0% { transform: translateY(10px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-28px) rotate(12deg); opacity: 0; } }
+@keyframes ps-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.ps-scan { animation: ps-scan 2.8s ease-in-out infinite alternate; }
+.ps-write { transform-origin: left center; animation: ps-write 5.6s ease-out infinite; }
+.ps-pulse { animation: ps-pulse 2.4s ease-in-out infinite; }
+.ps-ring { animation: ps-ring 1.8s ease-out infinite; }
+.ps-live { animation: ps-pulse 1.2s ease-in-out infinite; }
+.ps-b1 { animation: ps-b1 5.5s ease-out infinite; }
+.ps-b2 { animation: ps-b2 5.5s ease-out infinite; }
+.ps-note { animation: ps-note 3.3s ease-out infinite; opacity: 0; }
+.ps-progress { animation: ps-progress 6s linear infinite; }
+
 /* Điện thoại (màn hẹp, hoặc cảm ứng nằm ngang thấp dưới 500px): giữ hiệu ứng nhẹ nói lên việc "đang dịch"
    (khung minh hoạ, dải ngôn ngữ, chấm chạy) và linh vật vài nhịp. Tắt hiệu ứng trang trí nặng lặp vô hạn: chúng giữ
    GPU chạy 60 khung hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn. Máy tính và iPad giữ đủ hiệu ứng. */
@@ -204,6 +227,9 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
   .icon-tile::after, .shine::after, .blob { display: none; }
   .scan-beam, .net-flow { display: none; }
   .sub-swap-2 { display: none; }
+  /* Cảnh thẻ công cụ: đứng yên ở trạng thái đã dịch xong. */
+  .ps-write, .ps-b1, .ps-b2, .ps-progress { animation: none !important; opacity: 1; transform: none; }
+  .ps-scan, .ps-ring, .ps-note { display: none; }
   /* Thanh tiến độ không xác định: đứng yên một đoạn mờ ở đầu thay vì chạy (hoặc trượt ra ngoài khung). */
   .progress-indeterminate::after { animation: none; transform: none; width: 35%; opacity: .6; }
 }
