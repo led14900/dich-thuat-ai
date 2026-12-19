@@ -242,7 +242,8 @@ test('worker: file âm thanh 130 giây → 2 phần (60 + 70), dịch, tính ti�
   assert.deepStrictEqual(fs.readdirSync(jobDir(r.jobId)).sort(), ['parts']);
   // Ack phần 0 → phụ đề phần 0 mất; ack phần còn lại → xoá cả job.
   assert.strictEqual(V.ackPart(r.jobId, 0), true);
-  assert.ok(V.jobView(V.getVideoJob(r.jobId)).cues.every(c => c.part === 1));
+  assert.deepStrictEqual(V.jobView(V.getVideoJob(r.jobId)).cues, p1); // phần 1 còn nguyên
+  assert.ok(!V.getVideoJob(r.jobId).content_purged_at);
   V.ackPart(r.jobId, 1);
   const after = V.getVideoJob(r.jobId);
   assert.ok(after.content_purged_at);
@@ -252,7 +253,7 @@ test('worker: file âm thanh 130 giây → 2 phần (60 + 70), dịch, tính ti�
   setSetting('video_part_seconds', '300');
 });
 
-test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm, Range, nối file trọn bộ', media, async () => {
+test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm, Range, không giữ file trọn bộ', media, async () => {
   process.env.FAKE_YT_DURATION = '20';
   const u = user('vid3@gmail.com', 50);
   const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/abcdefghijk' }, { targetLang: 'Vietnamese', voice: 'ai', aiVoice: 'Puck' });
@@ -298,6 +299,7 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   assert.strictEqual(probe(voiceF, 'stream=channels'), '1');
   assert.strictEqual(probe(bgF, 'stream=channels'), '2');
   assert.ok(Math.abs(Number(probe(bgF, 'format=duration')) - (p0.end - p0.start)) < 0.6);
+  assert.ok(Math.abs(Number(probe(voiceF, 'format=duration')) - (p0.end - p0.start)) < 0.6);
   res = await V.mediaResponse(new Request(`http://x/api/video/${r.jobId}/audio?part=0&track=voice`), row, 'voice');
   assert.strictEqual(res.status, 200);
   assert.strictEqual(Number(res.headers.get('content-length')), fs.statSync(voiceF).size);
