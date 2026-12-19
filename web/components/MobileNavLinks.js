@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { IconTranslate, IconWallet, IconShield, IconLogout, IconFile } from './Icons';
+import { IconTranslate, IconWallet, IconShield, IconLogout, IconFile, IconVideo } from './Icons';
 
 const IconMic = (p) => (
   <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
@@ -18,6 +18,7 @@ export default function MobileNavLinks({ isAdmin }) {
   const items = [
     ['/app', 'Dịch', IconTranslate, (p) => p === '/app' || p.startsWith('/app/jobs')],
     ['/app/cabin', 'Cabin', IconMic, (p) => p.startsWith('/app/cabin')],
+    ['/app/video', 'Video', IconVideo, (p) => p.startsWith('/app/video')],
     ['/app/storage', 'Bản dịch', IconFile, (p) => p.startsWith('/app/storage')],
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),

@@ -1,0 +1,266 @@
+'use client';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { balance as fmtBalance, price } from '@/components/format';
+import { IconUpload, IconFile, Spinner } from '@/components/Icons';
+import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
+import { parseYouTubeId, isDrmUrl, clock } from '@/components/video/subtitles';
+import { AI_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
+import { putBlob, roomFor, stashFile } from '@/components/localVideos';
+import { VIDEOS_CHANGED } from './VideoList';
+
+const ACCEPT = 'video/*,audio/*,.mp4,.mkv,.mov,.webm,.avi,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus';
+const MEDIA_RE = /\.(mp4|m4v|mkv|mov|webm|avi|mp3|m4a|wav|ogg|oga|flac|aac|opus)$/i;
+
+/** Đọc độ dài file video/âm thanh ngay trong trình duyệt (không tải lên). → giây, hoặc null. */
+function mediaDuration(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement(file.type.startsWith('audio') ? 'audio' : 'video');
+    const done = (v) => { URL.revokeObjectURL(url); clearTimeout(timer); resolve(v); };
+    const timer = setTimeout(() => done(null), 10_000);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null);
+    el.onerror = () => done(null);
+    el.src = url;
+  });
+}
+
+const VOICES = [
+  ['none', 'Không', 'Chỉ phụ đề'],
+  ['browser', 'Giọng trình duyệt', 'Miễn phí, chỉ phát khi xem trên trang'],
+  ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
+];
+
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes }) {
+  const uid = useId();
+  const router = useRouter();
+  const fileRef = useRef(null);
+  const [tab, setTab] = useState('youtube');
+  const [url, setUrl] = useState('');
+  const [file, setFile] = useState(null);
+  const [duration, setDuration] = useState(null);
+  const [drag, setDrag] = useState(false);
+  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore' });
+  const [keepLocal, setKeepLocal] = useState(true);
+  const [room, setRoom] = useState(null); // { ok, free } cho file đang chọn
+  const [est, setEst] = useState(null);   // { estimateMicro, durationSec, title, hasCaptions } | { error }
+  const [estBusy, setEstBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState(null);
+  const [error, setError] = useState('');
+  const submitting = useRef(false);
+  const abortRef = useRef(null);
+  const requestId = useRef(null);
+  useEffect(() => { requestId.current = null; }, [tab, url, file, opts]);
+  useEffect(() => () => abortRef.current?.(), []);
+
+  const ytId = tab === 'youtube' ? parseYouTubeId(url) : null;
+  const drm = tab === 'youtube' && isDrmUrl(url);
+  const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
+  const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
+  const keepApplies = tab === 'file' && file && opts.voice !== 'ai';
+
+  // Báo giá: đợi người dùng gõ xong 0,6 giây rồi mới hỏi máy chủ; yêu cầu cũ bị huỷ.
+  useEffect(() => {
+    const q = tab === 'youtube' ? (ytId ? { url: url.trim(), voice: opts.voice } : null)
+      : duration ? { durationSec: duration, voice: opts.voice } : null;
+    setEst(null);
+    if (!q) return;
+    const ac = new AbortController();
+    const t = setTimeout(async () => {
+      setEstBusy(true);
+      try { const d = await estimateVideo(q, ac.signal); if (!ac.signal.aborted) setEst(d); }
+      catch (e) { if (!ac.signal.aborted) setEst({ error: e.message }); }
+      finally { if (!ac.signal.aborted) setEstBusy(false); }
+    }, 600);
+    return () => { clearTimeout(t); ac.abort(); setEstBusy(false); };
+  }, [tab, ytId, url, duration, opts.voice]);
+
+  async function pick(f) {
+    if (!f) return;
+    setError(''); setFile(null); setDuration(null); setRoom(null);
+    if (fileRef.current) fileRef.current.value = '';
+    if (!(f.type.startsWith('video/') || f.type.startsWith('audio/') || MEDIA_RE.test(f.name))) return setError('Hãy chọn file video hoặc âm thanh (MP4, MOV, MKV, WEBM, MP3, M4A, WAV…).');
+    if (!f.size) return setError('File rỗng, hãy chọn file khác.');
+    if (maxMb > 0 && f.size > maxMb * 1024 * 1024) return setError(`File quá lớn (tối đa ${maxMb} MB).`);
+    setFile(f);
+    const [d, r] = await Promise.all([mediaDuration(f), roomFor(f.size)]);
+    setDuration(d);
+    setRoom(r);
+    setKeepLocal(r.ok);
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (submitting.current) return;
+    setError('');
+    if (tab === 'youtube') {
+      if (drm) return setError('Không hỗ trợ Netflix và dịch vụ có DRM. Hãy dùng Dịch Cabin với âm thanh tab.');
+      if (!ytId) return setError('Hãy dán link video YouTube (youtube.com/watch?v=… hoặc youtu.be/…).');
+    } else if (!file) return setError('Hãy chọn file video hoặc âm thanh.');
+    if (tooLong) return setError(`Video dài quá ${maxMinutes} phút.`);
+    if (est?.durationSec && maxMinutes > 0 && est.durationSec > maxMinutes * 60) return setError(`Video dài quá ${maxMinutes} phút.`);
+    submitting.current = true;
+    setBusy(true);
+    if (!requestId.current) requestId.current = newRequestId();
+    const fd = new FormData();
+    fd.append('requestId', requestId.current);
+    Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
+    if (tab === 'youtube') fd.append('url', url.trim()); else fd.append('file', file);
+    const job = createVideoJob(fd, { onProgress: setUpload, maxMb });
+    abortRef.current = job.abort;
+    try {
+      const d = await job.promise;
+      if (tab === 'file') {
+        // Giữ file gốc để xem lại kèm phụ đề/giọng trình duyệt mà không phải chọn lại.
+        stashFile(d.jobId, file);
+        if (keepApplies && keepLocal) await putBlob(userId, d.jobId, 'original', 0, file, file.name).catch(() => {});
+      }
+      window.dispatchEvent(new Event(VIDEOS_CHANGED));
+      router.push(`/app/video/${d.jobId}`);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+      setUpload(null);
+      submitting.current = false;
+    } finally {
+      abortRef.current = null;
+    }
+  }
+
+  const estLine = est?.error ? <span className="text-amber-800">{est.error}</span>
+    : est ? (
+      <>
+        {est.title && <span className="block truncate font-medium text-ink">{est.title}</span>}
+        Ước tính <b className="text-accent-dark">~{price(est.estimateMicro)}</b>
+        {est.durationSec ? <> · {clock(est.durationSec)}</> : null}
+        {est.hasCaptions ? <> · có phụ đề sẵn, không cần chép lời</> : null}
+      </>
+    ) : null;
+
+  return (
+    <form onSubmit={submit} className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Thuyết minh video</h1>
+        <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
+      </div>
+      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và đọc thuyết minh cho video YouTube hoặc video của bạn. Video dài được làm từng phần 5 phút, xem được ngay khi phần đầu xong.</p>
+
+      <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Nguồn video">
+        {[['youtube', 'Link YouTube'], ['file', 'Tải file lên']].map(([k, l]) => (
+          <button type="button" key={k} onClick={() => { setTab(k); setError(''); }} aria-pressed={tab === k}
+            className={`min-h-10 rounded-md px-4 font-medium transition-colors ${tab === k ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{l}</button>
+        ))}
+      </div>
+
+      {tab === 'youtube' ? (
+        <div className="mt-4">
+          <label className="label" htmlFor={`${uid}-url`}>Link video</label>
+          <input id={`${uid}-url`} className="input" type="url" inputMode="url" autoComplete="off" placeholder="https://www.youtube.com/watch?v=…"
+            value={url} onChange={(e) => setUrl(e.target.value)} aria-describedby={`${uid}-drm`} />
+          {url.trim() && !ytId && !drm && <p className="mt-1 text-xs text-amber-800">Link này không phải video YouTube.</p>}
+        </div>
+      ) : (
+        <div
+          role="button" tabIndex={0} aria-label="Chọn video hoặc âm thanh"
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
+          onClick={() => fileRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
+          className={`mt-4 grid min-h-36 cursor-pointer place-items-center rounded-xl border-2 border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${drag ? 'border-accent bg-accent/5' : 'border-line hover:border-accent/60'}`}
+        >
+          <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => pick(e.target.files?.[0])} />
+          {file ? (
+            <div className="fade-up flex max-w-full items-center gap-3 text-left">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent-dark"><IconFile /></span>
+              <div className="min-w-0">
+                <div className="truncate font-semibold">{file.name}</div>
+                <div className="mt-0.5 text-sm text-muted">{sizeLabel(file.size)}{duration ? ` · ${clock(duration)}` : ''} · bấm để đổi file</div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent-dark"><IconUpload width={22} height={22} /></span>
+              <div className="mt-3 font-semibold"><span className="hidden sm:inline">Kéo thả hoặc bấm</span><span className="sm:hidden">Chạm</span> để chọn video/âm thanh</div>
+              <div className="mt-1 text-sm text-muted">MP4, MOV, MKV, WEBM, MP3, M4A, WAV… tối đa {maxMb} MB, {maxMinutes} phút</div>
+            </div>
+          )}
+        </div>
+      )}
+      <p id={`${uid}-drm`} className={`mt-2 text-xs ${drm ? 'rounded-lg bg-amber-50 p-3 text-sm text-amber-800' : 'text-muted'}`} role={drm ? 'alert' : undefined}>
+        Không hỗ trợ Netflix và dịch vụ có DRM. Với các phim này, hãy dùng <Link href="/app/cabin" className="font-medium underline">Dịch Cabin</Link> âm thanh tab.
+      </p>
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <div>
+          <label className="label" htmlFor={`${uid}-to`}>Dịch sang</label>
+          <select id={`${uid}-to`} className="input" value={opts.targetLang} onChange={set('targetLang')}>
+            {languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor={`${uid}-from`}>Ngôn ngữ trong video</label>
+          <select id={`${uid}-from`} className="input" value={opts.sourceLang} onChange={set('sourceLang')}>
+            <option value="auto">Tự nhận diện</option>
+            {SOURCE_LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <p className="label" id={`${uid}-voice`}>Giọng thuyết minh</p>
+        <div className="grid gap-2 sm:grid-cols-3 [&>*]:min-w-0" role="radiogroup" aria-labelledby={`${uid}-voice`}>
+          {VOICES.map(([v, l, d]) => (
+            <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm transition sm:p-3 ${opts.voice === v ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
+              <input type="radio" name="voice" className="mt-1 accent-[#0e9f9a]" checked={opts.voice === v} onChange={() => setOpts((o) => ({ ...o, voice: v }))} />
+              <span><span className="block font-semibold">{l}</span><span className="block text-xs text-muted">{d}</span></span>
+            </label>
+          ))}
+        </div>
+        {opts.voice === 'ai' && (
+          <div className="mt-3 sm:max-w-xs">
+            <label className="label" htmlFor={`${uid}-ai`}>Giọng AI</label>
+            <select id={`${uid}-ai`} className="input" value={opts.aiVoice} onChange={set('aiVoice')}>
+              {AI_VOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {keepApplies && (
+        <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={keepLocal} onChange={(e) => setKeepLocal(e.target.checked)} />
+          <span>
+            Lưu video trên máy này <span className="text-muted">({sizeLabel(file.size)})</span>
+            <span className="block text-xs text-muted">
+              {room && !room.ok ? 'Trình duyệt sắp hết chỗ: nên tắt, khi xem lại bạn chọn lại file.' : 'Xem lại không cần chọn lại file. Video không lưu trên máy chủ.'}
+            </span>
+          </span>
+        </label>
+      )}
+
+      {tooLong && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Video dài {clock(duration)}, quá giới hạn {maxMinutes} phút.</p>}
+      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
+      {balance <= 0 && (
+        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Bạn đã hết credit. <Link href="/app/billing" className="font-semibold underline">Nạp thêm credit</Link> để tiếp tục.
+        </p>
+      )}
+
+      <div className="sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-10 -mx-5 mt-5 border-t border-line bg-white px-5 py-3 sm:static sm:mx-0 sm:flex sm:flex-row-reverse sm:items-center sm:justify-between sm:gap-3 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5">
+        <button className="btn-accent w-full px-6 py-3 text-base sm:w-auto" disabled={busy || balance <= 0 || drm || tooLong}>
+          {busy ? <><Spinner /> {upload !== null && upload < 100 ? `Đang tải lên ${upload}%` : 'Đang chuẩn bị…'}</> : 'Bắt đầu'}
+        </button>
+        {busy && upload !== null && upload < 100 && (
+          <button type="button" onClick={() => abortRef.current?.()} className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-sm text-muted underline sm:mt-0 sm:w-auto">Huỷ tải lên</button>
+        )}
+        <p className="mt-2 min-h-5 text-sm text-muted sm:mt-0" aria-live="polite">
+          {estBusy ? <span className="inline-flex items-center gap-2"><Spinner /> Đang ước tính giá…</span> : estLine || <span className="text-xs">Giá tính theo độ dài video. Trừ credit theo từng phần đã xong.</span>}
+        </p>
+      </div>
+    </form>
+  );
+}

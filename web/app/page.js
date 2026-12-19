@@ -23,6 +23,7 @@ const ICONS = {
   scan: <><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" /><path d="M4 12h16" /></>,
   token: <><circle cx="12" cy="12" r="8" /><path d="M9.5 9.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.7c0 2.4-5 1.2-5 3.7 0 1 1 1.7 2.5 1.7s2.5-.6 2.5-1.6M12 6.5v1.4M12 16v1.5" /></>,
   shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
+  video: <><rect x="2" y="5" width="14" height="14" rx="2" /><path d="m16 10 6-3v10l-6-3M6 15h6" /></>,
 };
 const Ico = ({ name, className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{ICONS[name]}</svg>
@@ -49,6 +50,7 @@ function buildFaq({ vnd, market, ttl }) {
     ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
     ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
+    ['Có dịch được video không?', 'Có, ở mục Thuyết minh video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng thuyết minh. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
     ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
@@ -165,6 +167,18 @@ export default async function Home() {
                 </div>
               </div>
             ))}
+          </div>
+          <div className="reveal card mt-12 flex flex-col gap-4 p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
+            <span className="icon-tile grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep"><Ico name="video" className="h-6 w-6" /></span>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold">Mới: Thuyết minh video <span className="badge ml-1 bg-accent/15 align-middle text-accent-deep">Mới</span></h3>
+              <p className="mt-1 text-sm text-muted">
+                Dán link YouTube hoặc tải video của bạn lên: chép lời, dịch phụ đề, đọc thuyết minh bằng giọng trình duyệt hoặc giọng AI.
+                Xem ngay trên web, tải .srt/.vtt, Word và video .mp4 đã ghép tiếng. Video dài được làm từng phần, xem được ngay khi phần đầu xong.
+                Video và phụ đề chỉ lưu trên trình duyệt của bạn. Không hỗ trợ Netflix và dịch vụ có DRM.
+              </p>
+            </div>
+            <Link href={user ? '/app/video' : '/login?callbackUrl=%2Fapp%2Fvideo'} className="btn-accent shrink-0 px-5">Thử thuyết minh video</Link>
           </div>
         </div>
       </section>

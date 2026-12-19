@@ -1,0 +1,397 @@
+'use client';
+/**
+ * Trang một video: tiến độ theo bước/phần, lưu kết quả từng phần vào IndexedDB rồi báo máy chủ xoá (ack),
+ * trình phát xem ngay khi phần đầu xong, nút tải phụ đề/chép lời/file thuyết minh.
+ * Kết quả chỉ nằm ở trình duyệt: máy chủ chỉ là nơi lấy về lần đầu.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { price, dt } from '@/components/format';
+import { Spinner, IconBack, IconDownload } from '@/components/Icons';
+import {
+  getVideo, updateVideo, putBlob, getBlob, listBlobs, deleteVideo, roomFor, askPersist, saveBlob, stashedFile,
+} from '@/components/localVideos';
+import {
+  getVideoJob, ackVideo, cancelVideo, deleteVideoJob, openResult, resultUrl, exportDocx,
+} from '@/components/video/videoApi';
+import {
+  mergeCues, readyUntil, unsavedParts, partsSummary, buildSrt, buildVtt, fileBase, clock,
+} from '@/components/video/subtitles';
+import { VIDEO_STATUS, STAGES, STAGE_LABEL, isActiveStatus, VOICE_LABEL, SOURCE_LANG_LABEL, videoTitle, sizeLabel } from '@/components/video/labels';
+import VideoPlayer from '@/components/video/VideoPlayer';
+
+/** Danh sách phần của job; job cũ/một khối không có parts thì coi cả video là một phần (whole). */
+function serverParts(job) {
+  if (Array.isArray(job?.parts) && job.parts.length) return job.parts;
+  if (job?.status !== 'done') return [];
+  return [{ n: 0, start: 0, end: Number(job.duration_sec) || 1e9, status: 'done', audio: !!job.files?.audio, video: !!job.files?.video, whole: true }];
+}
+
+function skeleton(job) {
+  return {
+    id: job.id, title: videoTitle(job), source: job.source || {}, duration_sec: job.duration_sec, source_lang: job.source_lang,
+    target_lang: job.target_lang, voice: job.voice, ai_voice: job.ai_voice, cost_micro: job.cost_micro, created_at: job.created_at,
+    part_seconds: job.part_seconds, parts: [], cues: [], complete: false, saved_at: new Date().toISOString(),
+  };
+}
+
+/** Gộp trạng thái phần từ máy chủ với cờ đã lưu ở máy này. */
+function mergeParts(local, server) {
+  const have = new Map((local || []).map((p) => [p.n, p]));
+  const out = (server?.length ? server : local || []).map((p) => {
+    const l = have.get(p.n) || {};
+    return { n: p.n, start: p.start, end: p.end, status: p.status, whole: !!p.whole, saved: !!l.saved, audio: l.saved ? l.audio : false, video: l.saved ? l.video : false };
+  });
+  return out.sort((a, b) => a.n - b.n);
+}
+
+export default function VideoView({ id, userId, langLabels }) {
+  const [rec, setRec] = useState(undefined);      // bản trong IndexedDB: undefined = đang đọc, null = chưa có
+  const [job, setJob] = useState(null);           // job trên máy chủ
+  const [fatal, setFatal] = useState('');         // không mở được (không có trên máy chủ, cũng không có ở máy này)
+  const [netErr, setNetErr] = useState(false);
+  const [warn, setWarn] = useState('');
+  const [msg, setMsg] = useState('');
+  const [savingPart, setSavingPart] = useState(null);
+  const [originalUrl, setOriginalUrl] = useState(null);
+  const [acting, setActing] = useState(false);
+  const recRef = useRef(undefined);
+  useEffect(() => { recRef.current = rec; }, [rec]);
+  const urls = useRef(new Map());                 // "kind|n" → Promise<url>
+
+  // Bản đã lưu ở máy này + file gốc (nếu có).
+  useEffect(() => {
+    let alive = true;
+    getVideo(userId, id).then((r) => { if (alive) { recRef.current = r || null; setRec(r || null); } })
+      .catch((e) => { if (alive) { recRef.current = null; setRec(null); setWarn(e.message); } });
+    (async () => {
+      const b = await getBlob(userId, id, 'original').catch(() => null);
+      const f = b?.blob || stashedFile(id);
+      if (alive && f) setOriginalUrl(URL.createObjectURL(f));
+    })();
+    return () => { alive = false; };
+  }, [userId, id]);
+  useEffect(() => () => { if (originalUrl) URL.revokeObjectURL(originalUrl); }, [originalUrl]);
+  useEffect(() => () => {
+    for (const p of urls.current.values()) p.then((u) => { if (u?.startsWith('blob:')) URL.revokeObjectURL(u); });
+  }, []);
+
+  /** Lưu các phần mới xong. Trả true nếu còn phần chưa lưu được (thử lại vòng sau). */
+  const saveParts = useCallback(async (d) => {
+    const j = d.job;
+    const sParts = serverParts(j);
+    const todo = unsavedParts(sParts, recRef.current?.parts);
+    // Cập nhật trạng thái phần (đang chạy/lỗi) để trình phát biết chờ tới đâu.
+    if (recRef.current) setRec((r) => (r ? { ...r, parts: mergeParts(r.parts, sParts) } : r));
+    for (const p of todo) {
+      setSavingPart(p.n);
+      const part = p.whole ? undefined : p.n;
+      const flags = { audio: false, video: false };
+      for (const kind of ['audio', 'video']) {
+        if (!p[kind]) continue;
+        try {
+          const res = await openResult(id, kind === 'video' ? 'media' : 'audio', part);
+          const room = await roomFor(res.size);
+          if (!room.ok) {
+            res.cancel();
+            flags[kind] = 'remote';
+            setWarn(`Trình duyệt không đủ chỗ lưu file ${kind === 'video' ? 'video' : 'thuyết minh'}${room.free != null ? ` (còn ${sizeLabel(room.free)})` : ''}. File đang phát từ máy chủ và sẽ bị xoá sau 24 giờ: hãy tải về máy.`);
+            continue;
+          }
+          await putBlob(userId, id, kind, p.n, await res.blob(), '');
+          flags[kind] = 'local';
+        } catch (e) {
+          if (e?.status === 404 || e?.status === 410) continue; // máy chủ không còn file này
+          throw e;
+        }
+      }
+      const cues = (d.cues || []).filter((c) => p.whole || c.part === undefined || Number(c.part) === p.n);
+      const saved = await updateVideo(userId, id, (cur) => {
+        const base = cur || skeleton(j);
+        const parts = mergeParts(base.parts, sParts).map((x) => (x.n === p.n ? { ...x, saved: true, audio: flags.audio, video: flags.video } : x));
+        return { ...base, cost_micro: j.cost_micro, parts, cues: mergeCues(base.cues, cues), saved_at: new Date().toISOString() };
+      });
+      recRef.current = saved;
+      setRec(saved);
+      if (p.n === 0 || p.whole) askPersist();
+      if (flags.audio !== 'remote' && flags.video !== 'remote') {
+        ackVideo(id, part).catch(() => { /* máy chủ tự xoá khi hết hạn */ });
+      }
+    }
+    setSavingPart(null);
+    // Job đã dừng và mọi phần xong đều đã lưu: đánh dấu hoàn tất.
+    if (!isActiveStatus(j.status) && recRef.current && !unsavedParts(sParts, recRef.current.parts).length) {
+      const done = await updateVideo(userId, id, (cur) => cur && ({ ...cur, complete: true, status: j.status, cost_micro: j.cost_micro, parts: mergeParts(cur.parts, sParts) }));
+      if (done) { recRef.current = done; setRec(done); }
+    }
+  }, [id, userId]);
+
+  // Vòng hỏi máy chủ: đang xử lý thì 3 giây/lần, lỗi mạng thì thưa dần, xong thì dừng.
+  useEffect(() => {
+    if (rec === undefined) return;
+    if (rec?.complete && !rec.parts?.some((p) => p.audio === 'remote' || p.video === 'remote')) return;
+    let alive = true, timer, fails = 0;
+    const loop = async () => {
+      let next = null;
+      try {
+        const local = recRef.current?.parts || [];
+        const firstUnsaved = (() => { let n = 0; const s = new Set(local.filter((p) => p.saved).map((p) => p.n)); while (s.has(n)) n++; return n; })();
+        const d = await getVideoJob(id, firstUnsaved);
+        if (!alive) return;
+        if (!d?.job) throw new Error('bad');
+        setJob(d.job); setNetErr(false); fails = 0;
+        await saveParts(d);
+        if (isActiveStatus(d.job.status)) next = 3000;
+      } catch (e) {
+        if (!alive) return;
+        if (e?.status === 404 || e?.status === 403) {
+          if (!recRef.current) setFatal('Không tìm thấy video này. Có thể đã bị xoá, hoặc kết quả đã lưu ở trình duyệt khác.');
+          return;
+        }
+        if (e?.status === 401) { setFatal(e.message); return; }
+        fails++;
+        setNetErr(true);
+        if (e?.name === 'QuotaExceededError') setWarn('Bộ nhớ trình duyệt đã đầy. Hãy xoá bớt video đã lưu rồi tải lại trang.');
+        next = Math.min(60_000, 3000 * 2 ** fails);
+      }
+      if (alive && next) timer = setTimeout(loop, document.hidden ? Math.max(next, 15_000) : next);
+    };
+    loop();
+    return () => { alive = false; clearTimeout(timer); };
+    // Chỉ khởi động khi đọc xong bản lưu (rec từ undefined sang giá trị), không chạy lại mỗi lần lưu phần.
+  }, [rec === undefined, id, saveParts]);
+
+  const resolveUrl = useCallback((kind, n) => {
+    const p = (recRef.current?.parts || []).find((x) => x.n === n);
+    const flag = p?.[kind];
+    if (!flag) return Promise.resolve(null);
+    const key = `${kind}|${n}|${flag}`;
+    if (!urls.current.has(key)) {
+      urls.current.set(key, flag === 'remote'
+        ? Promise.resolve(resultUrl(id, kind === 'video' ? 'media' : 'audio', p.whole ? undefined : n))
+        : getBlob(userId, id, kind, n).then((b) => (b?.blob ? URL.createObjectURL(b.blob) : null)).catch(() => null));
+    }
+    return urls.current.get(key);
+  }, [id, userId]);
+
+  async function pickOriginal(file) {
+    setOriginalUrl(URL.createObjectURL(file));
+    const room = await roomFor(file.size);
+    if (room.ok) putBlob(userId, id, 'original', 0, file, file.name).catch(() => {});
+  }
+
+  async function cancel() {
+    if (acting || !confirm('Dừng xử lý video này? Các phần đã xong vẫn giữ, chỉ tính tiền các phần đã xong.')) return;
+    setActing(true); setMsg('');
+    try { await cancelVideo(id); setJob((j) => (j ? { ...j, status: 'canceled' } : j)); } catch (e) { setMsg(e.message); }
+    finally { setActing(false); }
+  }
+
+  async function remove() {
+    if (acting || !confirm('Xoá video này khỏi trình duyệt và máy chủ? Phụ đề và file thuyết minh đã lưu sẽ mất. Lịch sử credit vẫn giữ.')) return;
+    setActing(true); setMsg('');
+    try {
+      await deleteVideoJob(id);
+      await deleteVideo(userId, id);
+      window.location.href = '/app/video';
+    } catch (e) { setMsg(e.message); setActing(false); }
+  }
+
+  // ── Hiển thị ──────────────────────────────────────────────────────────────
+  const view = job || rec;
+  const parts = useMemo(() => {
+    const merged = mergeParts(rec?.parts, job ? serverParts(job) : null);
+    // Trình phát chỉ chạy qua phần đã lưu ở máy này (hoặc phần lỗi).
+    return merged.map((p) => ({ ...p, status: p.saved ? 'done' : p.status === 'failed' ? 'failed' : p.status === 'done' ? 'running' : p.status }));
+  }, [rec?.parts, job]);
+  const cues = rec?.cues || [];
+  const complete = !!rec?.complete;
+  const ready = readyUntil(parts, complete);
+
+  if (fatal) {
+    return (
+      <main className="wrap py-4 sm:py-8">
+        <BackLink />
+        <div className="card mt-2 p-6 text-center"><p className="text-red-700" role="alert">{fatal}</p></div>
+      </main>
+    );
+  }
+  if (!view) {
+    return (
+      <main className="wrap py-4 sm:py-8">
+        <BackLink />
+        <div className="card mt-2 p-6" aria-busy="true" aria-label="Đang tải">
+          <div className="skeleton h-5 w-2/3" /><div className="skeleton mt-3 h-4 w-1/2" />
+          {netErr && <p className="mt-4 text-sm text-amber-800" role="status">Không kết nối được máy chủ, đang thử lại…</p>}
+        </div>
+      </main>
+    );
+  }
+
+  const status = job?.status || rec?.status || (complete ? 'done' : 'running');
+  const [label, cls] = VIDEO_STATUS[status] || [status, ''];
+  const active = isActiveStatus(status);
+  const sum = partsSummary(job ? serverParts(job) : rec?.parts);
+  const pct = Math.round(Math.max(0, Math.min(1, Number(job?.progress) || (sum.total ? sum.done / sum.total : 0))) * 100);
+  const src = view.source || {};
+  const target = langLabels[view.target_lang] || view.target_lang;
+  const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
+  const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
+  const stages = STAGES.filter(([k]) => view.voice === 'ai' || (k !== 'voice' && k !== 'mux'));
+  const headline = status === 'queued' ? 'Đang xếp hàng, sắp bắt đầu…'
+    : sum.total > 1 && sum.running.length
+      ? `Phần ${sum.running[0] + 1}/${sum.total} · ${STAGE_LABEL[job?.stage] || 'đang xử lý'}`
+      : `${STAGE_LABEL[job?.stage] || 'Đang xử lý'}…`;
+  const showPlayer = cues.length > 0 || (rec && rec.parts?.some((p) => p.saved));
+
+  return (
+    <main className="wrap py-4 sm:py-8">
+      <BackLink />
+      <div className="card mt-2 p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={videoTitle(view)}>{videoTitle(view)}</h1>
+            <p className="mt-1 text-sm text-muted">
+              {src.kind === 'youtube' ? 'YouTube' : 'File tải lên'} · {from} → {target} · {VOICE_LABEL[view.voice] || 'Chỉ phụ đề'}
+              {view.duration_sec ? ` · ${clock(view.duration_sec)}` : ''}
+            </p>
+          </div>
+          <span className={`badge shrink-0 gap-1.5 px-3 py-1 text-sm ${cls}`}>
+            {active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />}{label}
+          </span>
+        </div>
+
+        {active && (
+          <div className="fade-up mt-5 rounded-xl bg-accent/5 p-4">
+            <p className="font-semibold" aria-live="polite">{headline}</p>
+            <ol className="mt-3 flex flex-wrap gap-2 text-xs" aria-label="Các bước">
+              {stages.map(([k, l]) => {
+                const i = STAGES.findIndex(([x]) => x === k);
+                const state = stageIdx < 0 ? 'todo' : i < stageIdx ? 'done' : i === stageIdx ? 'now' : 'todo';
+                return (
+                  <li key={k} className={`badge gap-1 ${state === 'done' ? 'bg-emerald-50 text-emerald-700' : state === 'now' ? 'bg-blue-50 text-blue-700' : 'bg-white text-muted'}`}>
+                    {state === 'now' && <Spinner className="h-3 w-3" />}{state === 'done' && '✓ '}{l}
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Tiến độ">
+              {pct === 0 ? <div className="progress-indeterminate h-full" /> : <div className="progress-active h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
+            </div>
+            {sum.total > 1 && (
+              <>
+                <ul className="mt-3 flex flex-wrap gap-1" aria-label="Các phần">
+                  {(job ? serverParts(job) : []).map((p) => (
+                    <li key={p.n} title={`Phần ${p.n + 1}: ${clock(p.start)}–${clock(p.end)}`}
+                      className={`h-2 w-6 rounded-full ${p.status === 'done' ? 'bg-emerald-500' : p.status === 'running' ? 'progress-active bg-accent' : p.status === 'failed' ? 'bg-red-500' : 'bg-line'}`}>
+                      <span className="sr-only">Phần {p.n + 1}: {p.status}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted">Xong {sum.done}/{sum.total} phần. Bạn xem được ngay phần đã xong trong lúc máy chủ làm tiếp.</p>
+              </>
+            )}
+            <button type="button" onClick={cancel} disabled={acting} className="mt-3 inline-flex min-h-11 items-center text-sm text-muted underline hover:text-ink">Dừng xử lý</button>
+          </div>
+        )}
+
+        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <div><dt className="inline text-muted">Đã trừ: </dt><dd className="inline font-semibold text-accent-dark">{price(view.cost_micro)}</dd></div>
+          {job?.estimate_micro > 0 && <div><dt className="inline text-muted">Ước tính: </dt><dd className="inline">~{price(job.estimate_micro)}</dd></div>}
+          {view.created_at && <div><dt className="inline text-muted">Tạo lúc: </dt><dd className="inline">{dt(view.created_at)}</dd></div>}
+        </dl>
+
+        {sum.failed > 0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Có {sum.failed} phần chưa dịch được. Các phần khác vẫn xem bình thường.</p>}
+        {job?.error && <p className={`mt-3 rounded-lg p-3 text-sm ${status === 'done' ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-700'}`}>{job.error}</p>}
+        {savingPart !== null && <p className="mt-3 flex items-center gap-2 text-sm text-muted" role="status"><Spinner /> Đang lưu {sum.total > 1 ? `phần ${savingPart + 1}` : 'kết quả'} vào trình duyệt…</p>}
+        {warn && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800" role="alert">{warn}</p>}
+        {msg && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{msg}</p>}
+        {netErr && <p className="mt-3 text-xs text-amber-800" role="status">Không kết nối được máy chủ, đang thử lại…</p>}
+        {!active && rec === null && job?.status === 'done' && !savingPart && (
+          <p className="mt-3 text-sm text-muted">Kết quả không còn trên máy chủ. Có thể bạn đã lưu ở trình duyệt khác.</p>
+        )}
+      </div>
+
+      {showPlayer && (
+        <div className="mt-4">
+          <VideoPlayer key={src.kind === 'youtube' ? 'yt' : originalUrl ? 'file' : 'x'} rec={rec || view} cues={cues} parts={parts} ready={ready}
+            complete={complete} resolveUrl={resolveUrl} originalUrl={originalUrl} onPickOriginal={pickOriginal} />
+          <Downloads id={id} userId={userId} rec={rec} job={job} complete={complete} />
+          <p className="mt-3 text-xs text-muted">Video, phụ đề và file thuyết minh chỉ lưu trên trình duyệt này. Máy chủ đã xoá bản của nó.</p>
+        </div>
+      )}
+
+      <div className="mt-6 text-right">
+        <button type="button" onClick={remove} disabled={acting || active} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm text-red-700 hover:underline disabled:opacity-50">Xoá video này</button>
+      </div>
+    </main>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link href="/app/video" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink">
+      <IconBack width={16} height={16} /> Thuyết minh video khác
+    </Link>
+  );
+}
+
+function Downloads({ id, userId, rec, job, complete }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [blobs, setBlobs] = useState([]);
+  const cues = rec?.cues || [];
+  const base = fileBase(videoTitle(rec || job));
+  const savedParts = (rec?.parts || []).filter((p) => p.saved).length;
+  useEffect(() => {
+    let alive = true;
+    listBlobs(userId, id).then((b) => { if (alive) setBlobs(b.filter((x) => x.kind !== 'original').sort((a, b2) => a.part - b2.part || a.kind.localeCompare(b2.kind))); }).catch(() => {});
+    return () => { alive = false; };
+  }, [userId, id, savedParts]);
+
+  const text = (kind, mode) => {
+    const body = kind === 'srt' ? buildSrt(cues, mode) : buildVtt(cues, mode);
+    saveBlob(new Blob([body], { type: kind === 'srt' ? 'application/x-subrip' : 'text/vtt' }), `${base}${mode === 'bilingual' ? '.song-ngu' : ''}.${kind}`);
+  };
+  async function docx() {
+    setBusy('docx'); setErr('');
+    try { saveBlob(await exportDocx({ cues, mode: 'bilingual', title: videoTitle(rec || job) }), `${base}.docx`); }
+    catch (e) { setErr(e.message); }
+    finally { setBusy(''); }
+  }
+  async function part(b) {
+    const r = await getBlob(userId, id, b.kind, b.part).catch(() => null);
+    if (r?.blob) saveBlob(r.blob, `${base}${rec?.parts?.length > 1 ? `.phan-${b.part + 1}` : ''}.${b.kind === 'video' ? 'mp4' : 'm4a'}`);
+  }
+  const full = complete && job?.status === 'done' ? job.files || {} : {};
+  const btn = 'btn-ghost px-3';
+
+  return (
+    <section className="card mt-4 p-4 sm:p-5" aria-labelledby="dl-h">
+      <h2 id="dl-h" className="flex items-center gap-2 font-bold"><IconDownload width={18} height={18} /> Tải về</h2>
+      {!complete && <p className="mt-1 text-xs text-muted">Video đang xử lý: file tải bây giờ chỉ có phần đã xong.</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={btn} disabled={!cues.length} onClick={() => text('srt', 'translated')}>Phụ đề .srt</button>
+        <button type="button" className={btn} disabled={!cues.length} onClick={() => text('srt', 'bilingual')}>.srt song ngữ</button>
+        <button type="button" className={btn} disabled={!cues.length} onClick={() => text('vtt', 'translated')}>Phụ đề .vtt</button>
+        <button type="button" className={btn} disabled={!cues.length} onClick={() => text('vtt', 'bilingual')}>.vtt song ngữ</button>
+        <button type="button" className={btn} disabled={!cues.length || busy === 'docx'} onClick={docx}>{busy === 'docx' && <Spinner />}Chép lời .docx</button>
+        {full.audio && <a className={btn} href={resultUrl(id, 'audio')} download={`${base}.m4a`}>Thuyết minh .m4a</a>}
+        {full.video && <a className={btn} href={resultUrl(id, 'media')} download={`${base}.mp4`}>Video .mp4</a>}
+      </div>
+      {blobs.length > 0 && (
+        <details className="mt-3 text-sm" open={blobs.length <= 2}>
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-accent-dark">File đã lưu trên máy này ({blobs.length})</summary>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {blobs.map((b) => (
+              <button key={`${b.kind}-${b.part}`} type="button" className={btn} onClick={() => part(b)}>
+                {b.kind === 'video' ? 'Video .mp4' : 'Thuyết minh .m4a'}{(rec?.parts?.length || 0) > 1 ? ` · phần ${b.part + 1}` : ''} <span className="font-normal text-muted">{sizeLabel(b.size)}</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+      {err && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{err}</p>}
+    </section>
+  );
+}

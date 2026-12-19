@@ -9,6 +9,7 @@ export const IconUpload = (p) => (<svg {...base} {...p}><path d="M21 15v4a2 2 0 
 export const IconFile = (p) => (<svg {...base} {...p}><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /></svg>);
 export const IconDownload = (p) => (<svg {...base} {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>);
 export const IconChevron = (p) => (<svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>);
+export const IconVideo = (p) => (<svg {...base} {...p}><rect x="2" y="5" width="14" height="14" rx="2" /><path d="m16 10 6-3v10l-6-3" /><path d="M6 15h6" /></svg>);
 export const IconBack = (p) => (<svg {...base} {...p}><path d="m15 18-6-6 6-6" /></svg>);
 
 /** Vòng xoay nhỏ cho nút và trạng thái đang xử lý. */
