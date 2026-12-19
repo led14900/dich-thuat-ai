@@ -11,7 +11,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { getDb, tx, jobDir } = require('../server/db');
+const { getDb, tx, jobDir, getSetting } = require('../server/db');
 const { _applyLedger } = require('../server/billing');
 const V = require('../server/video');
 
@@ -145,6 +145,81 @@ async function speech(text, { model, voice, signal }) {
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 64) throw httpError('speech', 502, 'empty audio');
   return buf;
+}
+
+// ── Giọng Việt VieNeu-TTS (chạy trên máy chủ, không qua ProxyAI) ──────────
+
+/** Đọc tiếng Việt bằng VieNeu (API kiểu OpenAI), nhận PCM 16-bit mono 24 kHz → WAV. */
+async function vieneuSpeech(text, { voice, signal }) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.VIENEU_API_KEY) headers.Authorization = `Bearer ${process.env.VIENEU_API_KEY}`;
+  let res;
+  try {
+    res = await fetch(`${V.vieneuUrl()}/audio/speech`, {
+      method: 'POST', headers, redirect: 'error',
+      body: JSON.stringify({ model: 'vieneu-v3-turbo', input: text, voice, response_format: 'pcm', sample_rate: SAMPLE_RATE }),
+      // CPU đọc chậm hơn thời gian thực một chút, lại có thể phải xếp hàng sau ứng dụng khác.
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)].filter(Boolean)),
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw safeError('Máy đọc giọng Việt (VieNeu) đang không chạy. Bạn hãy thử lại sau hoặc chọn Giọng AI.', { cause: e });
+  }
+  if (!res.ok) {
+    const e = httpError('vieneu', res.status, await res.text().catch(() => ''));
+    e.fatal = false; // lỗi của VieNeu, không phải khoá ProxyAI
+    throw e;
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 64) throw httpError('vieneu', 502, 'empty audio');
+  return wavBuffer(new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2)));
+}
+
+// Âm tiết tiếng Việt (đã bỏ dấu): từ không khớp là từ nước ngoài, viết tắt, ký hiệu → nhờ model phiên âm.
+const VI_SYLLABLE = /^(ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdghklmnprstvx])?[aeiouy]{1,3}(ch|ng|nh|[cmnpt])?$/;
+function needsRespell(text) {
+  for (const raw of String(text).split(/[\s,.!?;:"'“”‘’()[\]…–—-]+/)) {
+    if (!raw) continue;
+    if (/[%&@#$€£+=/\\*]/.test(raw) || (/\d/.test(raw) && /[^\d.,]/.test(raw))) return true;
+    if (/^\d+$/.test(raw)) continue;
+    if (/^[A-ZĐ]{2,}$/.test(raw.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return true; // viết tắt
+    const w = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    if (/[fjwz]/.test(w) || !VI_SYLLABLE.test(w)) return true;
+  }
+  return false;
+}
+
+function respellPrompt() {
+  return [
+    'You prepare Vietnamese narration for a Vietnamese text-to-speech voice that reads foreign words badly.',
+    'Each numbered line is Vietnamese. Rewrite only foreign words, brand names, abbreviations, units and symbols as Vietnamese syllables, the way Vietnamese speakers usually say them',
+    '(for example: "Google" -> "gu gồ", "iPhone" -> "ai phôn", "AI" -> "ây ai", "CEO" -> "xi i âu", "5G" -> "năm gờ", "email" -> "i meo", "50%" -> "năm mươi phần trăm").',
+    'Leave every Vietnamese word exactly as it is.',
+    'Reply with exactly one line per number, as "N. text", in the same order, and nothing else. Never translate, shorten, explain or answer the text.',
+  ].join(' ');
+}
+
+/** Phiên âm từ nước ngoài cho giọng đọc (phụ đề giữ nguyên). Gán g.say; trả usage { textIn, textOut }. */
+async function respellGroups(groups, { model, signal }) {
+  const usage = { textIn: 0, textOut: 0 };
+  const todo = groups.filter(g => needsRespell(g.text));
+  for (let b = 0; b < todo.length; b += BATCH) {
+    const group = todo.slice(b, b + BATCH);
+    try {
+      const r = await chat({ model, signal, messages: [
+        { role: 'system', content: respellPrompt() },
+        { role: 'user', content: group.map((g, k) => `${k + 1}. ${g.text.replace(/\s+/g, ' ')}`).join('\n') },
+      ] });
+      usage.textIn += r.inputTokens;
+      usage.textOut += r.outputTokens;
+      const map = parseNumbered(r.text, group.length);
+      group.forEach((g, k) => { if (map.has(k + 1)) g.say = map.get(k + 1); });
+    } catch (e) {
+      if (signal?.aborted || e.fatal) throw e;
+      // Phiên âm hỏng thì vẫn đọc câu gốc: VieNeu tự đọc được phần lớn từ tiếng Anh thông dụng.
+    }
+  }
+  return usage;
 }
 
 // ── Dịch phụ đề ───────────────────────────────────────────────────────────
@@ -655,11 +730,24 @@ async function processPart(ctx, part) {
       // giọng AI
       stage('voice');
       const groups = voiceGroups(cues, start);
+      const vieneu = v.tts_engine === 'vieneu';
+      if (vieneu && getSetting('video_vieneu_respell') !== '0') {
+        if (memo.say) groups.forEach((g, k) => { if (memo.say[k]) g.say = memo.say[k]; });
+        else {
+          const u = await respellGroups(groups, { model: prices.textModel, signal });
+          usage.textIn += u.textIn;
+          usage.textOut += u.textOut;
+          memo.say = groups.map(g => g.say || null);
+        }
+      }
       const durations = [];
-      const files = await pool(groups, TTS_CONCURRENCY, async (g, k) => {
+      // VieNeu trên CPU chỉ đọc một câu một lúc (dùng chung với ứng dụng khác): đọc lần lượt.
+      const files = await pool(groups, vieneu ? 1 : TTS_CONCURRENCY, async (g, k) => {
         const f = path.join(keep, `tts${k}`);
         if (fs.existsSync(f)) return f; // đã đọc ở lần thử trước
-        const buf = await withRetry(() => speech(g.text, { model: prices.ttsModel, voice: v.ai_voice, signal }), { signal });
+        const buf = await withRetry(() => (vieneu
+          ? vieneuSpeech(g.say || g.text, { voice: v.ai_voice, signal })
+          : speech(g.text, { model: prices.ttsModel, voice: v.ai_voice, signal })), { signal, tries: vieneu ? 4 : 3 });
         fs.writeFileSync(f + '.tmp', buf);
         fs.renameSync(f + '.tmp', f);
         return f;
@@ -669,6 +757,7 @@ async function processPart(ctx, part) {
         const pcm = await decodePcm(files[k], 1, tmp, signal);
         pcm1.push(pcm);
         durations.push(pcm.length / SAMPLE_RATE);
+        if (vieneu) continue; // VieNeu chạy trên máy chủ: không tính tiền giọng
         usage.ttsIn += Math.ceil(groups[k].text.length / 3);
         usage.ttsOut += Math.ceil(durations[k] * prices.audioTokensPerSec);
       }
@@ -748,7 +837,7 @@ async function processPart(ctx, part) {
         _applyLedger(t, {
           userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId: job.id, allowNegative: true, ref,
           note: `Video #${job.id}, phần ${n + 1}: ${Math.round(partDur)} giây`
-            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? ', giọng AI' : ''}`,
+            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? ', giọng AI' : v.tts_engine === 'vieneu' && v.voice === 'ai' ? ', giọng Việt VieNeu' : ''}`,
         });
       }
     });
@@ -763,5 +852,5 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 
 module.exports = {
   runVideoJob, translateCues, parseNumbered, systemPrompt, userPrompt, voiceGroups, placeVoice, duckRanges, wavBuffer,
-  effortFor, srt,
+  effortFor, srt, needsRespell, respellGroups, vieneuSpeech,
 };

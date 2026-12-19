@@ -22,7 +22,8 @@ function existingJob(userId, requestId) {
 }
 
 /**
- * Tạo job thuyết minh (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, requestId.
+ * Tạo job thuyết minh (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, vieneuVoice,
+ * separate ('true' = tách nhạc nền), requestId.
  * File ghi thẳng ra đĩa theo luồng, dừng ngay khi vượt video_max_upload_mb.
  */
 export const POST = handler(async (req) => {
@@ -56,7 +57,8 @@ export const POST = handler(async (req) => {
     if (!file && !url) return json({ error: 'Hãy dán link YouTube hoặc chọn file video.' }, 400);
     const input = file ? { kind: 'file', path: file.path, name: file.name, mime: file.mime } : { kind: 'youtube', url };
     const opts = {
-      sourceLang: fields.sourceLang, targetLang: fields.targetLang, voice: fields.voice, aiVoice: fields.aiVoice, requestId,
+      sourceLang: fields.sourceLang, targetLang: fields.targetLang, voice: fields.voice, aiVoice: fields.aiVoice,
+      vieneuVoice: fields.vieneuVoice, separate: fields.separate, requestId,
     };
     try {
       const r = await createVideoJob(u, input, opts);

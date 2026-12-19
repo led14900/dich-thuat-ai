@@ -146,3 +146,14 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   hai thẻ audio đồng bộ theo thời gian hình. Hai thanh kéo "Nhạc nền"/"Tiếng gốc" và "Thuyết minh", nhớ trong localStorage
   `dichai-video-mix`. iPhone không cho đặt volume thẻ audio: lần đầu kéo thì chuyển sang Web Audio (GainNode).
 - Bản ghi cũ không có hai track: phát như trước (bản đã trộn), không hiện thanh kéo.
+
+## Giọng Việt VieNeu (bổ sung)
+
+- Form gửi `voice=vieneu` + `vieneuVoice` (chỉ khi dịch sang tiếng Việt và `vieneuAvailable()`: setting `video_vieneu` ≠ 0 và có
+  `VIENEU_URL`). Máy chủ lưu `voice='ai'`, `tts_engine='vieneu'`, `ai_voice` = tên giọng VieNeu; mọi luồng ghép, tách nhạc,
+  hai track âm lượng dùng chung với Giọng AI. Báo giá và tiền trừ không có phần giọng.
+- Worker: trước khi đọc, nhóm câu có từ không phải âm tiết tiếng Việt (`needsRespell`) được model dịch viết lại theo cách đọc
+  tiếng Việt (`g.say`, prompt `respellPrompt`; lỗi thì đọc câu gốc). Gọi `POST {VIENEU_URL}/audio/speech` (pcm 24 kHz) lần lượt
+  từng nhóm. Phụ đề giữ nguyên chữ gốc.
+- Clone giọng (`POST /v1/voices` của VieNeu): chưa làm. Nếu làm, chỉ từ đoạn ghi âm người dùng tự tải lên kèm xác nhận đồng ý,
+  không lấy giọng người nói trong video.

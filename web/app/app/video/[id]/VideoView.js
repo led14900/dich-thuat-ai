@@ -17,7 +17,7 @@ import {
 import {
   mergeCues, readyUntil, unsavedParts, partsSummary, buildSrt, buildVtt, fileBase, clock,
 } from '@/components/video/subtitles';
-import { VIDEO_STATUS, STAGES, STAGE_LABEL, isActiveStatus, VOICE_LABEL, SOURCE_LANG_LABEL, videoTitle, sizeLabel } from '@/components/video/labels';
+import { VIDEO_STATUS, STAGES, STAGE_LABEL, isActiveStatus, voiceLabel, SOURCE_LANG_LABEL, videoTitle, sizeLabel } from '@/components/video/labels';
 import VideoPlayer from '@/components/video/VideoPlayer';
 
 const PART_KINDS = ['audio', 'video', 'voice', 'bg'];
@@ -34,7 +34,7 @@ const serverParts = (job) => (Array.isArray(job?.parts) ? job.parts : []);
 function skeleton(job) {
   return {
     id: job.id, title: videoTitle(job), source: job.source || {}, duration_sec: job.duration_sec, source_lang: job.source_lang,
-    target_lang: job.target_lang, voice: job.voice, ai_voice: job.ai_voice, separate: !!job.separate, cost_micro: job.cost_micro, created_at: job.created_at,
+    target_lang: job.target_lang, voice: job.voice, ai_voice: job.ai_voice, separate: !!job.separate, tts_engine: job.tts_engine || null, cost_micro: job.cost_micro, created_at: job.created_at,
     part_seconds: job.part_seconds, parts: [], cues: [], complete: false, saved_at: new Date().toISOString(),
   };
 }
@@ -248,7 +248,7 @@ export default function VideoView({ id, userId, langLabels }) {
   const target = langLabels[view.target_lang] || view.target_lang;
   const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
   const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
-  const stages = STAGES.filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
+  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
   const headline = status === 'queued' ? 'Đang xếp hàng, sắp bắt đầu…'
     : sum.total > 1 && sum.running.length
       ? `Phần ${sum.running[0] + 1}/${sum.total} · ${STAGE_LABEL[job?.stage] || 'đang xử lý'}`
@@ -263,7 +263,7 @@ export default function VideoView({ id, userId, langLabels }) {
           <div className="min-w-0">
             <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={videoTitle(view)}>{videoTitle(view)}</h1>
             <p className="mt-1 text-sm text-muted">
-              {src.kind === 'youtube' ? 'YouTube' : 'File tải lên'} · {from} → {target} · {VOICE_LABEL[view.voice] || 'Chỉ phụ đề'}{(job?.separate ?? view.separate) ? ' · Tách nhạc nền' : ''}
+              {src.kind === 'youtube' ? 'YouTube' : 'File tải lên'} · {from} → {target} · {voiceLabel(job || view)}{(job?.separate ?? view.separate) ? ' · Tách nhạc nền' : ''}
               {view.duration_sec ? ` · ${clock(view.duration_sec)}` : ''}
             </p>
           </div>

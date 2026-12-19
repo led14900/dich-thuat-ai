@@ -158,6 +158,20 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   `video_separation` = 0. Không cài vào image: `WITH_DEMUCS=0` trong `.env` ở thư mục gốc repo rồi build lại.
   Biến: `VIDEO_DEMUCS_BIN` (đường dẫn lệnh demucs khi chạy ngoài Docker), `VIDEO_DEMUCS_MODEL` (mặc định `htdemucs`),
   `VIDEO_FFMPEG_THREADS` (số luồng CPU cho ffmpeg và Demucs, mặc định một nửa số nhân).
+- **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh) và `p<n>.bg.m4a`
+  (nhạc nền/tiếng gốc), trình duyệt tự trộn theo hai thanh kéo. Xoá khi trình duyệt ack như các file khác.
+- **Giọng Việt VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt VieNeu" khi dịch sang tiếng Việt,
+  không tính tiền giọng (chỉ chép lời, dịch và một lượt AI phiên âm từ tiếng Anh). Chạy **một** dịch vụ API VieNeu trên
+  máy chủ, mọi ứng dụng dùng chung:
+  - Đã cài VieNeu trên Windows (tiết kiệm đĩa nhất, không thêm image): trong thư mục VieNeu-TTS chạy
+    `$env:HOST="0.0.0.0"; $env:PORT="8000"; uv run python -m apps.openai_speech` (để chạy nền: Task Scheduler lúc khởi động).
+    Chưa cài: `docker compose -f docker/docker-compose.yml --profile api-cpu up -d` trong repo VieNeu-TTS.
+  - Kiểm tra: mở `http://localhost:8000/health`. Ứng dụng chạy thẳng trên Windows gọi `http://localhost:8000/v1`.
+  - Dịch AI: thêm `VIENEU_URL=http://host.docker.internal:8000/v1` vào `web/.env` rồi `docker compose up -d`.
+    Nếu đặt `VIENEU_API_KEY` cho VieNeu thì ghi cùng khoá vào `web/.env`. Đừng mở cổng 8000 ra internet (tường lửa Windows).
+  - Quản trị → Cài đặt: `video_vieneu` (bật/tắt), `video_vieneu_respell` (AI phiên âm từ tiếng Anh, tên riêng, viết tắt
+    trước khi đọc; phụ đề giữ nguyên). CPU đọc khoảng 2 lần nhanh hơn thời gian thực, một câu một lúc, nên worker đọc lần lượt.
+  - VieNeu tắt hoặc lỗi: phần đó báo "Máy đọc giọng Việt (VieNeu) đang không chạy", thử lại được, không trừ tiền phần lỗi.
 - Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
   Giọng AI mã hoá lại video 720p (libx264 veryfast) cho từng phần: tốn CPU, máy yếu thì chỉnh `WORKER_JOB_CONCURRENCY`.
 - `VIDEO_TEXT_REASONING`: mức suy nghĩ model dịch phụ đề (mặc định `minimal` cho Gemini, `low` cho GPT; `omit` để không gửi).

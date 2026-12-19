@@ -7,7 +7,7 @@ import { IconUpload, IconFile, Spinner } from '@/components/Icons';
 import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
 import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
 import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
-import { AI_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
+import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
 
@@ -31,10 +31,13 @@ function mediaDuration(file) {
 const VOICES = [
   ['none', 'Không', 'Chỉ phụ đề'],
   ['browser', 'Giọng trình duyệt', 'Miễn phí, chỉ phát khi xem trên trang'],
+  ['vieneu', 'Giọng Việt VieNeu', 'Không tính tiền giọng, tải được .m4a và .mp4 đã ghép'],
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
+/** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
+const isMixed = (v) => v === 'ai' || v === 'vieneu';
 
-export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false }) {
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false, vieneu = false }) {
   const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
@@ -43,7 +46,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const [file, setFile] = useState(null);
   const [duration, setDuration] = useState(null);
   const [drag, setDrag] = useState(false);
-  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', separate: false });
+  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', vieneuVoice: VIENEU_VOICES[0][0], separate: false });
   const [keepLocal, setKeepLocal] = useState(true);
   const [room, setRoom] = useState(null); // { ok, free } cho file đang chọn
   const [est, setEst] = useState(null);   // { estimateMicro, durationSec, title, hasCaptions } | { error }
@@ -61,7 +64,11 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const drm = tab === 'youtube' && isDrmUrl(url);
   const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
   const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
-  const keepApplies = tab === 'file' && file && opts.voice !== 'ai';
+  // Giọng Việt VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
+  const vieneuOk = vieneu && opts.targetLang === 'Vietnamese';
+  const voiceList = VOICES.filter(([v]) => v !== 'vieneu' || vieneuOk);
+  useEffect(() => { if (opts.voice === 'vieneu' && !vieneuOk) setOpts((o) => ({ ...o, voice: 'ai' })); }, [opts.voice, vieneuOk]);
+  const keepApplies = tab === 'file' && file && !isMixed(opts.voice);
   const hasVoice = useHasVoice(speechLang(opts.targetLang), opts.voice === 'browser');
 
   // Báo giá: đợi người dùng gõ xong 0,6 giây rồi mới hỏi máy chủ; yêu cầu cũ bị huỷ.
@@ -214,8 +221,8 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
       <div className="mt-5">
         <p className="label" id={`${uid}-voice`}>Giọng thuyết minh</p>
-        <div className="grid gap-2 sm:grid-cols-3 [&>*]:min-w-0" role="radiogroup" aria-labelledby={`${uid}-voice`}>
-          {VOICES.map(([v, l, d]) => (
+        <div className={`grid gap-2 [&>*]:min-w-0 ${voiceList.length > 3 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`} role="radiogroup" aria-labelledby={`${uid}-voice`}>
+          {voiceList.map(([v, l, d]) => (
             <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm transition sm:p-3 ${opts.voice === v ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="voice" className="mt-1 accent-[#0e9f9a]" checked={opts.voice === v} onChange={() => setOpts((o) => ({ ...o, voice: v }))} />
               <span><span className="block font-semibold">{l}</span><span className="block text-xs text-muted">{d}</span></span>
@@ -230,7 +237,21 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
             </select>
           </div>
         )}
-        {opts.voice === 'ai' && separation && (
+        {opts.voice === 'vieneu' && (
+          <div className="mt-3">
+            <div className="sm:max-w-xs">
+              <label className="label" htmlFor={`${uid}-vn`}>Giọng đọc</label>
+              <select id={`${uid}-vn`} className="input" value={opts.vieneuVoice} onChange={set('vieneuVoice')}>
+                {VIENEU_VOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Đọc bằng VieNeu-TTS chạy trên máy chủ. Từ tiếng Anh, tên riêng, chữ viết tắt được AI chuyển sang cách đọc tiếng Việt; phụ đề giữ nguyên.
+              Máy chủ không có GPU nên đọc bằng CPU, lần lượt từng câu: chậm hơn Giọng AI.
+            </p>
+          </div>
+        )}
+        {isMixed(opts.voice) && separation && (
           <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
             <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={opts.separate}
               onChange={(e) => setOpts((o) => ({ ...o, separate: e.target.checked }))} />

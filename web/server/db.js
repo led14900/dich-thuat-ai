@@ -164,6 +164,8 @@ const DEFAULT_SETTINGS = {
   video_result_ttl_hours: '2',
   // 1 = cho khách chọn "Tách nhạc nền" (cần Demucs trong image, xem Dockerfile); 0 = ẩn.
   video_separation: '1',
+  video_vieneu: '1',
+  video_vieneu_respell: '1',
   video_text_model: 'google/gemini-3.5-flash-lite',
   video_transcribe_model: 'google/gemini-transcribe-1',
   video_tts_model: 'google/gemini-3.8-flash-tts',
@@ -362,6 +364,7 @@ function migrate(db) {
   if (!vjCols.includes('separate')) db.exec('ALTER TABLE video_jobs ADD COLUMN separate INTEGER NOT NULL DEFAULT 0');
   // Giọng AI: thêm hai track riêng (giọng thuyết minh, nhạc nền/tiếng gốc) để trình duyệt tự chỉnh âm lượng từng track.
   const vpCols = db.prepare('PRAGMA table_info(video_parts)').all().map(c => c.name);
+  if (!vjCols.includes('tts_engine')) db.exec('ALTER TABLE video_jobs ADD COLUMN tts_engine TEXT');
   if (!vpCols.includes('has_stems')) db.exec('ALTER TABLE video_parts ADD COLUMN has_stems INTEGER NOT NULL DEFAULT 0');
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.

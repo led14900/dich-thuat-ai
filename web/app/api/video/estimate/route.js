@@ -3,7 +3,7 @@ import { estimate, VideoError } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
-/** Báo giá: ?url=… (đọc thông tin YouTube) hoặc ?durationSec=…; kèm &voice=none|browser|ai&sourceLang=… */
+/** Báo giá: ?url=… (đọc thông tin YouTube) hoặc ?durationSec=…; kèm &voice=none|browser|ai|vieneu&sourceLang=… */
 export const GET = handler(async (req) => {
   await requireUser();
   const sp = new URL(req.url).searchParams;

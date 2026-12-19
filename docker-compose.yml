@@ -33,6 +33,9 @@ services:
     volumes:
       - dich-data:/data
     command: ["node", "--disable-warning=ExperimentalWarning", "worker/index.js"]
+    # Gọi dịch vụ chạy trên chính máy chủ (VieNeu-TTS: VIENEU_URL=http://host.docker.internal:8000/v1).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Nhận lệnh dừng: worker không nhận trang mới, đợi trang đang dịch xong rồi đưa job về hàng đợi.
     # Một lượt gọi AI có thể mất cả phút nên cho 2 phút; quá hạn Docker mới giết, trang dở được dịch lại sau.
     stop_grace_period: 120s

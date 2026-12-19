@@ -95,6 +95,8 @@ http.createServer((req, res) => {
     if (req.url.endsWith('/audio/speech')) {
       let j = {};
       try { j = JSON.parse(body); } catch { /* bỏ qua */ }
+      // VieNeu xin PCM thô (không header WAV).
+      if (j.response_format === 'pcm') { res.setHeader('Content-Type', 'audio/pcm'); return res.end(speechWav(j.input || '').subarray(44)); }
       res.setHeader('Content-Type', 'audio/wav');
       return res.end(speechWav(j.input || ''));
     }
@@ -111,6 +113,13 @@ http.createServer((req, res) => {
       // Body không phải JSON: trả 400 như proxy thật, không làm sập server giả lập.
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+    }
+    // Phiên âm cho giọng VieNeu: "number" → "nắm bờ", giữ nguyên số dòng.
+    if (/text-to-speech voice/.test(j.messages?.[0]?.content || '')) {
+      const out = String(j.messages?.[1]?.content || '').replace(/number/g, 'nắm bờ');
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }));
     }
     // Dịch phụ đề video: trả JSON (không stream), mỗi câu một dòng "N. bản dịch".
     if (/video subtitles/.test(j.messages?.[0]?.content || '')) {

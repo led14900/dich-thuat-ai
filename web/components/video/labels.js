@@ -31,7 +31,16 @@ export const AI_VOICES = [
   ['Fenrir', 'Fenrir (nam, sôi nổi)'],
 ];
 
+/** Giọng mẫu VieNeu (tên đúng như máy chủ VieNeu; trùng VIENEU_VOICES trong server/video.js). */
+export const VIENEU_VOICES = [
+  ['Hải Đăng', 'Hải Đăng (nam, mặc định)'], ['Mai Anh', 'Mai Anh (nữ)'], ['Thiện Minh', 'Thiện Minh (nam)'],
+  ['Trúc Ly', 'Trúc Ly (nữ)'], ['Quang Sơn', 'Quang Sơn (nam, Trung)'], ['Ngọc Trân', 'Ngọc Trân (nữ, Trung)'],
+  ['Thùy Dung', 'Thùy Dung (nữ, Nam)'], ['Ngọc Huyền', 'Ngọc Huyền (nữ)'], ['Thiền Tâm Đức', 'Thiền Tâm Đức (nam)'], ['Adam bựa', 'Adam bựa (nam, giọng Nam)'],
+];
+
 export const VOICE_LABEL = { none: 'Chỉ phụ đề', browser: 'Giọng trình duyệt', ai: 'Giọng AI' };
+/** Nhãn giọng của một video (giọng AI đọc bằng VieNeu ghi riêng). */
+export const voiceLabel = (v) => (v?.voice === 'ai' && v?.tts_engine === 'vieneu' ? 'Giọng Việt VieNeu' : VOICE_LABEL[v?.voice] || 'Chỉ phụ đề');
 
 /** Ngôn ngữ nguồn (mã gửi cho bước chép lời). */
 export const SOURCE_LANGS = [

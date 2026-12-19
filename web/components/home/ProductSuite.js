@@ -93,7 +93,17 @@ const PRODUCTS = [
   },
 ];
 
-export default function ProductSuite({ user }) {
+/** Điểm nổi bật của thẻ video theo tính năng máy chủ đang bật (không hứa tính năng đang tắt). */
+function videoPoints({ separation, vieneu }) {
+  return [
+    vieneu ? 'Giọng AI, hoặc giọng Việt VieNeu không tính tiền giọng: từ tiếng Anh được AI phiên âm' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
+    separation ? 'Tách nhạc nền, tự kéo to nhỏ nhạc và giọng thuyết minh khi xem' : 'Tự kéo to nhỏ tiếng gốc và giọng thuyết minh khi xem',
+    'Video dài làm từng phần, xem ngay khi phần đầu xong',
+    'Tải phụ đề .srt/.vtt, Word, video đã ghép tiếng',
+  ];
+}
+
+export default function ProductSuite({ user, separation = false, vieneu = false }) {
   return (
     <section id="cong-cu" className="relative scroll-mt-20 overflow-hidden border-b border-line">
       <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden />
@@ -114,7 +124,7 @@ export default function ProductSuite({ user }) {
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>
                 <p className="mt-2 text-sm text-muted">{p.desc}</p>
                 <ul className="mt-4 space-y-2 text-sm">
-                  {p.points.map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
+                  {(p.key === 'video' ? videoPoints({ separation, vieneu }) : p.points).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
                 </ul>
                 <div className="mt-auto pt-6">
                   <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>

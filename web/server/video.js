@@ -26,7 +26,10 @@ const LANG_CODES = {
 };
 const CODE_NAMES = Object.fromEntries(Object.entries(LANG_CODES).map(([n, c]) => [c.toLowerCase(), n]));
 
-const VOICES = ['none', 'browser', 'ai'];
+// 'vieneu': giọng Việt đọc bằng VieNeu-TTS chạy trên máy chủ (lưu thành voice 'ai' + tts_engine 'vieneu').
+const VOICES = ['none', 'browser', 'ai', 'vieneu'];
+/** Giọng mẫu VieNeu v3 Turbo (tên đúng như API VieNeu trả về). */
+const VIENEU_VOICES = ['Hải Đăng', 'Mai Anh', 'Thiện Minh', 'Trúc Ly', 'Quang Sơn', 'Ngọc Trân', 'Thùy Dung', 'Ngọc Huyền', 'Thiền Tâm Đức', 'Adam bựa'];
 const MEDIA_EXT = ['.mp4', '.mkv', '.webm', '.mov', '.m4v', '.avi', '.mp3', '.m4a', '.wav', '.ogg', '.oga', '.flac', '.aac', '.opus'];
 
 /** Lỗi có mã HTTP riêng (402 thiếu credit, 413 file lớn, 429 quá nhiều job). Route trả đúng mã. */
@@ -204,6 +207,12 @@ function demucsBin() {
 /** Khách được chọn "Tách nhạc nền": admin bật và máy chủ có Demucs. */
 const separationAvailable = () => getSetting('video_separation') !== '0' && !!demucsBin();
 
+// ── Giọng Việt VieNeu-TTS ────────────────────────────────────────────────
+// Một dịch vụ VieNeu (API kiểu OpenAI: POST /v1/audio/speech) chạy trên máy chủ, dùng chung cho mọi ứng dụng.
+// VIENEU_URL, ví dụ http://host.docker.internal:8000/v1 (VieNeu chạy trên máy Windows, ngoài Docker).
+const vieneuUrl = () => String(process.env.VIENEU_URL || '').trim().replace(/\/+$/, '');
+const vieneuAvailable = () => getSetting('video_vieneu') !== '0' && /^https?:\/\//.test(vieneuUrl());
+
 /** Giá chốt vào job lúc tạo (USD / 1M token), như job tài liệu: admin đổi giá giữa chừng không ảnh hưởng job đang chạy. */
 function currentPrices() {
   const s = videoSettings();
@@ -235,7 +244,7 @@ function usageCost(usage, prices) {
 
 // Mức trung bình mỗi giây video (đo trên lời nói thường): chép lời ~4 token chữ/giây; dịch gồm prompt, ngữ cảnh,
 // đánh số ~12 token vào và ~6 token ra; giọng AI đọc ~85% thời lượng.
-const EST = { transcribeOut: 4, textIn: 12, textOut: 6, ttsIn: 6, speechRatio: 0.85 };
+const EST = { transcribeOut: 4, textIn: 12, textOut: 6, ttsIn: 6, speechRatio: 0.85, respellIn: 6, respellOut: 4 };
 
 function estimateVideoMicro({ durationSec, voice, useCaptions = false, prices = currentPrices() }) {
   const d = Math.max(1, Number(durationSec) || 0);
@@ -243,8 +252,9 @@ function estimateVideoMicro({ durationSec, voice, useCaptions = false, prices = 
   return usageCost({
     transcribeIn: useCaptions ? 0 : Math.ceil(d * aps),
     transcribeOut: useCaptions ? 0 : Math.ceil(d * EST.transcribeOut),
-    textIn: Math.ceil(d * EST.textIn),
-    textOut: Math.ceil(d * EST.textOut),
+    // VieNeu: thêm một lượt model dịch phiên âm từ tiếng Anh cho giọng đọc (không tính tiền giọng).
+    textIn: Math.ceil(d * (EST.textIn + (voice === 'vieneu' ? EST.respellIn : 0))),
+    textOut: Math.ceil(d * (EST.textOut + (voice === 'vieneu' ? EST.respellOut : 0))),
     ttsIn: voice === 'ai' ? Math.ceil(d * EST.ttsIn) : 0,
     ttsOut: voice === 'ai' ? Math.ceil(d * EST.speechRatio * aps) : 0,
   }, prices);
@@ -269,12 +279,19 @@ function validateOptions(o) {
   if (sourceLang !== 'auto' && LANG_CODES[targetLang] === sourceLang) {
     throw new VideoError('Ngôn ngữ nguồn và ngôn ngữ đích giống nhau. Hãy chọn ngôn ngữ đích khác.');
   }
-  const voice = String(o.voice || 'none');
+  let voice = String(o.voice || 'none');
   if (!VOICES.includes(voice)) throw new VideoError('Kiểu giọng thuyết minh không hợp lệ.');
-  const aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) ? String(o.aiVoice) : 'Kore';
+  let engine = null;
+  let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) ? String(o.aiVoice) : 'Kore';
+  if (voice === 'vieneu') {
+    if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
+    voice = 'ai';
+    engine = 'vieneu';
+    aiVoice = VIENEU_VOICES.includes(String(o.vieneuVoice || o.aiVoice)) ? String(o.vieneuVoice || o.aiVoice) : VIENEU_VOICES[0];
+  }
   // Tách nhạc nền chỉ có nghĩa khi ghép giọng AI (bỏ giọng gốc, giữ nhạc).
   const separate = voice === 'ai' && ['1', 'true', 'on', true, 1].includes(o.separate);
-  return { sourceLang, targetLang, voice, aiVoice, separate };
+  return { sourceLang, targetLang, voice, engine, aiVoice, separate };
 }
 
 // ── Cắt câu phụ đề ────────────────────────────────────────────────────────
@@ -590,6 +607,7 @@ async function createVideoJob(user, input, opts) {
   precheckCreate(user);
   const o = validateOptions(opts);
   if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
+  if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt VieNeu. Hãy chọn giọng khác rồi thử lại.');
   const s = videoSettings();
   const prices = currentPrices();
 
@@ -621,7 +639,7 @@ async function createVideoJob(user, input, opts) {
   if (durationSec > s.maxMinutes * 60) {
     throw new VideoError(`Video dài ${Math.ceil(durationSec / 60)} phút, vượt giới hạn ${s.maxMinutes} phút mỗi lần.`);
   }
-  const estimate = estimateVideoMicro({ durationSec, voice: o.voice, useCaptions, prices });
+  const estimate = estimateVideoMicro({ durationSec, voice: o.engine === 'vieneu' ? 'vieneu' : o.voice, useCaptions, prices });
 
   let dir = null;
   try {
@@ -643,11 +661,11 @@ async function createVideoJob(user, input, opts) {
       const id = Number(r.lastInsertRowid);
       d.prepare(
         `INSERT INTO video_jobs(job_id, source_kind, video_id, url, title, file_mime, has_video, voice, ai_voice,
-           duration_sec, part_seconds, used_captions, text_model, prices_json, separate)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           duration_sec, part_seconds, used_captions, text_model, prices_json, separate, tts_engine)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(id, src.kind, src.videoId || null, src.url || null, src.title || src.name, src.mime || null, src.hasVideo,
         o.voice, o.voice === 'ai' ? o.aiVoice : null, durationSec, s.partSeconds, useCaptions ? 1 : 0, prices.textModel,
-        JSON.stringify(prices), o.separate ? 1 : 0);
+        JSON.stringify(prices), o.separate ? 1 : 0, o.engine);
       dir = jobDir(id);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
@@ -727,6 +745,7 @@ function jobSummary(row, parts) {
     voice: row.voice,
     ai_voice: row.ai_voice,
     separate: !!row.separate,
+    tts_engine: row.tts_engine || null,
     used_captions: !!row.used_captions,
     cost_micro: row.cost_micro,
     estimate_micro: row.estimate_micro,
@@ -746,7 +765,7 @@ function jobSummary(row, parts) {
 }
 
 const VIEW_SQL = `SELECT j.*, v.source_kind, v.video_id, v.url, v.title, v.file_mime, v.has_video, v.voice, v.ai_voice,
-  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json, v.separate
+  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json, v.separate, v.tts_engine
   FROM jobs j JOIN video_jobs v ON v.job_id = j.id`;
 
 function getVideoJob(jobId) {
@@ -914,7 +933,7 @@ function uploadTmpDir() {
 
 module.exports = {
   VideoError, LANG_CODES, VOICES,
-  demucsBin, separationAvailable,
+  demucsBin, separationAvailable, vieneuUrl, vieneuAvailable, VIENEU_VOICES,
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,

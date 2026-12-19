@@ -373,6 +373,55 @@ test('worker: tách nhạc nền (Demucs) khi ghép giọng AI; admin tắt thì
   }
 });
 
+test('route tạo video chuyển đủ tuỳ chọn (tách nhạc nền, giọng VieNeu) cho createVideoJob', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'api', 'video', 'route.js'), 'utf8');
+  assert.match(src, /separate: fields\.separate/);
+  assert.match(src, /vieneuVoice: fields\.vieneuVoice/);
+});
+
+test('VieNeu: chỉ tiếng Việt; cần VIENEU_URL; nhận ra từ cần phiên âm', () => {
+  assert.throws(() => V.validateOptions({ voice: 'vieneu', targetLang: 'English' }), /chỉ đọc tiếng Việt/);
+  const o = V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', vieneuVoice: 'Mai Anh', separate: 'true' });
+  assert.deepStrictEqual([o.voice, o.engine, o.aiVoice, o.separate], ['ai', 'vieneu', 'Mai Anh', true]);
+  assert.strictEqual(V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', vieneuVoice: 'Kore' }).aiVoice, 'Hải Đăng');
+  // Giá ước tính không có tiền giọng.
+  const p = V.currentPrices();
+  assert.ok(V.estimateVideoMicro({ durationSec: 600, voice: 'vieneu', prices: p }) < V.estimateVideoMicro({ durationSec: 600, voice: 'ai', prices: p }));
+  for (const t of ['Xin chào các bạn, hôm nay trời đẹp quá.', 'Người ta nghiêng ngả, khuya khoắt rồi.', 'Năm 2024 có 12 tháng.'])
+    assert.strictEqual(W.needsRespell(t), false, t);
+  for (const t of ['Mở Google ra xem', 'Giám đốc CEO nói', 'Mạng 5G nhanh', 'Tăng 50%', 'cuộc meeting sáng nay', 'dùng iPhone'])
+    assert.strictEqual(W.needsRespell(t), true, t);
+});
+
+test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiếng Anh, không tính tiền giọng', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const base = process.env.AI_BASE_URL;
+  const count = async () => (await fetch(base.replace(/\/v1$/, '') + '/__count')).json();
+  delete process.env.VIENEU_URL;
+  try {
+    const u = user('vid9@gmail.com', 50);
+    await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/vieneuvn001' }, { targetLang: 'Vietnamese', voice: 'vieneu' }), /VieNeu/);
+    process.env.VIENEU_URL = base; // giả lập: VieNeu và ProxyAI cùng một server mock
+    const before = await count();
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/vieneuvn002' }, { targetLang: 'Vietnamese', voice: 'vieneu', vieneuVoice: 'Mai Anh' });
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    assert.strictEqual(row.tts_engine, 'vieneu');
+    assert.strictEqual(row.ai_voice, 'Mai Anh');
+    const view = V.jobView(row);
+    assert.strictEqual(view.job.tts_engine, 'vieneu');
+    assert.ok(view.job.parts.every(p => p.audio && p.video && p.voice && p.bg));
+    // Phụ đề giữ chữ gốc (phiên âm chỉ dùng cho giọng đọc).
+    assert.ok(view.cues.some(c => /number/.test(c.translated)));
+    const after = await count();
+    assert.ok((after['/v1/audio/speech'] || 0) > (before['/v1/audio/speech'] || 0));
+    const note = getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note;
+    assert.match(note, /giọng Việt VieNeu/);
+    assert.doesNotMatch(note, /giọng AI/);
+  } finally { delete process.env.VIENEU_URL; }
+});
+
 test('worker: giọng AI, đoạn không có lời → phần vẫn xong (không gắn phụ đề rỗng)', media, async () => {
   process.env.FAKE_YT_DURATION = '1';
   try {

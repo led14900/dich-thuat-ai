@@ -13,6 +13,7 @@ import ProductSuite from '@/components/home/ProductSuite';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
+import { separationAvailable, vieneuAvailable } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,13 +46,18 @@ const FEATURES = [
 ];
 
 /** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
-function buildFaq({ vnd, market, ttl }) {
+function buildFaq({ vnd, market, ttl, video }) {
   const promo = vnd > 0 && market > vnd ? ` Đang khuyến mại: 100 credit chỉ ${(100 * vnd).toLocaleString('vi-VN')}đ.` : '';
   return [
     ['Dịch được file gì?', 'PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, hoặc văn bản dán vào. Bạn nhận về file Word và Markdown.'],
     ['Có giữ định dạng không?', 'Có. Tiêu đề, bảng, danh sách, chữ đậm nghiêng giữ nguyên. Với PDF và ảnh, mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX ($…$, $$…$$), chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật như khi gõ bằng Insert → Equation. File Markdown giữ nguyên LaTeX, mở bằng Obsidian, Typora, VS Code hay GitHub sẽ thấy công thức.'],
     ['Có dịch được video không?', 'Có, ở mục Thuyết minh video: dán link YouTube hoặc tải file video/âm thanh lên để nhận phụ đề đã dịch và giọng thuyết minh. Không hỗ trợ Netflix và dịch vụ có DRM; với các phim này hãy dùng Dịch Cabin âm thanh tab.'],
+    ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
+      'Giọng thuyết minh được ghép vào video, khi xem bạn tự kéo to nhỏ tiếng gốc và giọng thuyết minh cho hợp phòng họp, loa hay tai nghe.',
+      video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
+      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt VieNeu: không tính tiền giọng, từ tiếng Anh và tên riêng được AI chuyển sang cách đọc tiếng Việt, phụ đề giữ nguyên chữ gốc.' : '',
+    ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
     ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
@@ -78,7 +84,8 @@ export default async function Home() {
   const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
   const cta = user ? '/app' : '/login';
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
-  const FAQ = buildFaq({ vnd, market, ttl });
+  const video = { separation: separationAvailable(), vieneu: vieneuAvailable() };
+  const FAQ = buildFaq({ vnd, market, ttl, video });
   const STEPS = steps(bonus);
   const PAIRS = langPairs();
   // PDF chỉ dịch được bằng model đọc ảnh: "Rẻ nhất" tính trong các model đó.
@@ -109,7 +116,9 @@ export default async function Home() {
             </div>
             <p className="mt-4 text-sm text-muted">
               <span className="badge mr-1.5 bg-accent text-white">Mới</span>
-              <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">Thuyết minh video YouTube và Dịch Cabin trực tiếp</Link>
+              <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">
+                {video.vieneu ? 'Thuyết minh video giọng Việt, tách nhạc nền' : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
+              </Link>
             </p>
             {bonus > 0 && !user && (
               <p className="mt-4 text-sm text-muted">
@@ -138,7 +147,7 @@ export default async function Home() {
         </div>
       </div>
 
-      <ProductSuite user={user} />
+      <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} />
 
       <section className="wrap py-14 sm:py-20">
         <h2 className="reveal text-center text-3xl font-bold">Dịch tài liệu: 3 bước là xong<span className="h-bar" /></h2>
