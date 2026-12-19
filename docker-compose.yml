@@ -32,7 +32,8 @@ services:
       DATA_DIR: /data
     volumes:
       - dich-data:/data
-    command: ["node", "--disable-warning=ExperimentalWarning", "worker/index.js"]
+    # ipv4first: host.docker.internal có cả IPv6, mà dịch vụ trên máy (VieNeu) thường chỉ nghe IPv4.
+    command: ["node", "--disable-warning=ExperimentalWarning", "--dns-result-order=ipv4first", "worker/index.js"]
     # Gọi dịch vụ chạy trên chính máy chủ (VieNeu-TTS: VIENEU_URL=http://host.docker.internal:8000/v1).
     # Docker Desktop (Windows/macOS) có sẵn tên host.docker.internal. Chỉ Docker trên Linux mới cần thêm:
     # extra_hosts: ["host.docker.internal:host-gateway"]
