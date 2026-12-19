@@ -289,8 +289,9 @@ function cleanReadings(list, max = LEXICON_MAX) {
   const out = [];
   const seen = new Set();
   for (const x of Array.isArray(list) ? list : []) {
-    const term = String(x?.term ?? '').replace(/\s+/g, ' ').trim();
-    const say = String(x?.say ?? '').replace(/\s+/g, ' ').trim();
+    // NFC: cùng chữ gõ dạng dựng sẵn hay dấu tổ hợp vẫn là một khoá
+    const term = String(x?.term ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+    const say = String(x?.say ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
     if (!term || !say || term.length > 60 || say.length > 120 || term === say) continue;
     const key = readingKey(term);
     if (seen.has(key)) continue;

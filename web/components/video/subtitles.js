@@ -53,8 +53,11 @@ export function mergeCues(have, incoming) {
 
 /** Chữ một dòng phụ đề: bỏ xuống dòng và "-->" (làm hỏng file SRT/VTT). */
 function clean(s) {
-  return String(s || '').replace(/-->/g, '→').replace(/\s*\n+\s*/g, ' ').trim();
+  return String(s || '').replace(/-->/g, '→').replace(/\s*[\r\n]+\s*/g, ' ').trim();
 }
+
+/** WebVTT coi < và & là thẻ/thực thể: thoát để hiện đúng chữ gốc. */
+const vttText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Các dòng của một cue theo kiểu: 'translated' (bản dịch), 'bilingual' (bản dịch + lời gốc), 'original'. */
 export function cueLines(cue, mode = 'translated') {
@@ -80,7 +83,7 @@ export function buildVtt(cues, mode = 'translated') {
   for (const c of normalizeCues(cues)) {
     const lines = cueLines(c, mode);
     if (!lines.length) continue;
-    out.push(`${vttTime(c.start)} --> ${vttTime(c.end)}\n${lines.join('\n')}\n`);
+    out.push(`${vttTime(c.start)} --> ${vttTime(c.end)}\n${lines.map(vttText).join('\n')}\n`);
   }
   return out.join('\n');
 }

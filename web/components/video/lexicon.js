@@ -12,8 +12,9 @@ export function cleanLexicon(list) {
   const out = [];
   const seen = new Set();
   for (const x of Array.isArray(list) ? list : []) {
-    const term = String(x?.term ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const say = String(x?.say ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    // NFC như máy chủ; cắt rồi mới trim để dọn lại lần nữa vẫn ra đúng kết quả cũ
+    const term = String(x?.term ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+    const say = String(x?.say ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 120).trim();
     if (!term || !say || term === say || seen.has(readingKey(term))) continue;
     seen.add(readingKey(term));
     out.push({ term, say });

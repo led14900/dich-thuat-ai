@@ -36,58 +36,91 @@ async function decode(blob) {
   try { return await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close?.().catch(() => {}); }
 }
 
+const MAX_FILE_MB = 20; // giọng mẫu chỉ cần vài giây: không giải mã cả file dài (hết RAM trên điện thoại)
+
 export default function VoiceClip({ uid, value, onChange, consent, onConsent }) {
-  const [rec, setRec] = useState(null); // { recorder, stream, left }
+  const [rec, setRec] = useState(false);   // đang ghi
+  const [left, setLeft] = useState(MAX_SEC);
+  const [starting, setStarting] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const url = useRef(null);
-  const timer = useRef(null);
+  const sess = useRef(null);               // phiên ghi hiện tại: { recorder, stream, timer, stopAt, cancelled }
+  const alive = useRef(true);
 
-  useEffect(() => () => {
-    clearInterval(timer.current);
-    if (url.current) URL.revokeObjectURL(url.current);
+  // Chỉ dọn khi rời giao diện: huỷ phiên ghi (không trả mẫu), tắt micro.
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      const s = sess.current;
+      if (s) { s.cancelled = true; clearInterval(s.timer); try { s.recorder?.state !== 'inactive' && s.recorder?.stop(); } catch {} s.stream?.getTracks().forEach((t) => t.stop()); }
+      if (url.current) URL.revokeObjectURL(url.current);
+    };
   }, []);
-  useEffect(() => () => rec?.stream.getTracks().forEach((t) => t.stop()), [rec]);
 
   async function accept(blob) {
     setBusy(true); setErr('');
     try {
       const buf = await decode(blob);
-      if (buf.duration < MIN_SEC) throw new Error(`Đoạn ghi âm chỉ ${buf.duration.toFixed(1)} giây: cần ít nhất ${MIN_SEC} giây.`);
+      if (buf.duration < MIN_SEC) throw new Error(`Đoạn ghi âm chưa đủ ${MIN_SEC} giây. Bạn hãy ghi lại.`);
       const w = await toWav(buf);
+      if (!alive.current) return;
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = URL.createObjectURL(w.blob);
       onChange({ ...w, url: url.current });
     } catch (e) {
-      setErr(e?.message?.startsWith('Đoạn') ? e.message : 'Không đọc được file âm thanh này. Hãy thử file WAV, MP3, M4A khác hoặc ghi âm trực tiếp.');
-      onChange(null);
-    } finally { setBusy(false); }
+      // Giữ mẫu cũ (nếu có): chỉ thay khi mẫu mới hợp lệ.
+      if (alive.current) setErr(e?.message?.startsWith('Đoạn') ? e.message : 'Không đọc được file âm thanh này. Hãy thử file WAV, MP3, M4A khác hoặc ghi âm trực tiếp.');
+    } finally { if (alive.current) setBusy(false); }
   }
 
+  function pickFile(f) {
+    if (!f) return;
+    if (f.type.startsWith('video/')) return setErr('Hãy chọn file ghi âm giọng của bạn, không dùng file video.');
+    if (f.size > MAX_FILE_MB * 1024 * 1024) return setErr(`File quá lớn. Hãy chọn đoạn ghi âm ngắn (dưới ${MAX_FILE_MB} MB).`);
+    accept(f);
+  }
+
+  const stop = () => { const r = sess.current?.recorder; if (r && r.state !== 'inactive') r.stop(); };
+
   async function start() {
+    if (starting || sess.current) return;
     setErr('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const chunks = [];
-      const recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      recorder.onstop = () => {
-        clearInterval(timer.current);
-        stream.getTracks().forEach((t) => t.stop());
-        setRec(null);
-        accept(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-      };
-      recorder.start();
-      let left = MAX_SEC;
-      setRec({ recorder, stream, left });
-      timer.current = setInterval(() => {
-        left -= 1;
-        if (left <= 0) recorder.state !== 'inactive' && recorder.stop();
-        else setRec((r) => (r ? { ...r, left } : r));
-      }, 1000);
-    } catch {
-      setErr('Không mở được micro. Hãy cho phép trang dùng micro, hoặc chọn file ghi âm có sẵn.');
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return setErr('Trình duyệt này không ghi âm được. Hãy chọn file ghi âm có sẵn.');
     }
+    setStarting(true);
+    const s = { cancelled: false, stream: null, recorder: null, timer: null, stopAt: 0 };
+    sess.current = s;
+    try {
+      s.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (s.cancelled || !alive.current) { s.stream.getTracks().forEach((t) => t.stop()); return; }
+      const chunks = [];
+      s.recorder = new MediaRecorder(s.stream);
+      s.recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      s.recorder.onstop = () => {
+        clearInterval(s.timer);
+        s.stream.getTracks().forEach((t) => t.stop());
+        if (sess.current === s) sess.current = null;
+        if (s.cancelled || !alive.current) return;
+        setRec(false);
+        accept(new Blob(chunks, { type: s.recorder.mimeType || 'audio/webm' }));
+      };
+      s.recorder.start();
+      // Đếm theo đồng hồ thật: tab bị ẩn/chậm thì vẫn dừng đúng 8 giây.
+      s.stopAt = performance.now() + MAX_SEC * 1000;
+      setLeft(MAX_SEC);
+      setRec(true);
+      s.timer = setInterval(() => {
+        const ms = s.stopAt - performance.now();
+        if (ms <= 0 || document.hidden) stop(); else setLeft(Math.ceil(ms / 1000));
+      }, 250);
+    } catch {
+      s.stream?.getTracks().forEach((t) => t.stop());
+      if (sess.current === s) sess.current = null;
+      if (alive.current) setErr('Không mở được micro. Hãy cho phép trang dùng micro, hoặc chọn file ghi âm có sẵn.');
+    } finally { if (alive.current) setStarting(false); }
   }
 
   return (
@@ -96,15 +129,16 @@ export default function VoiceClip({ uid, value, onChange, consent, onConsent }) 
       <p className="mt-1 text-xs text-muted">Ghi âm 5–8 giây ở nơi yên tĩnh, đọc tự nhiên. Có thể đọc câu: “{SAMPLE_TEXT}”</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {rec ? (
-          <button type="button" className="btn-accent px-3" onClick={() => rec.recorder.stop()}>
-            <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden />Dừng ({rec.left} giây)
+          <button type="button" className="btn-accent px-3" onClick={stop}>
+            <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden />Dừng ({left} giây)
           </button>
         ) : (
-          <button type="button" className="btn-ghost px-3" disabled={busy} onClick={start}>{value ? 'Ghi âm lại' : 'Ghi âm 8 giây'}</button>
+          <button type="button" className="btn-ghost px-3" disabled={busy || starting} onClick={start}>{value ? 'Ghi âm lại' : 'Ghi âm 8 giây'}</button>
         )}
-        <label className={`btn-ghost cursor-pointer px-3 ${rec || busy ? 'pointer-events-none opacity-50' : ''}`}>
+        <label className={`btn-ghost cursor-pointer px-3 focus-within:ring-2 focus-within:ring-accent/40 ${rec || busy || starting ? 'pointer-events-none opacity-50' : ''}`}>
           Chọn file
-          <input type="file" accept="audio/*,video/webm" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) accept(f); }} />
+          <input type="file" accept="audio/*" className="sr-only" disabled={rec || busy || starting}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; pickFile(f); }} />
         </label>
         {busy && <span className="text-xs text-muted">Đang xử lý…</span>}
       </div>
