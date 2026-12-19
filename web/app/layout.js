@@ -63,8 +63,8 @@ export default function RootLayout({ children }) {
       <body className="min-h-screen font-sans">
         <Header />
         {children}
-        <footer className="mt-24 border-t border-line py-8 text-center text-sm text-muted">
-          <nav aria-label="Giới thiệu" className="mb-3 flex flex-wrap justify-center gap-x-5 gap-y-1">
+        <footer className="mt-24 border-t border-line px-4 py-8 text-center text-sm text-muted">
+          <nav aria-label="Giới thiệu" className="mb-3 flex flex-wrap justify-center gap-x-1 sm:gap-x-3 [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center [&>a]:px-2">
             <a href="/#cong-cu" className="hover:text-ink">Công cụ</a>
             <a href="/dich-tai-lieu" className="hover:text-ink">Dịch tài liệu</a>
             <a href="/long-tieng-video" className="hover:text-ink">Lồng tiếng video</a>

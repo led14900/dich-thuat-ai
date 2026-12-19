@@ -104,10 +104,10 @@ export default async function LongTiengVideoPage() {
         <div className="wrap relative grid items-center gap-8 py-10 sm:py-16 md:grid-cols-2 md:gap-12">
           <div className="min-w-0">
             <nav aria-label="Đường dẫn" className="text-xs text-muted">
-              <Link href="/" className="hover:underline">{BRAND}</Link> <span aria-hidden>/</span> Lồng tiếng video
+              <Link href="/" className="-my-2 inline-block py-2 hover:underline">{BRAND}</Link> <span aria-hidden>/</span> Lồng tiếng video
             </nav>
             <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
-              Lồng tiếng video <span className="text-shine">bằng AI</span>
+              Lồng tiếng video <span className="text-shine whitespace-nowrap">bằng AI</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
               Dán link YouTube hoặc tải video lên. {BRAND} chép lời, dịch phụ đề và lồng tiếng (thuyết minh) sang tiếng Việt

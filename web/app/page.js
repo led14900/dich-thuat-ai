@@ -149,7 +149,7 @@ export default async function Home() {
             <div className="pointer-events-none absolute -inset-6 -z-0 rounded-[2rem] bg-gradient-to-br from-accent/15 via-transparent to-ink/10 blur-2xl" aria-hidden />
             <div className="relative"><HeroShowcase /></div>
             {/* Linh vật vẫy chào, ngồi trên mép phải khung minh hoạ (trang trí, trình đọc màn hình bỏ qua). */}
-            <div className="pointer-events-none absolute -top-12 right-3 z-10 w-14 sm:-top-14 sm:w-16 md:-top-[4.5rem] md:right-6 md:w-20" aria-hidden>
+            <div className="pointer-events-none absolute -top-12 right-1 z-10 w-14 sm:-top-14 sm:right-3 sm:w-16 md:-top-[4.5rem] md:right-6 md:w-20" aria-hidden>
               <Illustration name="mascot" motion="wave" priority sizes="96px" className="relative h-auto w-full drop-shadow-md" />
                           </div>
           </div>

@@ -367,7 +367,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
               aria-checked={cabin.playAudio}
               aria-labelledby={`${uid}-listen`}
               onClick={() => cabin.setPlayAudio(!cabin.playAudio)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${cabin.playAudio ? 'bg-accent-dark' : 'bg-slate-300'}`}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors before:absolute before:-inset-2.5 before:content-[''] ${cabin.playAudio ? 'bg-accent-dark' : 'bg-slate-300'}`}
             >
               <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${cabin.playAudio ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
             </button>

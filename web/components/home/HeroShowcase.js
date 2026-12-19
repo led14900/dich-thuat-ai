@@ -9,7 +9,7 @@ import LiveDemo from './LiveDemo';
  */
 const SCENES = [
   { key: 'doc', label: 'Tài liệu' },
-  { key: 'cabin', label: 'Dịch Cabin' },
+  { key: 'cabin', label: 'Dịch Cabin', short: 'Cabin' },
   { key: 'video', label: 'Lồng tiếng' },
 ];
 
@@ -183,12 +183,13 @@ export default function HeroShowcase() {
 
   return (
     <div ref={box}>
-      <div className="mb-3 flex justify-center gap-1.5 md:justify-start" aria-label="Xem minh hoạ công cụ">
+      {/* Tab dồn trái: chừa góc phải cho linh vật ngồi trên khung (điện thoại hẹp dùng nhãn ngắn). */}
+      <div className="mb-3 flex gap-1.5" aria-label="Xem minh hoạ công cụ">
         {SCENES.map((s, j) => (
           <button key={s.key} type="button" aria-pressed={j === scene}
             onClick={() => { setAuto(false); setScene(j); }}
-            className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${j === scene ? 'bg-ink text-white' : 'bg-white/80 text-muted ring-1 ring-line hover:text-ink'}`}>
-            {s.label}
+            className={`min-h-9 rounded-full px-3 text-xs sm:px-3.5 font-semibold transition-colors ${j === scene ? 'bg-ink text-white' : 'bg-white/80 text-muted ring-1 ring-line hover:text-ink'}`}>
+            {s.short ? <><span className="sm:hidden">{s.short}</span><span className="hidden sm:inline">{s.label}</span></> : s.label}
           </button>
         ))}
       </div>

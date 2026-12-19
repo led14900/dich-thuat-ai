@@ -83,10 +83,10 @@ export default async function DichTaiLieuPage() {
         <div className="wrap relative grid items-center gap-8 py-10 sm:py-16 md:grid-cols-2 md:gap-12">
           <div className="min-w-0">
             <nav aria-label="Đường dẫn" className="text-xs text-muted">
-              <Link href="/" className="hover:underline">{BRAND}</Link> <span aria-hidden>/</span> Dịch tài liệu
+              <Link href="/" className="-my-2 inline-block py-2 hover:underline">{BRAND}</Link> <span aria-hidden>/</span> Dịch tài liệu
             </nav>
             <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
-              Dịch tài liệu <span className="text-shine">bằng AI</span>, giữ nguyên định dạng
+              Dịch tài liệu <span className="text-shine whitespace-nowrap">bằng AI</span>, giữ nguyên định dạng
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
               Dịch PDF (cả bản scan), Word, ảnh sang tiếng Việt hay {LANGUAGES.length - 1} ngôn ngữ khác. Bảng, tiêu đề, công thức toán
