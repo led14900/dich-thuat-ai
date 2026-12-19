@@ -169,8 +169,9 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   - Kiểm tra: mở `http://localhost:8000/health`. Ứng dụng chạy thẳng trên Windows gọi `http://localhost:8000/v1`.
   - Dịch AI: thêm `VIENEU_URL=http://host.docker.internal:8000/v1` vào `web/.env` rồi `docker compose up -d`.
     Nếu đặt `VIENEU_API_KEY` cho VieNeu thì ghi cùng khoá vào `web/.env`. Đừng mở cổng 8000 ra internet (tường lửa Windows).
-  - Quản trị → Cài đặt: `video_vieneu` (bật/tắt), `video_vieneu_respell` (AI phiên âm từ tiếng Anh, tên riêng, viết tắt
-    trước khi đọc; phụ đề giữ nguyên). CPU đọc khoảng 2 lần nhanh hơn thời gian thực, một câu một lúc, nên worker đọc lần lượt.
+  - Quản trị → Cài đặt (công tắc): `video_vieneu`, `video_vieneu_respell` (AI gợi ý cách đọc từ tiếng Anh, tên riêng, viết tắt
+    trước khi đọc; phụ đề giữ nguyên), `video_vieneu_clone`. Khách có thể duyệt/sửa cách đọc từng phần trên trang video
+    (chờ tối đa 5 phút, `VIDEO_REVIEW_WAIT_MS`, rồi tự đọc theo gợi ý) và giữ Từ điển cách đọc riêng trong trình duyệt. CPU đọc khoảng 2 lần nhanh hơn thời gian thực, một câu một lúc, nên worker đọc lần lượt.
   - VieNeu tắt hoặc lỗi: phần đó báo "Máy đọc giọng Việt (VieNeu) đang không chạy", thử lại được, không trừ tiền phần lỗi.
 - Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
   Giọng AI mã hoá lại video 720p (libx264 veryfast) cho từng phần: tốn CPU, máy yếu thì chỉnh `WORKER_JOB_CONCURRENCY`.

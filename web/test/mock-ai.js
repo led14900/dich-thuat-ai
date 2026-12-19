@@ -82,6 +82,8 @@ function videoTranslate(user) {
 const calls = {};
 const enrolled = [];
 const spoken = [];
+const spokenText = [];
+const readingsCalls = [];
 http.createServer((req, res) => {
   if (req.url === '/__count') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(calls)); }
   calls[req.url] = (calls[req.url] || 0) + 1;
@@ -101,11 +103,12 @@ http.createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ id: name, name }));
     }
-    if (req.url === '/__voices') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ enrolled, spoken })); }
+    if (req.url === '/__voices') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ enrolled, spoken, spokenText, readingsCalls })); }
     if (req.url.endsWith('/audio/speech')) {
       let j = {};
       try { j = JSON.parse(body); } catch { /* bỏ qua */ }
       if (j.voice) spoken.push(j.voice);
+      if (j.input) spokenText.push(String(j.input));
       // VieNeu xin PCM thô (không header WAV).
       if (j.response_format === 'pcm') { res.setHeader('Content-Type', 'audio/pcm'); return res.end(speechWav(j.input || '').subarray(44)); }
       res.setHeader('Content-Type', 'audio/wav');
@@ -125,9 +128,10 @@ http.createServer((req, res) => {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
     }
-    // Phiên âm cho giọng VieNeu: "number" → "nắm bờ", giữ nguyên số dòng.
-    if (/text-to-speech voice/.test(j.messages?.[0]?.content || '')) {
-      const out = String(j.messages?.[1]?.content || '').replace(/number/g, 'nắm bờ');
+    // Gợi ý cách đọc cho giọng VieNeu: "number => nắm bờ" (thêm một từ không có trong câu, worker phải bỏ).
+    if (/text-to-speech voice that reads foreign words badly/.test(j.messages?.[0]?.content || '')) {
+      readingsCalls.push(String(j.messages?.[1]?.content || ''));
+      const out = /number/.test(j.messages?.[1]?.content || '') ? 'number => nắm bờ\nGhost => gâu xờ' : 'none';
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: out }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }));

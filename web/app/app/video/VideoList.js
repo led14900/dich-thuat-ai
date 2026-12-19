@@ -5,7 +5,7 @@ import { price, dt, parseUtc } from '@/components/format';
 import { Spinner } from '@/components/Icons';
 import Pager from '@/components/Pager';
 import { listVideoMeta, deleteVideo } from '@/components/localVideos';
-import { listVideoJobs, deleteVideoJob } from '@/components/video/videoApi';
+import { listVideoJobs, deleteVideoJob, deleteAllVideoJobs } from '@/components/video/videoApi';
 import { clock, partsSummary } from '@/components/video/subtitles';
 import { VIDEO_STATUS, STAGE_LABEL, isActiveStatus, videoTitle } from '@/components/video/labels';
 
@@ -21,6 +21,7 @@ export default function VideoList({ userId }) {
   const [offline, setOffline] = useState(false);       // không hỏi được máy chủ: hiện bản lưu ở máy này
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [tick, setTick] = useState(0);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     let alive = true, timer, fails = 0;
@@ -69,9 +70,30 @@ export default function VideoList({ userId }) {
     finally { setBusyIds((s) => { const n = new Set(s); n.delete(j.id); return n; }); }
   }
 
+  async function removeAll() {
+    if (clearing || !confirm('Xoá hết video đã xong?\n\nPhụ đề và file thuyết minh đã lưu trên trình duyệt này sẽ bị xoá. Video đang xử lý vẫn giữ. Lịch sử credit vẫn giữ.')) return;
+    setClearing(true);
+    try {
+      const r = await deleteAllVideoJobs();
+      for (const id of r.ids || []) await deleteVideo(userId, id).catch(() => {});
+      setPage(1);
+      setTick((t) => t + 1);
+    } catch (e) { alert(e.message); }
+    finally { setClearing(false); }
+  }
+
+  const canClear = !offline && !!jobs?.length && (total > jobs.length || jobs.some((j) => !isActiveStatus(j.status)));
   return (
     <aside className="card h-fit p-5">
-      <h2 className="font-bold">Video của bạn</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">Video của bạn</h2>
+        {canClear && (
+          <button type="button" onClick={removeAll} disabled={clearing}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+            {clearing && <Spinner className="h-3 w-3" />}Xoá hết
+          </button>
+        )}
+      </div>
       {offline && <p className="mt-2 text-xs text-amber-800" role="status">Không tải được danh sách từ máy chủ. Đang hiện video đã lưu trên máy này.</p>}
       {jobs === null && !offline && (
         <div className="mt-4 space-y-3" aria-busy="true" aria-label="Đang tải">

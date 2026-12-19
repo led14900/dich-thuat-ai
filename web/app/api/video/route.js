@@ -2,6 +2,7 @@ import fs from 'fs';
 import { handler, requireUser, json } from '@/server/session';
 import { getDb } from '@/server/db';
 import { pageArgs } from '@/server/paging';
+import { purgeJob } from '@/server/retention';
 import { readMultipart, precheckCreate, createVideoJob, listVideos, uploadTmpDir, videoSettings, VideoError } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ function existingJob(userId, requestId) {
 
 /**
  * Tạo job thuyết minh (multipart): url (YouTube) HOẶC file; sourceLang, targetLang, voice, aiVoice, vieneuVoice,
- * separate ('true' = tách nhạc nền), requestId. Giọng riêng VieNeu: vieneuVoice='clone', cloneConsent='true', file voiceClip (≤ 2 MB).
+ * separate ('true' = tách nhạc nền), requestId. VieNeu: reviewReadings ('true' = duyệt cách đọc), lexicon (JSON [{term, say}]). Giọng riêng VieNeu: vieneuVoice='clone', cloneConsent='true', file voiceClip (≤ 2 MB).
  * File ghi thẳng ra đĩa theo luồng, dừng ngay khi vượt video_max_upload_mb.
  */
 export const POST = handler(async (req) => {
@@ -59,6 +60,7 @@ export const POST = handler(async (req) => {
     const opts = {
       sourceLang: fields.sourceLang, targetLang: fields.targetLang, voice: fields.voice, aiVoice: fields.aiVoice,
       vieneuVoice: fields.vieneuVoice, separate: fields.separate, cloneConsent: fields.cloneConsent, voiceClip: clip, requestId,
+      reviewReadings: fields.reviewReadings, lexicon: fields.lexicon,
     };
     try {
       const r = await createVideoJob(u, input, opts);
@@ -72,4 +74,22 @@ export const POST = handler(async (req) => {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+/**
+ * Xoá hết video đã xong/lỗi/huỷ của người dùng (video đang xử lý giữ nguyên). → { ok, ids, kept }.
+ * Trình duyệt xoá bản lưu của các id trả về.
+ */
+export const DELETE = handler(async () => {
+  const u = await requireUser();
+  const d = getDb();
+  const rows = d.prepare("SELECT id FROM jobs WHERE user_id = ? AND kind = 'video' AND hidden_at IS NULL AND status NOT IN ('queued', 'running')").all(u.id);
+  const ids = [];
+  for (const { id } of rows) {
+    if (!purgeJob(id)) continue;
+    d.prepare("UPDATE jobs SET hidden_at = datetime('now') WHERE id = ? AND user_id = ?").run(id, u.id);
+    ids.push(id);
+  }
+  const { kept } = d.prepare("SELECT COUNT(*) AS kept FROM jobs WHERE user_id = ? AND kind = 'video' AND hidden_at IS NULL").get(u.id);
+  return json({ ok: true, ids, kept });
 });

@@ -218,37 +218,74 @@ function needsRespell(text) {
   return false;
 }
 
-function respellPrompt() {
+function readingsPrompt() {
   return [
-    'You prepare Vietnamese narration for a Vietnamese text-to-speech voice that reads foreign words badly.',
-    'Each numbered line is Vietnamese. Rewrite only foreign words, brand names, abbreviations, units and symbols as Vietnamese syllables, the way Vietnamese speakers usually say them',
-    '(for example: "Google" -> "gu gồ", "iPhone" -> "ai phôn", "AI" -> "ây ai", "CEO" -> "xi i âu", "5G" -> "năm gờ", "email" -> "i meo", "50%" -> "năm mươi phần trăm").',
-    'Leave every Vietnamese word exactly as it is.',
-    'Reply with exactly one line per number, as "N. text", in the same order, and nothing else. Never translate, shorten, explain or answer the text.',
+    'You help a Vietnamese text-to-speech voice that reads foreign words badly.',
+    'The numbered lines are Vietnamese narration. List every foreign word, brand or product name, abbreviation, unit and symbol in them',
+    'that a Vietnamese reader would not say correctly as written, with how Vietnamese speakers usually say it, written in Vietnamese syllables',
+    '(for example: "Google => gu gồ", "iPhone => ai phôn", "AI => ây ai", "CEO => xi i âu", "5G => năm gờ", "email => i meo", "50% => năm mươi phần trăm").',
+    'Write each term exactly as it appears in the text. Skip ordinary Vietnamese words.',
+    'Reply with one "term => reading" per line and nothing else, or "none" if there is nothing to list. Never translate, explain or answer the text.',
   ].join(' ');
 }
 
-/** Phiên âm từ nước ngoài cho giọng đọc (phụ đề giữ nguyên). Gán g.say; trả usage { textIn, textOut }. */
-async function respellGroups(groups, { model, signal }) {
+/** "term => reading" mỗi dòng → [{term, say}]. */
+function parseReadings(text) {
+  const list = [];
+  for (const line of String(text).replace(/\r/g, '').split('\n')) {
+    const m = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').match(/^["“']?(.+?)["”']?\s*(?:=>|->|→)\s*["“']?(.+?)["”']?\s*$/);
+    if (m) list.push({ term: m[1], say: m[2] });
+  }
+  return cleanReadings(list);
+}
+
+const { cleanReadings } = V;
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Thay các từ trong danh sách bằng cách đọc (một lượt, từ dài trước, chỉ khớp nguyên từ, không phân biệt hoa thường). */
+function applyReadings(text, readings) {
+  if (!readings?.length) return text;
+  const map = new Map(readings.map(r => [r.term.toLowerCase(), r.say]));
+  const terms = [...map.keys()].sort((a, b) => b.length - a.length).map(escRe);
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  return String(text).replace(re, (m) => map.get(m.toLowerCase()) ?? m);
+}
+
+/** Từ điển của người dùng có từ nào xuất hiện trong câu. */
+function usedTerms(lexicon, texts) {
+  const all = texts.join('\n');
+  return lexicon.filter(r => applyReadings(all, [r]) !== all);
+}
+
+/**
+ * Nhờ model dò từ khó trong các câu cần phiên âm (needsRespell) và gợi ý cách đọc. Từ trong từ điển của người dùng thắng
+ * gợi ý của model. Lỗi gọi model thì bỏ qua (vẫn đọc câu gốc). Trả { readings, usage }.
+ */
+async function suggestReadings(groups, { model, signal, lexicon = [] }) {
   const usage = { textIn: 0, textOut: 0 };
-  const todo = groups.filter(g => needsRespell(g.text));
+  const texts = groups.map(g => g.text);
+  const lexKeys = new Set(lexicon.map(r => r.term.toLowerCase()));
+  // Câu đã được từ điển phủ hết thì khỏi hỏi model.
+  const todo = texts.filter(t => needsRespell(applyReadings(t, lexicon)));
+  const found = [];
   for (let b = 0; b < todo.length; b += BATCH) {
-    const group = todo.slice(b, b + BATCH);
+    const lines = todo.slice(b, b + BATCH);
     try {
       const r = await chat({ model, signal, messages: [
-        { role: 'system', content: respellPrompt() },
-        { role: 'user', content: group.map((g, k) => `${k + 1}. ${g.text.replace(/\s+/g, ' ')}`).join('\n') },
+        { role: 'system', content: readingsPrompt() },
+        { role: 'user', content: lines.map((t, k) => `${k + 1}. ${t.replace(/\s+/g, ' ')}`).join('\n') },
       ] });
       usage.textIn += r.inputTokens;
       usage.textOut += r.outputTokens;
-      const map = parseNumbered(r.text, group.length);
-      group.forEach((g, k) => { if (map.has(k + 1)) g.say = map.get(k + 1); });
+      for (const x of parseReadings(r.text)) {
+        // Chỉ nhận từ có thật trong câu và chưa có trong từ điển.
+        if (!lexKeys.has(x.term.toLowerCase()) && lines.some(t => applyReadings(t, [x]) !== t)) found.push(x);
+      }
     } catch (e) {
       if (signal?.aborted || e.fatal) throw e;
-      // Phiên âm hỏng thì vẫn đọc câu gốc: VieNeu tự đọc được phần lớn từ tiếng Anh thông dụng.
     }
   }
-  return usage;
+  return { readings: cleanReadings([...usedTerms(lexicon, texts), ...found]), fresh: cleanReadings(found), usage };
 }
 
 // ── Dịch phụ đề ───────────────────────────────────────────────────────────
@@ -633,6 +670,7 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     if (st !== 'queued') {
       try { require('../server/retention').deleteSource(job.id); } catch (e) { log(`job #${job.id} chưa xoá được file gốc: ${e.message}`); }
       fs.rmSync(V.voiceRefPath(job.id), { force: true }); // giọng mẫu (clone): xoá ngay khi job xong
+      try { d.prepare('UPDATE video_jobs SET lexicon_json = NULL WHERE job_id = ?').run(job.id); } catch { /* không quan trọng */ }
       // Trình duyệt đã lưu hết các phần trong lúc chạy: xoá luôn job, không chờ hạn.
       try { V.maybePurgeAll(job.id); } catch (e) { log(`job #${job.id} chưa dọn được: ${e.message}`); }
     }
@@ -722,6 +760,27 @@ async function transcribeAndTranslate(ctx, part, tmp, usage, vocals = null) {
 }
 
 /** Một phần: chép lời → dịch → giọng AI → ghép → tính tiền. */
+// Chờ người dùng duyệt cách đọc của phần n (trang video gửi về qua POST /api/video/:id/readings). Quá hạn thì đọc theo gợi ý.
+const reviewWaitMs = () => Math.max(1000, Number(process.env.VIDEO_REVIEW_WAIT_MS) || 5 * 60_000);
+async function waitReview(ctx, n, readings, stage) {
+  const { job, signal } = ctx;
+  const d = getDb();
+  stage('review');
+  const until = Date.now() + reviewWaitMs();
+  d.prepare('UPDATE video_parts SET readings_json = ?, readings_ok = 0, review_until = ? WHERE job_id = ? AND n = ?')
+    .run(JSON.stringify(readings), until, job.id, n);
+  while (Date.now() < until) {
+    signal?.throwIfAborted();
+    const row = d.prepare('SELECT readings_ok, readings_json FROM video_parts WHERE job_id = ? AND n = ?').get(job.id, n);
+    if (row?.readings_ok) {
+      try { return cleanReadings(JSON.parse(row.readings_json || '[]')); } catch { return readings; }
+    }
+    await sleep(Math.min(1500, Math.max(50, until - Date.now())));
+  }
+  d.prepare('UPDATE video_parts SET readings_ok = 1 WHERE job_id = ? AND n = ?').run(job.id, n);
+  return readings;
+}
+
 async function processPart(ctx, part) {
   const { job, v, prices, work, partsDir, signal } = ctx;
   const d = getDb();
@@ -764,14 +823,18 @@ async function processPart(ctx, part) {
       stage('voice');
       const groups = voiceGroups(cues, start);
       const vieneu = v.tts_engine === 'vieneu';
-      if (vieneu && getSetting('video_vieneu_respell') !== '0') {
-        if (memo.say) groups.forEach((g, k) => { if (memo.say[k]) g.say = memo.say[k]; });
-        else {
-          const u = await respellGroups(groups, { model: prices.textModel, signal });
-          usage.textIn += u.textIn;
-          usage.textOut += u.textOut;
-          memo.say = groups.map(g => g.say || null);
+      // VieNeu đọc tiếng Anh kém: dò từ khó, gợi ý cách đọc (từ điển của người dùng thắng), cho người dùng duyệt nếu chọn.
+      if (vieneu && getSetting('video_vieneu_respell') !== '0' && groups.length) {
+        if (!memo.readings) {
+          let lexicon = [];
+          const lx = d.prepare('SELECT lexicon_json FROM video_jobs WHERE job_id = ?').get(job.id)?.lexicon_json;
+          lexicon = V.parseLexicon(lx);
+          const r = await suggestReadings(groups, { model: prices.textModel, signal, lexicon });
+          usage.textIn += r.usage.textIn;
+          usage.textOut += r.usage.textOut;
+          memo.readings = v.review_readings && r.fresh.length ? await waitReview(ctx, n, r.readings, stage) : r.readings;
         }
+        for (const g of groups) { const say = applyReadings(g.text, memo.readings); if (say !== g.text) g.say = say; }
       }
       // Giọng riêng: tạo lại giọng clone trên VieNeu ở mỗi phần (VieNeu khởi động lại thì giọng trong bộ nhớ mất).
       let voiceName = v.ai_voice;
@@ -896,5 +959,5 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 
 module.exports = {
   runVideoJob, translateCues, parseNumbered, systemPrompt, userPrompt, voiceGroups, placeVoice, duckRanges, wavBuffer,
-  effortFor, srt, needsRespell, respellGroups, vieneuSpeech, vieneuEnroll,
+  effortFor, srt, needsRespell, suggestReadings, applyReadings, parseReadings, cleanReadings, vieneuSpeech, vieneuEnroll,
 };

@@ -369,6 +369,12 @@ function migrate(db) {
   // Tiến độ trong bước đang chạy của một phần (đọc giọng: số câu đã đọc / tổng).
   if (!vpCols.includes('stage_done')) db.exec('ALTER TABLE video_parts ADD COLUMN stage_done INTEGER');
   if (!vpCols.includes('stage_total')) db.exec('ALTER TABLE video_parts ADD COLUMN stage_total INTEGER');
+  // VieNeu: duyệt cách đọc từ khó trước khi đọc giọng; từ điển của người dùng gửi kèm job (xoá khi job xong).
+  if (!vjCols.includes('review_readings')) db.exec('ALTER TABLE video_jobs ADD COLUMN review_readings INTEGER NOT NULL DEFAULT 0');
+  if (!vjCols.includes('lexicon_json')) db.exec('ALTER TABLE video_jobs ADD COLUMN lexicon_json TEXT');
+  if (!vpCols.includes('readings_json')) db.exec('ALTER TABLE video_parts ADD COLUMN readings_json TEXT');
+  if (!vpCols.includes('readings_ok')) db.exec('ALTER TABLE video_parts ADD COLUMN readings_ok INTEGER');
+  if (!vpCols.includes('review_until')) db.exec('ALTER TABLE video_parts ADD COLUMN review_until INTEGER');
   if (!vpCols.includes('has_stems')) db.exec('ALTER TABLE video_parts ADD COLUMN has_stems INTEGER NOT NULL DEFAULT 0');
 
   // Cabin bỏ model dịch đồng thời (ra từng cụm 2–3 giây), chuyển sang phiên dịch theo câu.

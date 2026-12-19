@@ -460,6 +460,88 @@ test('worker: giọng riêng VieNeu (clone) cần xác nhận, đọc bằng gi�
   }
 });
 
+test('cách đọc: tách "từ => cách đọc", thay nguyên từ, từ điển của người dùng', () => {
+  assert.deepStrictEqual(W.parseReadings('1. Google => gu gồ\n- "AI" → ây ai\nrác\nnone\nCEO -> xi i âu'),
+    [{ term: 'Google', say: 'gu gồ' }, { term: 'AI', say: 'ây ai' }, { term: 'CEO', say: 'xi i âu' }]);
+  const r = [{ term: 'AI', say: 'ây ai' }, { term: 'Google AI', say: 'gu gồ ây ai' }, { term: '50%', say: 'năm mươi phần trăm' }];
+  assert.strictEqual(W.applyReadings('Google AI và ai đó, tăng 50%. MAIL không đổi', r),
+    'gu gồ ây ai và ây ai đó, tăng năm mươi phần trăm. MAIL không đổi');
+  assert.strictEqual(W.applyReadings('Chữ Việt: Ánh AIs', r), 'Chữ Việt: Ánh AIs');
+  const o = V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', reviewReadings: 'true',
+    lexicon: JSON.stringify([{ term: ' iPhone ', say: 'ai phôn' }, { term: 'iphone', say: 'trùng' }, { term: '', say: 'x' }, { term: 'x'.repeat(80), say: 'y' }]) });
+  assert.strictEqual(o.reviewReadings, true);
+  assert.deepStrictEqual(o.lexicon, [{ term: 'iPhone', say: 'ai phôn' }]);
+  assert.deepStrictEqual(V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', lexicon: '{hỏng' }).lexicon, []);
+  const g = V.validateOptions({ voice: 'ai', targetLang: 'Vietnamese', reviewReadings: 'true', lexicon: '[{"term":"a","say":"b"}]' });
+  assert.deepStrictEqual([g.reviewReadings, g.lexicon], [false, []]);
+});
+
+test('worker: VieNeu dùng từ điển của người dùng, không chờ duyệt khi không có từ mới', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const base = process.env.AI_BASE_URL;
+  process.env.VIENEU_URL = base;
+  const voices = async () => (await fetch(base.replace(/\/v1$/, '') + '/__voices')).json();
+  try {
+    const u = user('vid12@gmail.com', 50);
+    const mark = (await voices()).spokenText.length;
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/lexiconvn01' }, { targetLang: 'Vietnamese', voice: 'vieneu',
+      vieneuVoice: 'Mai Anh', reviewReadings: 'true', lexicon: JSON.stringify([{ term: 'number', say: 'năm bơ từ điển' }]) });
+    assert.ok(getDb().prepare('SELECT lexicon_json FROM video_jobs WHERE job_id = ?').get(r.jobId).lexicon_json);
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    const said = (await voices()).spokenText.slice(mark);
+    assert.ok(said.some(t => t.includes('năm bơ từ điển')), 'phải đọc theo từ điển');
+    assert.ok(!said.some(t => /number|gâu xờ/.test(t)));
+    assert.strictEqual(getDb().prepare('SELECT lexicon_json FROM video_jobs WHERE job_id = ?').get(r.jobId).lexicon_json, null);
+  } finally { delete process.env.VIENEU_URL; }
+});
+
+test('worker: VieNeu chờ người dùng duyệt cách đọc; quá hạn thì đọc theo gợi ý', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const base = process.env.AI_BASE_URL;
+  process.env.VIENEU_URL = base;
+  const voices = async () => (await fetch(base.replace(/\/v1$/, '') + '/__voices')).json();
+  const opts = { targetLang: 'Vietnamese', voice: 'vieneu', vieneuVoice: 'Mai Anh', reviewReadings: 'true' };
+  try {
+    const u = user('vid13@gmail.com', 50);
+    // 1) Người dùng sửa cách đọc.
+    let mark = (await voices()).spokenText.length;
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/reviewvn001' }, opts);
+    const run = W.runVideoJob(claim(r.jobId), { log: quiet });
+    let review = null;
+    for (let i = 0; i < 200 && !review; i++) {
+      await new Promise(res => setTimeout(res, 50));
+      review = V.jobView(V.getVideoJob(r.jobId)).job.review;
+    }
+    assert.ok(review, 'phải dừng ở bước duyệt cách đọc');
+    assert.deepStrictEqual(review.readings, [{ term: 'number', say: 'nắm bờ' }]); // "Ghost" không có trong câu: bỏ
+    assert.ok(review.until > Date.now());
+    assert.strictEqual(V.jobView(V.getVideoJob(r.jobId)).job.stage, 'review');
+    assert.strictEqual(V.submitReadings(r.jobId, review.part + 1, []), false);
+    assert.strictEqual(V.submitReadings(r.jobId, review.part, [{ term: 'number', say: 'nam bơ đã sửa' }]), true);
+    assert.strictEqual(V.submitReadings(r.jobId, review.part, []), false, 'chỉ gửi được một lần');
+    await run;
+    assert.strictEqual(V.getVideoJob(r.jobId).status, 'done');
+    let said = (await voices()).spokenText.slice(mark);
+    assert.ok(said.some(t => t.includes('nam bơ đã sửa')) && !said.some(t => /number|nắm bờ/.test(t)));
+
+    // 2) Không ai duyệt: hết hạn thì đọc theo gợi ý.
+    process.env.VIDEO_REVIEW_WAIT_MS = '1000';
+    mark = (await voices()).spokenText.length;
+    const r2 = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/reviewvn002' }, opts);
+    const t0 = Date.now();
+    await W.runVideoJob(claim(r2.jobId), { log: quiet });
+    assert.strictEqual(V.getVideoJob(r2.jobId).status, 'done');
+    assert.ok(Date.now() - t0 >= 1000);
+    said = (await voices()).spokenText.slice(mark);
+    assert.ok(said.some(t => t.includes('nắm bờ')) && !said.some(t => /number/.test(t)));
+  } finally {
+    delete process.env.VIENEU_URL;
+    delete process.env.VIDEO_REVIEW_WAIT_MS;
+  }
+});
+
 test('tiến độ: phần đang đọc giọng tính theo số câu đã đọc', () => {
   const u = user('vid11@gmail.com', 5);
   const d = getDb();

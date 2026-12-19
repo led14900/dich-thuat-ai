@@ -35,8 +35,20 @@ export async function ackVideo(id, part) {
   }), 'Chưa báo được máy chủ xoá kết quả.');
 }
 
+/** Gửi cách đọc đã duyệt của phần n (Giọng Việt tự nhiên VieNeu). */
+export async function submitReadings(id, part, readings) {
+  return json(await fetch(`/api/video/${encodeURIComponent(id)}/readings`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part, readings }),
+  }), 'Chưa gửi được cách đọc.');
+}
+
 export async function cancelVideo(id) {
   return json(await fetch(`/api/video/${encodeURIComponent(id)}/cancel`, { method: 'POST' }), 'Không huỷ được.');
+}
+
+/** Xoá hết video đã kết thúc (video đang xử lý giữ nguyên). → { ids, kept } */
+export async function deleteAllVideoJobs() {
+  return json(await fetch('/api/video', { method: 'DELETE' }), 'Không xoá được, thử lại sau.');
 }
 
 export async function deleteVideoJob(id) {

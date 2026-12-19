@@ -12,6 +12,7 @@ export const STAGES = [
   ['separate', 'Tách nhạc nền'],
   ['transcribe', 'Chép lời'],
   ['translate', 'Dịch'],
+  ['review', 'Duyệt cách đọc'],
   ['voice', 'Tạo giọng AI'],
   ['mux', 'Ghép video'],
 ];

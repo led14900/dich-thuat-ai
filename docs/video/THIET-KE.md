@@ -152,10 +152,12 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
 - Form gửi `voice=vieneu` + `vieneuVoice` (chỉ khi dịch sang tiếng Việt và `vieneuAvailable()`: setting `video_vieneu` ≠ 0 và có
   `VIENEU_URL`). Máy chủ lưu `voice='ai'`, `tts_engine='vieneu'`, `ai_voice` = tên giọng VieNeu; mọi luồng ghép, tách nhạc,
   hai track âm lượng dùng chung với Giọng AI. Tiền giọng tính như Giọng AI (Gemini TTS: token chữ vào, token âm thanh theo giây ra), cộng lượt phiên âm.
-- Worker: trước khi đọc, nhóm câu có từ không phải âm tiết tiếng Việt (`needsRespell`) được model dịch viết lại theo cách đọc
-  tiếng Việt (`g.say`, prompt `respellPrompt`; lỗi thì đọc câu gốc). Gọi `POST {VIENEU_URL}/audio/speech` (pcm 24 kHz) lần lượt
-  từng nhóm. Phụ đề giữ nguyên chữ gốc.
-- Clone giọng (`POST /v1/voices` của VieNeu): chưa làm. Nếu làm, chỉ từ đoạn ghi âm người dùng tự tải lên kèm xác nhận đồng ý,
+- Worker: câu có từ không phải âm tiết tiếng Việt (`needsRespell`) được model dịch liệt kê "từ => cách đọc" (`readingsPrompt`,
+  `suggestReadings`); từ trong Từ điển cách đọc của người dùng (`video_jobs.lexicon_json`, gửi kèm job, xoá khi job xong) thắng gợi ý.
+  Job bật `review_readings` và có từ mới: phần dừng ở bước `review`, ghi `video_parts.readings_json`/`review_until`; trang video hiện
+  bảng sửa, gửi `POST /api/video/:id/readings` (`readings_ok=1`). Quá 5 phút thì đọc theo gợi ý. `applyReadings` thay nguyên từ
+  vào `g.say`; phụ đề giữ chữ gốc. Gọi `POST {VIENEU_URL}/audio/speech` (pcm 24 kHz) lần lượt từng nhóm.
+- Clone giọng (`POST /v1/voices` của VieNeu): chỉ từ đoạn ghi âm người dùng tự ghi/tải lên kèm xác nhận đồng ý,
   không lấy giọng người nói trong video.
 
 ## Giọng riêng VieNeu (clone) và tiến độ đọc giọng (bổ sung)

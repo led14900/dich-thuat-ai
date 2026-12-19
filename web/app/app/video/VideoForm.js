@@ -8,6 +8,8 @@ import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/
 import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
 import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
 import VoiceClip from '@/components/video/VoiceClip';
+import ReadingsEditor from '@/components/video/ReadingsEditor';
+import { loadLexicon, saveLexicon } from '@/components/video/lexicon';
 import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
@@ -38,7 +40,7 @@ const VOICES = [
 /** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
 const isMixed = (v) => v === 'ai' || v === 'vieneu';
 
-export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false, vieneu = false, clone = false }) {
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5, separation = false, vieneu = false, clone = false, respell = true }) {
   const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
@@ -47,10 +49,14 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const [file, setFile] = useState(null);
   const [duration, setDuration] = useState(null);
   const [drag, setDrag] = useState(false);
-  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', vieneuVoice: VIENEU_VOICES[0][0], separate: false });
+  const [opts, setOpts] = useState({ sourceLang: 'auto', targetLang: 'Vietnamese', voice: 'browser', aiVoice: 'Kore', vieneuVoice: VIENEU_VOICES[0][0], separate: false, reviewReadings: true });
   const [keepLocal, setKeepLocal] = useState(true);
   const [clip, setClip] = useState(null);       // giọng mẫu (giọng riêng VieNeu): { blob, seconds, url }
   const [consent, setConsent] = useState(false);
+  const [lexicon, setLexicon] = useState([]);   // Từ điển cách đọc (lưu ở trình duyệt)
+  const [lexOpen, setLexOpen] = useState(false);
+  useEffect(() => { setLexicon(loadLexicon(userId)); }, [userId]);
+  const changeLexicon = (list) => setLexicon(saveLexicon(userId, list));
   const [room, setRoom] = useState(null); // { ok, free } cho file đang chọn
   const [est, setEst] = useState(null);   // { estimateMicro, durationSec, title, hasCaptions } | { error }
   const [estBusy, setEstBusy] = useState(false);
@@ -123,6 +129,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
     const fd = new FormData();
     fd.append('requestId', requestId.current);
     Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
+    if (opts.voice === 'vieneu' && respell && lexicon.length) fd.append('lexicon', JSON.stringify(lexicon));
     if (useClone) { fd.append('cloneConsent', 'true'); fd.append('voiceClip', clip.blob, 'giong-mau.wav'); }
     if (tab === 'youtube') fd.append('url', url.trim()); else fd.append('file', file);
     const job = createVideoJob(fd, { onProgress: setUpload, maxMb });
@@ -255,6 +262,32 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
             </div>
             {clone && opts.vieneuVoice === 'clone' && (
               <VoiceClip uid={uid} value={clip} onChange={setClip} consent={consent} onConsent={setConsent} />
+            )}
+            {respell && (
+              <div className="mt-3">
+                <label className="flex cursor-pointer items-start gap-3 text-sm">
+                  <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={opts.reviewReadings}
+                    onChange={(e) => setOpts((o) => ({ ...o, reviewReadings: e.target.checked }))} />
+                  <span>
+                    Cho tôi duyệt cách đọc từ khó trước khi đọc giọng
+                    <span className="block text-xs text-muted">
+                      Mỗi phần, AI liệt kê từ tiếng Anh, tên riêng, chữ viết tắt kèm cách đọc gợi ý để bạn sửa. Sau 5 phút không sửa thì tự đọc theo gợi ý.
+                    </span>
+                  </span>
+                </label>
+                <button type="button" className="mt-2 text-sm font-medium text-accent-dark underline-offset-2 hover:underline"
+                  aria-expanded={lexOpen} onClick={() => setLexOpen((x) => !x)}>
+                  Từ điển cách đọc của tôi ({lexicon.length}) {lexOpen ? '▴' : '▾'}
+                </button>
+                {lexOpen && (
+                  <div className="mt-2 rounded-lg bg-paper p-3">
+                    <p className="mb-2 text-xs text-muted">
+                      Từ trong từ điển luôn đọc theo cách bạn ghi, không cần duyệt lại. Từ điển lưu trên trình duyệt này.
+                    </p>
+                    <ReadingsEditor uid={`${uid}-lex`} value={lexicon} onChange={changeLexicon} allowAdd />
+                  </div>
+                )}
+              </div>
             )}
             <p className="mt-2 text-xs text-muted">
               Đọc bằng VieNeu-TTS chạy trên máy chủ. Từ tiếng Anh, tên riêng, chữ viết tắt được AI chuyển sang cách đọc tiếng Việt; phụ đề giữ nguyên.

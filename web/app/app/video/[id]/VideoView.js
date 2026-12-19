@@ -12,13 +12,15 @@ import {
   getVideo, updateVideo, putBlob, getBlob, listBlobs, deleteVideo, roomFor, askPersist, saveBlob, stashedFile,
 } from '@/components/localVideos';
 import {
-  getVideoJob, ackVideo, cancelVideo, deleteVideoJob, openResult, resultUrl, exportDocx,
+  getVideoJob, ackVideo, cancelVideo, deleteVideoJob, openResult, resultUrl, exportDocx, submitReadings,
 } from '@/components/video/videoApi';
 import {
   mergeCues, readyUntil, unsavedParts, partsSummary, buildSrt, buildVtt, fileBase, clock,
 } from '@/components/video/subtitles';
 import { VIDEO_STATUS, STAGES, STAGE_LABEL, isActiveStatus, voiceLabel, SOURCE_LANG_LABEL, videoTitle, sizeLabel } from '@/components/video/labels';
 import VideoPlayer from '@/components/video/VideoPlayer';
+import ReadingsEditor from '@/components/video/ReadingsEditor';
+import { mergeLexicon } from '@/components/video/lexicon';
 
 const PART_KINDS = ['audio', 'video', 'voice', 'bg'];
 const KIND_LABEL = { audio: 'thuyết minh', video: 'video', voice: 'giọng thuyết minh', bg: 'nhạc nền' };
@@ -248,7 +250,7 @@ export default function VideoView({ id, userId, langLabels }) {
   const target = langLabels[view.target_lang] || view.target_lang;
   const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
   const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
-  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt tự nhiên VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
+  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt tự nhiên VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'review' || (job?.tts_engine === 'vieneu' && job?.review_readings)) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
   const stageName = (stages.find(([k]) => k === job?.stage) || [])[1] || STAGE_LABEL[job?.stage];
   // Đọc giọng (Giọng AI, VieNeu): câu đã đọc / tổng số câu của phần đang chạy.
   const sp = job?.stage_progress;
@@ -294,6 +296,7 @@ export default function VideoView({ id, userId, langLabels }) {
               {pct === 0 ? <div className="progress-indeterminate h-full" /> : <div className="progress-active h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
             </div>
             {pct > 0 && <p className="mt-1 text-right text-xs text-muted tabular-nums">Tổng {pct}%</p>}
+            {job?.review && <ReviewReadings key={job.review.part} id={id} userId={userId} review={job.review} parts={sum.total} />}
             {sum.total > 1 && (
               <>
                 <ul className="mt-3 flex flex-wrap gap-1" aria-label="Các phần">
@@ -408,6 +411,59 @@ function Downloads({ id, userId, rec, job, complete }) {
         </details>
       )}
       {err && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{err}</p>}
+    </section>
+  );
+}
+
+/** Duyệt cách đọc từ khó của một phần trước khi Giọng Việt tự nhiên VieNeu đọc. Quá hạn thì máy chủ tự đọc theo gợi ý. */
+function ReviewReadings({ id, userId, review, parts }) {
+  const [list, setList] = useState(() => (Array.isArray(review.readings) ? review.readings : []));
+  const [keep, setKeep] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const left = Math.max(0, Math.round(((Number(review.until) || 0) - now) / 1000));
+  const send = async () => {
+    setBusy(true);
+    setErr('');
+    const clean = list.map((x) => ({ term: x.term, say: String(x.say || '').trim() })).filter((x) => x.say);
+    try {
+      await submitReadings(id, review.part, clean);
+      if (keep) mergeLexicon(userId, clean);
+      setSent(true);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (sent) return <p className="mt-4 rounded-lg bg-white p-3 text-sm" role="status">Đã nhận cách đọc. Đang đọc giọng…</p>;
+  return (
+    <section className="mt-4 rounded-xl border border-amber-200 bg-white p-4" aria-labelledby={`rv-${review.part}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id={`rv-${review.part}`} className="font-semibold">
+          Duyệt cách đọc{parts > 1 ? ` · phần ${review.part + 1}` : ''}
+        </h2>
+        <span className="text-xs text-muted tabular-nums" aria-live="off">
+          {left > 0 ? `Tự đọc theo gợi ý sau ${clock(left)}` : 'Đang đọc theo gợi ý…'}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        Sửa cách đọc bằng âm tiết tiếng Việt, ví dụ &quot;iPhone → ai phôn&quot;. Bấm ✕ để đọc như chữ gốc. Phụ đề không đổi.
+      </p>
+      <div className="mt-3">
+        <ReadingsEditor uid={`rv-${id}-${review.part}`} value={list} onChange={setList} />
+      </div>
+      <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-[#0e9f9a]" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        Lưu vào từ điển cách đọc của tôi (lần sau không cần duyệt lại)
+      </label>
+      {err && <p className="mt-2 text-sm text-red-700" role="alert">{err}</p>}
+      <button type="button" className="btn-accent mt-3" onClick={send} disabled={busy || left <= 0}>
+        {busy && <Spinner className="h-4 w-4" />}Đọc theo cách này
+      </button>
     </section>
   );
 }

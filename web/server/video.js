@@ -276,6 +276,29 @@ function normalizeSourceLang(v) {
   throw new VideoError('Ngôn ngữ nguồn không hợp lệ.');
 }
 
+/** Dọn danh sách cách đọc [{term, say}] (từ điển của người dùng, gợi ý của model): bỏ mục rỗng/quá dài, trùng giữ mục đầu. */
+const LEXICON_MAX = 500;
+function cleanReadings(list, max = LEXICON_MAX) {
+  const out = [];
+  const seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const term = String(x?.term ?? '').replace(/\s+/g, ' ').trim();
+    const say = String(x?.say ?? '').replace(/\s+/g, ' ').trim();
+    if (!term || !say || term.length > 60 || say.length > 120 || term === say) continue;
+    const key = term.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ term, say });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function parseLexicon(v) {
+  if (!v) return [];
+  try { return cleanReadings(typeof v === 'string' ? JSON.parse(v) : v); } catch { return []; }
+}
+
 function validateOptions(o) {
   const sourceLang = normalizeSourceLang(o.sourceLang);
   const targetLang = String(o.targetLang || 'Vietnamese');
@@ -296,7 +319,10 @@ function validateOptions(o) {
   }
   // Tách nhạc nền chỉ có nghĩa khi ghép giọng AI (bỏ giọng gốc, giữ nhạc).
   const separate = voice === 'ai' && ['1', 'true', 'on', true, 1].includes(o.separate);
-  return { sourceLang, targetLang, voice, engine, aiVoice, separate };
+  // VieNeu: từ điển cách đọc của người dùng (lưu ở trình duyệt, gửi kèm job) và có cho duyệt cách đọc trước khi đọc không.
+  const reviewReadings = engine === 'vieneu' && ['1', 'true', 'on', true, 1].includes(o.reviewReadings);
+  const lexicon = engine === 'vieneu' ? parseLexicon(o.lexicon) : [];
+  return { sourceLang, targetLang, voice, engine, aiVoice, separate, reviewReadings, lexicon };
 }
 
 // ── Cắt câu phụ đề ────────────────────────────────────────────────────────
@@ -508,7 +534,7 @@ async function readMultipart(req, { dir, maxBytes }) {
     } else {
       part.size += data.length;
       fieldBytes += data.length;
-      if (part.size > 65536 || fieldBytes > 1048576) throw new VideoError('Dữ liệu gửi lên không hợp lệ.');
+      if (part.size > 131072 || fieldBytes > 1048576) throw new VideoError('Dữ liệu gửi lên không hợp lệ.');
       part.chunks.push(data);
     }
   };
@@ -687,11 +713,13 @@ async function createVideoJob(user, input, opts) {
       const id = Number(r.lastInsertRowid);
       d.prepare(
         `INSERT INTO video_jobs(job_id, source_kind, video_id, url, title, file_mime, has_video, voice, ai_voice,
-           duration_sec, part_seconds, used_captions, text_model, prices_json, separate, tts_engine)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           duration_sec, part_seconds, used_captions, text_model, prices_json, separate, tts_engine,
+           review_readings, lexicon_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(id, src.kind, src.videoId || null, src.url || null, src.title || src.name, src.mime || null, src.hasVideo,
         o.voice, o.voice === 'ai' ? o.aiVoice : null, durationSec, s.partSeconds, useCaptions ? 1 : 0, prices.textModel,
-        JSON.stringify(prices), o.separate ? 1 : 0, o.engine);
+        JSON.stringify(prices), o.separate ? 1 : 0, o.engine,
+        o.reviewReadings ? 1 : 0, o.lexicon.length ? JSON.stringify(o.lexicon) : null);
       dir = jobDir(id);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
@@ -773,7 +801,7 @@ function partPath(jobId, n, kind) {
 }
 
 // Phần đang chạy đã làm được bao nhiêu (ước lượng theo bước; đọc giọng tính theo số câu đã đọc).
-const STAGE_AT = { fetch: 0.02, separate: 0.08, transcribe: 0.2, translate: 0.35, voice: 0.45, mux: 0.9 };
+const STAGE_AT = { fetch: 0.02, separate: 0.08, transcribe: 0.2, translate: 0.35, review: 0.42, voice: 0.45, mux: 0.9 };
 function partFraction(p, voice) {
   const at = STAGE_AT[p.stage] ?? 0.05;
   if (p.stage === 'voice' && p.stage_total > 0) return at + 0.43 * Math.min(1, (p.stage_done || 0) / p.stage_total);
@@ -800,11 +828,19 @@ function jobSummary(row, parts) {
   const stage = row.status === 'done' ? 'done' : (runningPart?.stage || row.stage);
   // Tiến độ trong bước đang chạy (đọc giọng: câu đã đọc / tổng số câu của phần).
   const stageProgress = runningPart?.stage_total > 0 ? { done: runningPart.stage_done || 0, total: runningPart.stage_total } : null;
+  // Đang chờ người dùng duyệt cách đọc (VieNeu): gửi danh sách gợi ý để trang video hiện bảng sửa.
+  let review = null;
+  const rp = parts.find(p => p.status === 'running' && p.stage === 'review' && !p.readings_ok && p.readings_json);
+  if (rp) {
+    try { review = { part: rp.n, readings: JSON.parse(rp.readings_json), until: rp.review_until }; } catch { /* bỏ qua */ }
+  }
   return {
     id: row.id,
     status: STATUS_OUT[row.status] || row.status,
     stage,
     stage_progress: stageProgress,
+    review,
+    review_readings: !!row.review_readings,
     progress: Math.round(progress * 1000) / 1000,
     source: row.source_kind === 'youtube'
       ? { kind: 'youtube', videoId: row.video_id, url: row.url, title: row.title }
@@ -835,7 +871,8 @@ function jobSummary(row, parts) {
 }
 
 const VIEW_SQL = `SELECT j.*, v.source_kind, v.video_id, v.url, v.title, v.file_mime, v.has_video, v.voice, v.ai_voice,
-  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json, v.separate, v.tts_engine
+  v.duration_sec, v.part_seconds, v.stage, v.progress, v.used_captions, v.warning, v.text_model, v.prices_json, v.separate, v.tts_engine,
+  v.review_readings
   FROM jobs j JOIN video_jobs v ON v.job_id = j.id`;
 
 function getVideoJob(jobId) {
@@ -876,7 +913,7 @@ function listVideos(userId, { size, offset }) {
 function ackPart(jobId, n) {
   const changed = tx((d) => {
     const r = d.prepare(
-      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0, has_stems = 0, acked_at = datetime('now')
+      `UPDATE video_parts SET cues_json = NULL, readings_json = NULL, has_audio = 0, has_video = 0, has_stems = 0, acked_at = datetime('now')
        WHERE job_id = ? AND n = ? AND status = 'done' AND acked_at IS NULL`
     ).run(jobId, n);
     return Number(r.changes) === 1;
@@ -887,6 +924,16 @@ function ackPart(jobId, n) {
 }
 
 /** Ack không kèm phần: job đã kết thúc thì xoá hết (purgeJob); đang chạy thì xoá các phần đã xong. */
+/** Người dùng duyệt xong cách đọc của phần n (chỉ khi phần đó đang chờ duyệt). */
+function submitReadings(jobId, n, list) {
+  const readings = cleanReadings(list, 300);
+  const r = getDb().prepare(
+    `UPDATE video_parts SET readings_json = ?, readings_ok = 1
+     WHERE job_id = ? AND n = ? AND status = 'running' AND stage = 'review' AND (readings_ok IS NULL OR readings_ok = 0)`
+  ).run(JSON.stringify(readings), jobId, n);
+  return Number(r.changes) === 1;
+}
+
 function ackAll(jobId) {
   const { purgeJob } = require('./retention');
   if (purgeJob(jobId)) return true;
@@ -1008,5 +1055,6 @@ module.exports = {
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,
   readMultipart, precheckCreate, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
+  cleanReadings, parseLexicon, LEXICON_MAX, submitReadings,
   ackPart, ackAll, fileResponse, mediaResponse, exportDocx, uploadTmpDir, partPath, maybePurgeAll,
 };

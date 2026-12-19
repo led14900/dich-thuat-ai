@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useId } from 'react';
 import { credit, balance, num } from '@/components/format';
-import { api, Dot, vnd } from './ui';
+import { api, Dot, vnd, Switch } from './ui';
 import UsersTab from './UsersTab';
 import PaymentsTab from './PaymentsTab';
 import ModelsTab from './ModelsTab';
@@ -48,15 +48,15 @@ const SETTING_GROUPS = [
     ['pages', 'max_pdf_pages', 'Số trang PDF tối đa', '', 'int'],
     ['ttl', 'result_ttl_hours', 'Giữ bản dịch chờ tải về (giờ)', 'Quá hạn mà người dùng chưa mở lại thì máy chủ xoá bản dịch.', 'int'],
   ] },
-  { title: 'Thuyết minh video', desc: 'Giới hạn, model và giá cho tính năng Video. Giá tính bằng USD cho 1 triệu token; giá model dịch lấy ở mục Model & giá.', fields: [
+  { title: 'Thuyết minh video', desc: 'Giá: USD / 1 triệu token.', fields: [
     ['vmin', 'video_max_minutes', 'Độ dài video tối đa (phút)', '', 'int'],
     ['vmb', 'video_max_upload_mb', 'Dung lượng tải lên tối đa (MB)', '', 'int'],
-    ['vpart', 'video_part_seconds', 'Độ dài mỗi phần (giây)', 'Xử lý cuốn chiếu từng phần, 60–600 giây.', 'int'],
-    ['vsep', 'video_separation', 'Tách nhạc nền (1 = bật, 0 = tắt)', 'Giữ nhạc nền, bỏ giọng gốc khi ghép giọng AI; khách tự chọn khi tạo video. Máy chủ không có GPU nên chạy hoàn toàn bằng CPU, có thể chậm; tắt khi máy quá tải.', 'int'],
-    ['vvn', 'video_vieneu', 'Giọng Việt tự nhiên VieNeu (1 = bật, 0 = tắt)', 'Đọc thuyết minh tiếng Việt bằng VieNeu-TTS chạy trên máy chủ (cần VIENEU_URL trong web/.env), tính credit giọng như Giọng AI. Chạy bằng CPU, đọc lần lượt từng câu nên chậm hơn Giọng AI.', 'int'],
-    ['vvr', 'video_vieneu_respell', 'VieNeu: AI phiên âm từ tiếng Anh (1 = bật, 0 = tắt)', 'Trước khi đọc, model dịch viết lại từ tiếng Anh, tên riêng, chữ viết tắt theo cách đọc tiếng Việt (chỉ cho giọng đọc, phụ đề giữ nguyên). Tốn thêm ít token dịch.', 'int'],
-    ['vvc', 'video_vieneu_clone', 'VieNeu: giọng riêng (clone) (1 = bật, 0 = tắt)', 'Khách ghi âm 3–8 giây giọng của chính mình (bắt buộc xác nhận đồng ý) để đọc thuyết minh. Đoạn ghi âm xoá khi video xong; giọng clone chỉ nằm trong bộ nhớ VieNeu tới khi VieNeu khởi động lại.', 'int'],
-    ['vttl', 'video_result_ttl_hours', 'Giữ kết quả chờ trình duyệt lưu (giờ)', 'Trình duyệt lưu xong phần nào thì xoá phần đó ngay. Không ai mở thì xoá sau số giờ này (1–24).', 'int'],
+    ['vpart', 'video_part_seconds', 'Độ dài mỗi phần (giây)', '60–600 giây.', 'int'],
+    ['vsep', 'video_separation', 'Tách nhạc nền', 'Chạy bằng CPU, chậm. Tắt khi máy quá tải.', 'bool'],
+    ['vvn', 'video_vieneu', 'Giọng Việt tự nhiên VieNeu', 'Cần VIENEU_URL. Giá như Giọng AI.', 'bool'],
+    ['vvr', 'video_vieneu_respell', 'VieNeu: gợi ý cách đọc từ khó', 'AI phiên âm từ tiếng Anh, viết tắt.', 'bool'],
+    ['vvc', 'video_vieneu_clone', 'VieNeu: giọng riêng (clone)', 'Khách ghi âm giọng mình, có xác nhận.', 'bool'],
+    ['vttl', 'video_result_ttl_hours', 'Giữ kết quả chờ lưu (giờ)', 'Không ai mở thì xoá sau số giờ này (1–24).', 'int'],
     ['vtext', 'video_text_model', 'Model dịch phụ đề', '', 'text'],
     ['vtr', 'video_transcribe_model', 'Model chép lời', '', 'text'],
     ['vtts', 'video_tts_model', 'Model giọng AI', '', 'text'],
@@ -125,8 +125,22 @@ function Settings() {
           <section key={g.title} className="card p-5 sm:p-6">
             <h2 className="font-semibold">{g.title}</h2>
             <p className="mt-0.5 text-sm text-muted">{g.desc}</p>
+            {g.fields.some(x => x[4] === 'bool') && (
+              <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
+                {g.fields.filter(x => x[4] === 'bool').map(([k, , label, hint]) => (
+                  <li key={k} className={`flex items-center justify-between gap-3 px-3 py-2.5 ${f[k] !== saved[k] ? 'bg-amber-50/60' : ''}`}>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{label}</p>
+                      {hint && <p className="text-xs text-muted">{hint}</p>}
+                    </div>
+                    <Switch on={f[k] !== '0'} label={label}
+                      onClick={() => { setF(x => ({ ...x, [k]: x[k] === '0' ? '1' : '0' })); setNote(null); }} />
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className={`mt-4 grid gap-4 sm:grid-cols-2 ${g.cols === 2 ? '' : 'xl:grid-cols-3'}`}>
-              {g.fields.map(([k, , label, hint, type]) => (
+              {g.fields.filter(x => x[4] !== 'bool').map(([k, , label, hint, type]) => (
                 <div key={k}>
                   <label className="label" htmlFor={`${id}-${k}`}>{label}</label>
                   <input id={`${id}-${k}`} name={k} value={f[k]} onChange={e => { setF(x => ({ ...x, [k]: e.target.value })); setNote(null); }}

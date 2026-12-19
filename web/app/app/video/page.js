@@ -21,7 +21,8 @@ export default async function VideoHome() {
         maxMb={Number(getSetting('video_max_upload_mb')) || 500}
         maxMinutes={Number(getSetting('video_max_minutes')) || 120}
         partMinutes={Math.max(1, Math.round((Number(getSetting('video_part_seconds')) || 300) / 60))}
-        separation={separationAvailable()} vieneu={vieneuAvailable()} clone={cloneAvailable()} />
+        separation={separationAvailable()} vieneu={vieneuAvailable()} clone={cloneAvailable()}
+        respell={getSetting('video_vieneu_respell') !== '0'} />
       <VideoList userId={user.id} />
     </main>
   );
