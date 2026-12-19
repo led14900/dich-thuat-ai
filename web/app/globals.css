@@ -161,6 +161,14 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
    trình duyệt khỏi vẽ lại thứ không ai nhìn thấy — đỡ tốn pin, cuộn mượt hơn. */
 .anim-off, .anim-off *, .anim-off *::before, .anim-off *::after { animation-play-state: paused !important; }
 
+/* Trang chủ, thẻ công cụ: sóng âm micro và phụ đề đổi qua lại lời gốc / bản dịch.
+   Đặt trước khối điện thoại bên dưới để lệnh tắt hiệu ứng ở đó thắng. */
+@keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@keyframes sub-swap { 0%, 42% { opacity: 1; } 50%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.eq-bar { transform-origin: center; animation: eq 1.1s ease-in-out infinite; }
+.sub-swap { animation: sub-swap 6s ease-in-out infinite; }
+.sub-swap-2 { animation-delay: -3s; }
+
 /* Điện thoại, máy tính bảng (không có chuột) và màn hẹp: chỉ giữ vài hiệu ứng nói lên việc "đang dịch"
    (khung minh hoạ, dải ngôn ngữ, chấm chạy). Tắt các hiệu ứng trang trí lặp vô hạn: chúng giữ GPU chạy 60 khung
    hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn trên máy tầm trung. */
@@ -193,12 +201,6 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
 
 /* Con trỏ nhấp nháy ở cuối chữ AI đang trả về. */
 @keyframes caret { 50% { opacity: 0; } }
-/* Trang chủ, thẻ công cụ: sóng âm micro và phụ đề đổi qua lại lời gốc / bản dịch. */
-@keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
-@keyframes sub-swap { 0%, 42% { opacity: 1; } 50%, 92% { opacity: 0; } 100% { opacity: 1; } }
-.eq-bar { transform-origin: center; animation: eq 1.1s ease-in-out infinite; }
-.sub-swap { animation: sub-swap 6s ease-in-out infinite; }
-.sub-swap-2 { animation-delay: -3s; }
 .doc-live > :last-child::after, .doc-live:empty::after {
   content: ""; display: inline-block; width: 0.5em; height: 1.05em; margin-left: 2px;
   vertical-align: text-bottom; background: var(--color-accent); border-radius: 1px;
