@@ -16,9 +16,10 @@ const MIN = {
   video_max_minutes: 1,
   video_max_upload_mb: 1,
   video_part_seconds: 60,
+  video_result_ttl_hours: 1,
 };
 // Giá trị lớn nhất (nếu có).
-const MAX = { video_part_seconds: 600 };
+const MAX = { video_part_seconds: 600, video_result_ttl_hours: 24 };
 // Thuyết minh video: giá (USD / 1M token), token âm thanh mỗi giây, hệ số markup — số thực; 0 chỉ được ở ô giá.
 const DECIMAL = {
   video_transcribe_input_price_per_m: 0,

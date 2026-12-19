@@ -34,7 +34,7 @@ const VOICES = [
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
 
-export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes }) {
+export default function VideoForm({ userId, languages, balance, maxMb, maxMinutes, partMinutes = 5 }) {
   const uid = useId();
   const router = useRouter();
   const fileRef = useRef(null);
@@ -148,7 +148,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
         <h1 className="text-xl font-bold">Thuyết minh video</h1>
         <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
       </div>
-      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và đọc thuyết minh cho video YouTube hoặc video của bạn. Video dài được làm từng phần 5 phút, xem được ngay khi phần đầu xong.</p>
+      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và đọc thuyết minh cho video YouTube hoặc video của bạn. Video dài được làm từng phần {partMinutes} phút, xem được ngay khi phần đầu xong.</p>
 
       <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Nguồn video">
         {[['youtube', 'Link YouTube'], ['file', 'Tải file lên']].map(([k, l]) => (

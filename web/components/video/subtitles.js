@@ -187,12 +187,16 @@ export function partsSummary(parts) {
 }
 
 /**
- * Ước lượng số phút còn chờ tới khi thời điểm t có kết quả: (số phần chưa xong tới t) × thời gian trung bình một phần.
- * avgPartSec: thời gian xử lý trung bình một phần (giây), mặc định 90.
+ * Ước lượng số phút còn chờ tới khi thời điểm t có kết quả.
+ * Thời gian xử lý một phần tỉ lệ với độ dài phần: giọng AI (đọc + ghép video) chậm hơn nhiều so với chỉ phụ đề.
+ * Máy chủ làm 2 phần song song.
  */
-export function waitMinutes(parts, t, avgPartSec = 90) {
-  const list = (Array.isArray(parts) ? parts : []).filter((p) => !partSettled(p) && p.start <= t);
-  return Math.max(1, Math.ceil((list.length * avgPartSec) / 60));
+export function waitMinutes(parts, t, voice = 'browser') {
+  const all = Array.isArray(parts) ? parts : [];
+  const list = all.filter((p) => !partSettled(p) && p.start <= t);
+  const partSec = all.length ? Math.max(30, all[0].end - all[0].start) : 300;
+  const each = Math.max(45, partSec * (voice === 'ai' ? 0.6 : 0.25));
+  return Math.max(1, Math.ceil((Math.ceil(list.length / 2) * each) / 60));
 }
 
 /** Phần đã xong trên máy chủ mà trình duyệt chưa lưu. */

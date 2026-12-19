@@ -399,7 +399,7 @@ export default function VideoPlayer({ rec, cues, parts, ready, complete, resolve
           {(waiting || failedHere) && (
             <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
               <span className="rounded-full bg-black/75 px-3 py-1.5 text-xs text-white sm:text-sm" role="status">
-                {failedHere ? 'Đoạn này chưa dịch được do lỗi xử lý.' : `Đang xử lý đoạn tiếp theo… (còn ~${waitMinutes(parts, now)} phút)`}
+                {failedHere ? 'Đoạn này chưa dịch được do lỗi xử lý.' : `Đang xử lý đoạn tiếp theo… (còn ~${waitMinutes(parts, now, rec.voice)} phút)`}
               </span>
             </div>
           )}

@@ -16,6 +16,8 @@ import SubtitleFullscreen from './SubtitleFullscreen';
 import CabinHistory from './CabinHistory';
 import { LevelMeter, SessionTimer } from './SessionMeters';
 import { resolveLeaving } from './leaveNotice';
+import { cabinSpeechLang } from './speechPlayer';
+import { useHasVoice } from '@/components/video/voices';
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -147,6 +149,8 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     : (effectivePrice > 0 ? Math.floor(effectiveBalance / effectivePrice) : null);
   const insufficientBeforeStart = !cabin.isActive && configLoaded && config.enabled && effectivePrice > 0 && effectiveBalance < effectivePrice;
   const targetLangLabel = langLabel(targetLang, languages);
+  // Phụ đề trực tiếp đọc bằng giọng trình duyệt: máy thiếu giọng của ngôn ngữ đích thì báo trước.
+  const hasVoice = useHasVoice(cabinSpeechLang(targetLang), subtitleTab && cabin.playAudio);
   const hideOnPhone = cabin.isActive ? 'max-sm:hidden' : '';
 
   // Hàm ổn định cho các component đã memo (khung lời thoại, phụ đề toàn màn hình).
@@ -395,6 +399,11 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           </p>
         )}
 
+        {subtitleTab && cabin.playAudio && hasVoice === false && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+            Máy bạn chưa có giọng đọc {targetLangLabel} nên trình duyệt sẽ không đọc bản dịch. Bạn hãy mở trang bằng Microsoft Edge hoặc cài thêm giọng đọc trên máy.
+          </p>
+        )}
         {!cabin.isActive && (
           <p className="mt-3 rounded-lg bg-accent/5 px-3 py-2 text-xs text-ink">
             {subtitleTab ? <><b>Phụ đề trực tiếp:</b> lời gốc hiện ngay khi người trong tab đang nói, bản dịch hiện theo từng câu sau khoảng 2–3 giây và không trễ dần. Bật <b>Nghe bản dịch</b> thì trình duyệt đọc bản dịch bằng giọng có sẵn trên máy bạn.</>

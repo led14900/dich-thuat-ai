@@ -10,6 +10,9 @@
  * - phần chờ quá MAX_LAG thì bỏ qua (vẫn hiện trên phụ đề), luôn giữ phần mới nhất.
  */
 import { createSpeechQueue } from './speechQueue';
+import { supportsSpeech, pickVoice } from '@/components/video/voices';
+
+export { supportsSpeech };
 
 const SPEECH_LANG = {
   vi: 'vi-VN', en: 'en-US', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW', ja: 'ja-JP', ko: 'ko-KR',
@@ -17,35 +20,27 @@ const SPEECH_LANG = {
   km: 'km-KH', 'pt-BR': 'pt-BR', it: 'it-IT', ar: 'ar-SA', hi: 'hi-IN',
 };
 
-export function supportsSpeech() {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
-}
+/** Mã giọng đọc (vi-VN, ja-JP…) của ngôn ngữ đích Cabin. */
+export const cabinSpeechLang = (targetLang) => SPEECH_LANG[targetLang] || targetLang || 'en-US';
 
 /**
  * @param onLag (ms) => void: báo độ trễ của mỗi phần lúc bắt đầu đọc (từ lúc bản dịch về tới lúc đọc)
  */
 export function createSpeechPlayer({ targetLang, enabled = true, onLag } = {}) {
   const synth = supportsSpeech() ? window.speechSynthesis : null;
-  const lang = SPEECH_LANG[targetLang] || targetLang || 'en-US';
-  const primary = lang.split('-')[0].toLowerCase();
+  const lang = cabinSpeechLang(targetLang);
   const queue = createSpeechQueue();
   let isEnabled = !!enabled;
   let current = null; // giữ tham chiếu: Chrome bỏ sự kiện end nếu utterance bị thu gom
-
-  function pickVoice() {
-    const voices = synth.getVoices();
-    const tag = (v) => String(v.lang || '').replace('_', '-').toLowerCase();
-    return voices.find((v) => tag(v) === lang.toLowerCase())
-      || voices.find((v) => tag(v).split('-')[0] === primary)
-      || null;
-  }
 
   function next() {
     if (!synth || !isEnabled || current) return;
     const item = queue.take(Date.now());
     if (!item) return;
+    const voice = pickVoice(lang);
+    // Máy không có giọng của ngôn ngữ đích: trình duyệt sẽ đọc bằng giọng mặc định (thường tiếng Anh). Bỏ qua.
+    if (!voice && synth.getVoices().length) return next();
     const utterance = new SpeechSynthesisUtterance(item.text);
-    const voice = pickVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || lang;
     utterance.rate = item.rate;

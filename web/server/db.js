@@ -160,6 +160,8 @@ const DEFAULT_SETTINGS = {
   video_max_minutes: '120',
   video_max_upload_mb: '500',
   video_part_seconds: '300',
+  // Kết quả video (phụ đề, file từng phần) chờ trình duyệt lưu tối đa bao lâu; trình duyệt lưu xong là xoá ngay.
+  video_result_ttl_hours: '2',
   video_text_model: 'google/gemini-3.5-flash-lite',
   video_transcribe_model: 'google/gemini-transcribe-1',
   video_tts_model: 'google/gemini-3.8-flash-tts',

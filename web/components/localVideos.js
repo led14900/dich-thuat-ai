@@ -61,8 +61,6 @@ async function run(userId, names, mode, fn) {
 }
 
 export const getVideo = (userId, id) => run(userId, VIDEOS, 'readonly', (s) => s[VIDEOS].get(videoKey(id)));
-export const putVideo = (userId, rec) => run(userId, VIDEOS, 'readwrite', (s) => s[VIDEOS].put({ ...rec, id: videoKey(rec.id) }));
-export const listVideoIds = (userId) => run(userId, VIDEOS, 'readonly', (s) => s[VIDEOS].getAllKeys()).then((k) => new Set(k || []));
 
 /** Sửa bản ghi trong cùng transaction (đọc → sửa → ghi), tránh hai lần lưu phần chồng lên nhau. */
 export async function updateVideo(userId, id, patch) {
@@ -82,8 +80,6 @@ export const putBlob = (userId, id, kind, part, blob, name = '') =>
   run(userId, BLOBS, 'readwrite', (s) => s[BLOBS].put({ key: blobKey(id, kind, part), vid: videoKey(id), kind, part: Number(part) || 0, blob, name }));
 export const getBlob = (userId, id, kind, part = 0) =>
   run(userId, BLOBS, 'readonly', (s) => s[BLOBS].get(blobKey(id, kind, part))).then((r) => r || null);
-export const deleteBlob = (userId, id, kind, part = 0) =>
-  run(userId, BLOBS, 'readwrite', (s) => s[BLOBS].delete(blobKey(id, kind, part)));
 
 /** Danh sách blob của một video, không kèm dữ liệu: [{ kind, part, size, name }]. */
 export async function listBlobs(userId, id) {
@@ -112,9 +108,22 @@ export const deleteVideo = (userId, id) => run(userId, [VIDEOS, BLOBS], 'readwri
 
 export const clearVideos = (userId) => run(userId, [VIDEOS, BLOBS], 'readwrite', (s) => { s[VIDEOS].clear(); return s[BLOBS].clear(); });
 
-/** Thông tin gọn của mọi video đã lưu (không kèm cues/Blob). */
+/** Thông tin gọn của mọi video đã lưu (không kèm cues/Blob); size = tổng dung lượng file + ước lượng phụ đề. */
 export async function listVideoMeta(userId) {
   const out = [];
+  const bytes = new Map();
+  await run(userId, BLOBS, 'readonly', (s) => {
+    // Chỉ đọc kích thước Blob (không đọc nội dung file).
+    const c = s[BLOBS].openCursor();
+    c.onsuccess = () => {
+      const cur = c.result;
+      if (!cur) return;
+      const { vid, blob } = cur.value;
+      bytes.set(vid, (bytes.get(vid) || 0) + (blob?.size || 0));
+      cur.continue();
+    };
+    return c;
+  });
   await run(userId, VIDEOS, 'readonly', (s) => {
     const c = s[VIDEOS].openCursor();
     c.onsuccess = () => {
@@ -124,6 +133,7 @@ export async function listVideoMeta(userId) {
       out.push({
         id: v.id, title: v.title, source: v.source, duration_sec: v.duration_sec, target_lang: v.target_lang, voice: v.voice,
         cost_micro: v.cost_micro, created_at: v.created_at, saved_at: v.saved_at, complete: !!v.complete, cues: v.cues?.length || 0,
+        size: (bytes.get(v.id) || 0) + (v.cues?.length || 0) * 160,
       });
       cur.continue();
     };

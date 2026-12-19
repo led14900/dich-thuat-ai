@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { balance as fmtBalance, price, usd, MODE_LABEL } from '@/components/format';
+import { balance as fmtBalance, price, usd, MODE_LABEL, sizeLabel } from '@/components/format';
 import { IconUpload, IconFile, IconChevron, Spinner } from '@/components/Icons';
 import { JOBS_CHANGED } from './JobList';
 
@@ -19,9 +19,6 @@ function newRequestId() {
   globalThis.crypto?.getRandomValues?.(a);
   return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('') + Date.now().toString(36);
 }
-const sizeLabel = (b) => (b < 1024 * 1024
-  ? `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`
-  : `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} MB`);
 
 export default function TranslateForm({ models, languages, templates, balance, maxMb }) {
   const uid = useId();

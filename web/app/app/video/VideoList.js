@@ -33,7 +33,7 @@ export default function VideoList({ userId }) {
       try {
         const d = await listVideoJobs(page, SIZE);
         if (!alive) return;
-        const list = d.jobs || d.items || [];
+        const list = d.jobs || [];
         if (!list.length && page > 1) { setPage((p) => Math.max(1, p - 1)); return; }
         setJobs(list); setTotal(Number(d.total) || list.length); setOffline(false); fails = 0;
         if (list.some((j) => isActiveStatus(j.status))) next = 4000;

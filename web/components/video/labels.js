@@ -5,8 +5,6 @@ export const VIDEO_STATUS = {
   done: ['Hoàn tất', 'bg-emerald-50 text-emerald-700'],
   failed: ['Lỗi', 'bg-red-50 text-red-700'],
   canceled: ['Đã huỷ', 'bg-slate-100 text-slate-600'],
-  cancelled: ['Đã huỷ', 'bg-slate-100 text-slate-600'],
-  out_of_credit: ['Hết credit', 'bg-amber-50 text-amber-800'],
 };
 
 export const STAGES = [
@@ -49,8 +47,4 @@ export function videoTitle(v) {
   return v?.title || s.title || s.name || (s.videoId ? `YouTube ${s.videoId}` : `Video #${v?.id ?? ''}`);
 }
 
-export const sizeLabel = (b) => (b < 1024 * 1024
-  ? `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`
-  : b < 1024 ** 3
-    ? `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
-    : `${(b / 1024 ** 3).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} GB`);
+export { sizeLabel } from '@/components/format';

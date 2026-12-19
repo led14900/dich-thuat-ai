@@ -462,7 +462,8 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
             break;
           } catch (e) {
             if (signal.aborted || stopReason === 'shutdown' || stopReason === 'cancelled' || stopReason === 'blocked') {
-              d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL WHERE job_id = ? AND n = ?").run(job.id, n);
+              // Bị dừng giữa chừng không phải lỗi của phần: không tính vào số lần thử.
+              d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL, attempts = MAX(0, attempts - 1) WHERE job_id = ? AND n = ?").run(job.id, n);
               return;
             }
             log(`job #${job.id} phần ${n + 1} lỗi: ${String(e.message || e).slice(0, 300)}`);
@@ -505,8 +506,6 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
       if (ctx.untranslated) log(`job #${job.id}: ${ctx.untranslated} câu dịch không thành công`);
       finish(job.id, 'done', null, warn.join(' ') || null);
     }
-    // Nối file trọn bộ ngay để trình duyệt ack từng phần mà vẫn tải được bản đầy đủ.
-    try { await V.finalizeFiles(job.id); } catch (e) { log(`job #${job.id} chưa nối được file trọn bộ: ${e.message}`); }
   } catch (err) {
     if (stopReason === 'shutdown') {
       d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
@@ -527,6 +526,8 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     const st = d.prepare('SELECT status FROM jobs WHERE id = ?').get(job.id)?.status;
     if (st !== 'queued') {
       try { require('../server/retention').deleteSource(job.id); } catch (e) { log(`job #${job.id} chưa xoá được file gốc: ${e.message}`); }
+      // Trình duyệt đã lưu hết các phần trong lúc chạy: xoá luôn job, không chờ hạn.
+      try { V.maybePurgeAll(job.id); } catch (e) { log(`job #${job.id} chưa dọn được: ${e.message}`); }
     }
     log(`job #${job.id} video kết thúc`);
   }
@@ -541,6 +542,46 @@ function finish(jobId, status, error, warning = null) {
   });
 }
 
+/** Chép lời (hoặc lấy phụ đề YouTube có sẵn) rồi dịch các câu của một phần. Cộng chi phí vào usage. */
+async function transcribeAndTranslate(ctx, part, tmp, usage) {
+  const { job, prices, signal } = ctx;
+  const d = getDb();
+  const n = part.n;
+  const start = part.start_sec;
+  const end = part.end_sec;
+  const partDur = end - start;
+  const stage = (st) => d.prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run(st, job.id, n);
+  let cues;
+  // chép lời
+  stage('transcribe');
+  if (ctx.captions) {
+    const last = n === ctx.lastN;
+    cues = ctx.captions.filter(c => (n === 0 || c.start >= start) && (c.start < end || last)).map(c => ({ ...c }));
+  } else {
+    const clip = path.join(tmp, 'clip.m4a');
+    await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.audio, '-ac', '1', '-c:a', 'aac', '-b:a', '64k', clip], { signal });
+    const r = await withRetry(() => transcribe(clip, { model: prices.transcribeModel, language: job.source_lang, signal }), { signal });
+    usage.transcribeIn = r.inputTokens || Math.ceil((r.seconds || partDur) * prices.audioTokensPerSec);
+    usage.transcribeOut = r.outputTokens;
+    const local = r.words.length ? V.buildCues(r.words) : V.cuesFromSegments(r.segments);
+    cues = local.map(c => ({ start: start + c.start, end: Math.min(end + 2, start + c.end), text: c.text }));
+  }
+  cues = cues.map((c, k) => ({ i: n * 10000 + k, part: n, start: r3(c.start), end: r3(c.end), text: c.text, translated: '' }));
+
+  // dịch
+  stage('translate');
+  if (cues.length) {
+    const prev = d.prepare("SELECT cues_json FROM video_parts WHERE job_id = ? AND n = ? AND status = 'done'").get(job.id, n - 1);
+    let context = [];
+    try { context = prev?.cues_json ? JSON.parse(prev.cues_json).slice(-CONTEXT_CUES) : []; } catch { context = []; }
+    const u = await translateCues(cues, { model: prices.textModel, sourceLang: job.source_lang, targetLang: job.target_lang, context, signal });
+    usage.textIn += u.textIn;
+    usage.textOut += u.textOut;
+    ctx.untranslated = (ctx.untranslated || 0) + u.fallback;
+  }
+  return cues;
+}
+
 /** Một phần: chép lời → dịch → giọng AI → ghép → tính tiền. */
 async function processPart(ctx, part) {
   const { job, v, prices, work, partsDir, signal } = ctx;
@@ -552,34 +593,23 @@ async function processPart(ctx, part) {
   const stage = (s) => d.prepare('UPDATE video_parts SET stage = ? WHERE job_id = ? AND n = ?').run(s, job.id, n);
   const usage = { transcribeIn: 0, transcribeOut: 0, textIn: 0, textOut: 0, ttsIn: 0, ttsOut: 0 };
   const tmp = fs.mkdtempSync(path.join(work, `p${n}-`));
+  // Kết quả đã trả tiền cho nhà cung cấp ở lần thử trước (chép lời, dịch, giọng AI): lần thử lại dùng lại,
+  // chỉ làm lại bước hỏng. Khách vẫn chỉ bị trừ một lần khi phần xong.
+  ctx.memo ||= new Map();
+  if (!ctx.memo.has(n)) ctx.memo.set(n, {});
+  const memo = ctx.memo.get(n);
+  const keep = path.join(work, `keep-p${n}`);
+  fs.mkdirSync(keep, { recursive: true });
+  let ok = false;
   try {
-    // chép lời
-    stage('transcribe');
     let cues;
-    if (ctx.captions) {
-      const last = n === ctx.lastN;
-      cues = ctx.captions.filter(c => (n === 0 || c.start >= start) && (c.start < end || last)).map(c => ({ ...c }));
+    if (memo.cues) {
+      cues = memo.cues.map(c => ({ ...c }));
+      Object.assign(usage, memo.usage);
     } else {
-      const clip = path.join(tmp, 'clip.m4a');
-      await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.audio, '-ac', '1', '-c:a', 'aac', '-b:a', '64k', clip], { signal });
-      const r = await withRetry(() => transcribe(clip, { model: prices.transcribeModel, language: job.source_lang, signal }), { signal });
-      usage.transcribeIn = r.inputTokens || Math.ceil((r.seconds || partDur) * prices.audioTokensPerSec);
-      usage.transcribeOut = r.outputTokens;
-      const local = r.words.length ? V.buildCues(r.words) : V.cuesFromSegments(r.segments);
-      cues = local.map(c => ({ start: start + c.start, end: Math.min(end + 2, start + c.end), text: c.text }));
-    }
-    cues = cues.map((c, k) => ({ i: n * 10000 + k, part: n, start: r3(c.start), end: r3(c.end), text: c.text, translated: '' }));
-
-    // dịch
-    stage('translate');
-    if (cues.length) {
-      const prev = d.prepare("SELECT cues_json FROM video_parts WHERE job_id = ? AND n = ? AND status = 'done'").get(job.id, n - 1);
-      let context = [];
-      try { context = prev?.cues_json ? JSON.parse(prev.cues_json).slice(-CONTEXT_CUES) : []; } catch { context = []; }
-      const u = await translateCues(cues, { model: prices.textModel, sourceLang: job.source_lang, targetLang: job.target_lang, context, signal });
-      usage.textIn += u.textIn;
-      usage.textOut += u.textOut;
-      ctx.untranslated = (ctx.untranslated || 0) + u.fallback;
+      cues = await transcribeAndTranslate(ctx, part, tmp, usage);
+      memo.cues = cues.map(c => ({ ...c }));
+      memo.usage = { ...usage };
     }
 
     let hasAudio = 0;
@@ -590,9 +620,11 @@ async function processPart(ctx, part) {
       const groups = voiceGroups(cues, start);
       const durations = [];
       const files = await pool(groups, TTS_CONCURRENCY, async (g, k) => {
+        const f = path.join(keep, `tts${k}`);
+        if (fs.existsSync(f)) return f; // đã đọc ở lần thử trước
         const buf = await withRetry(() => speech(g.text, { model: prices.ttsModel, voice: v.ai_voice, signal }), { signal });
-        const f = path.join(tmp, `tts${k}`);
-        fs.writeFileSync(f, buf);
+        fs.writeFileSync(f + '.tmp', buf);
+        fs.renameSync(f + '.tmp', f);
         return f;
       });
       const pcm1 = [];
@@ -669,8 +701,10 @@ async function processPart(ctx, part) {
         });
       }
     });
+    ok = true;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+    if (ok) { fs.rmSync(keep, { recursive: true, force: true }); ctx.memo.delete(n); }
   }
 }
 

@@ -52,6 +52,7 @@ const SETTING_GROUPS = [
     ['vmin', 'video_max_minutes', 'Độ dài video tối đa (phút)', '', 'int'],
     ['vmb', 'video_max_upload_mb', 'Dung lượng tải lên tối đa (MB)', '', 'int'],
     ['vpart', 'video_part_seconds', 'Độ dài mỗi phần (giây)', 'Xử lý cuốn chiếu từng phần, 60–600 giây.', 'int'],
+    ['vttl', 'video_result_ttl_hours', 'Giữ kết quả chờ trình duyệt lưu (giờ)', 'Trình duyệt lưu xong phần nào thì xoá phần đó ngay. Không ai mở thì xoá sau số giờ này (1–24).', 'int'],
     ['vtext', 'video_text_model', 'Model dịch phụ đề', '', 'text'],
     ['vtr', 'video_transcribe_model', 'Model chép lời', '', 'text'],
     ['vtts', 'video_tts_model', 'Model giọng AI', '', 'text'],

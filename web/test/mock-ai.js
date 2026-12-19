@@ -78,7 +78,11 @@ function videoTranslate(user) {
   }).map(([, n, t]) => `${n}. [vi] ${tr(t)}`).join('\n');
 }
 
+// Đếm số lần gọi theo đường dẫn (test kiểm tra thử lại có gọi API lại không): GET /__count
+const calls = {};
 http.createServer((req, res) => {
+  if (req.url === '/__count') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(calls)); }
+  calls[req.url] = (calls[req.url] || 0) + 1;
   const bufs = [];
   req.on('data', c => { bufs.push(c); });
   req.on('end', () => setTimeout(() => {

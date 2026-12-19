@@ -260,7 +260,8 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   const view = V.jobView(row);
   assert.deepStrictEqual(view.job.source, { kind: 'youtube', videoId: 'abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk', title: 'Video thử' });
   assert.ok(view.job.parts[0].audio && view.job.parts[0].video);
-  assert.deepStrictEqual(view.job.files, { audio: true, video: true });
+  // Máy chủ không giữ file trọn bộ.
+  assert.deepStrictEqual(view.job.files, { audio: false, video: false });
   const mp4 = V.partPath(r.jobId, 0, 'video');
   const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'csv=p=0', mp4]).toString();
   assert.match(streams, /h264,video/);
@@ -282,28 +283,48 @@ test('worker: YouTube giọng AI → file phần .m4a/.mp4 có phụ đề mềm
   res = await V.mediaResponse(req(null, '?part=7'), row, 'video');
   assert.strictEqual(res.status, 404);
   res = await V.mediaResponse(req(null, ''), row, 'audio');
-  assert.strictEqual(res.status, 200);
-  assert.ok(fs.existsSync(V.fullPath(r.jobId, 'audio')));
-  await res.arrayBuffer();
-  // Worker đã nối sẵn file trọn bộ: ack từng phần xoá file phần nhưng vẫn tải được bản đầy đủ.
-  assert.ok(fs.existsSync(V.fullPath(r.jobId, 'video')));
-  // Không bị cắt đuôi sau câu cuối: dài bằng video gốc.
-  const fullDur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', V.fullPath(r.jobId, 'video')]).toString());
-  assert.ok(Math.abs(fullDur - row.duration_sec) < 0.6, `full.mp4 ${fullDur}s, gốc ${row.duration_sec}s`);
+  assert.strictEqual(res.status, 404); // không có file trọn bộ
+  // Phần không bị cắt đuôi sau câu cuối: dài bằng phần gốc.
+  const p0 = view.job.parts[0];
+  const dur0 = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4]).toString());
+  assert.ok(Math.abs(dur0 - (p0.end - p0.start)) < 0.6, `p0.mp4 ${dur0}s, phần ${p0.end - p0.start}s`);
+  // Ack phần 0 → xoá ngay file phần 0; ack hết → xoá cả job.
+  V.ackPart(r.jobId, 0);
+  assert.ok(!fs.existsSync(mp4));
   for (const p of view.job.parts) V.ackPart(r.jobId, p.n);
-  assert.ok(!fs.existsSync(V.partPath(r.jobId, 0, 'video')));
-  assert.ok(!V.getVideoJob(r.jobId).content_purged_at);
-  const v2 = V.jobView(V.getVideoJob(r.jobId));
-  assert.deepStrictEqual(v2.job.files, { audio: true, video: true });
-  assert.ok(v2.job.parts.every(p => p.acked && !p.audio && !p.video));
-  res = await V.mediaResponse(req(null, ''), V.getVideoJob(r.jobId), 'video');
-  assert.strictEqual(res.status, 200);
-  await res.arrayBuffer();
-  // Ack tất cả → xoá mọi kết quả, file trọn bộ cũng mất.
-  assert.strictEqual(V.ackAll(r.jobId), true);
+  assert.ok(V.getVideoJob(r.jobId).content_purged_at);
   assert.ok(!fs.existsSync(jobDir(r.jobId)));
-  res = await V.mediaResponse(req(null, ''), V.getVideoJob(r.jobId), 'audio');
+  res = await V.mediaResponse(req(null, '?part=0'), V.getVideoJob(r.jobId), 'audio');
   assert.strictEqual(res.status, 410);
+});
+
+test('worker: phần lỗi ở bước ghép → thử lại dùng lại chép lời, dịch, giọng AI (không gọi API lại)', media, async () => {
+  process.env.FAKE_YT_DURATION = '20';
+  const count = async () => (await fetch(process.env.AI_BASE_URL.replace(/\/v1$/, '') + '/__count')).json();
+  const before = await count();
+  const orig = V.partPath;
+  let failed = false;
+  V.partPath = (id, n, kind) => {
+    if (kind === 'video' && !failed) { failed = true; throw new Error('ghép thử lỗi'); }
+    return orig(id, n, kind);
+  };
+  try {
+    const u = user('vid7@gmail.com', 50);
+    const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/retryretry1' }, { targetLang: 'Vietnamese', voice: 'ai' });
+    await W.runVideoJob(claim(r.jobId), { log: quiet });
+    const row = V.getVideoJob(r.jobId);
+    assert.strictEqual(row.status, 'done', row.error);
+    assert.ok(failed);
+    const p0 = getDb().prepare('SELECT attempts FROM video_parts WHERE job_id = ? AND n = 0').get(r.jobId);
+    assert.strictEqual(p0.attempts, 2);
+    const after = await count();
+    const d = (k) => (after[k] || 0) - (before[k] || 0);
+    assert.strictEqual(d('/v1/audio/transcriptions'), 1);
+    assert.strictEqual(d('/v1/chat/completions'), 1);
+    // Một dòng tính tiền duy nhất cho phần đó.
+    assert.strictEqual(getDb().prepare("SELECT COUNT(*) AS n FROM ledger WHERE ref = ?").get(`video:${r.jobId}:0`).n, 1);
+    assert.ok(!fs.existsSync(path.join(jobDir(r.jobId), 'work')));
+  } finally { V.partPath = orig; }
 });
 
 test('worker: giọng AI, đoạn không có lời → phần vẫn xong (không gắn phụ đề rỗng)', media, async () => {
@@ -364,8 +385,10 @@ test('hạn mức 10 việc đang chờ dùng chung với tài liệu; dọn qu�
   const r = await V.createVideoJob(u, upload(makeAudio('d.m4a', 15)), { targetLang: 'Vietnamese' });
   await W.runVideoJob(claim(r.jobId), { log: quiet });
   assert.ok(V.jobView(V.getVideoJob(r.jobId)).cues.length > 0);
-  d.prepare("UPDATE jobs SET finished_at = datetime('now', '-48 hours') WHERE id = ?").run(r.jobId);
+  // Video có hạn riêng (mặc định 2 giờ), ngắn hơn tài liệu (24 giờ).
+  d.prepare("UPDATE jobs SET finished_at = datetime('now', '-3 hours') WHERE user_id = ?").run(u.id);
   retention.sweep();
   assert.strictEqual(d.prepare('SELECT cues_json FROM video_parts WHERE job_id = ?').get(r.jobId).cues_json, null);
+  assert.strictEqual(d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND kind = 'pdf' AND content_purged_at IS NOT NULL").get(u.id).n, 0);
   assert.deepStrictEqual(V.listVideos(u.id, { size: 10, offset: 0 }).jobs.map(j => j.id), [r.jobId]);
 });

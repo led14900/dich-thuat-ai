@@ -670,9 +670,6 @@ function partsOf(jobId) {
   return getDb().prepare('SELECT * FROM video_parts WHERE job_id = ? ORDER BY n').all(jobId);
 }
 
-function fullPath(jobId, kind) {
-  return path.join(jobDir(jobId), kind === 'video' ? 'full.mp4' : 'full.m4a');
-}
 function partPath(jobId, n, kind) {
   return path.join(jobDir(jobId), 'parts', `p${n}.${kind === 'video' ? 'mp4' : 'm4a'}`);
 }
@@ -684,9 +681,6 @@ function jobSummary(row, parts) {
   let readyUntil = 0;
   for (const p of parts) { if (p.status !== 'done') break; readyUntil = p.end_sec; }
   if (!active && row.status === 'done') readyUntil = row.duration_sec;
-  const canFull = (kind) => row.voice === 'ai' && !row.content_purged_at && (
-    fs.existsSync(fullPath(row.id, kind))
-    || (allDone && parts.every(p => (kind === 'video' ? p.has_video : p.has_audio))));
   const doneParts = parts.filter(p => p.status === 'done').length;
   let progress = row.progress;
   if (parts.length) {
@@ -720,7 +714,8 @@ function jobSummary(row, parts) {
       audio: !!p.has_audio && !p.acked_at, video: !!p.has_video && !p.acked_at, acked: !!p.acked_at })),
     parts_done: doneParts,
     ready_until: readyUntil,
-    files: { audio: canFull('audio'), video: canFull('video') },
+    // Không giữ file trọn bộ trên máy chủ (bộ nhớ máy chủ có hạn): trình duyệt lưu và tải từng phần.
+    files: { audio: false, video: false },
   };
 }
 
@@ -762,53 +757,18 @@ function listVideos(userId, { size, offset }) {
 
 // ── Ack, xoá ──────────────────────────────────────────────────────────────
 
-/** Trình duyệt đã lưu phần n: xoá phụ đề của phần đó. File phần xoá ngay nếu không còn cần để nối file trọn bộ. */
+/** Trình duyệt đã lưu phần n: xoá ngay phụ đề và file của phần đó. Hết phần cần giữ thì xoá cả job. */
 function ackPart(jobId, n) {
   const changed = tx((d) => {
     const r = d.prepare(
-      `UPDATE video_parts SET cues_json = NULL, acked_at = datetime('now')
+      `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0, acked_at = datetime('now')
        WHERE job_id = ? AND n = ? AND status = 'done' AND acked_at IS NULL`
     ).run(jobId, n);
     return Number(r.changes) === 1;
   });
-  dropAckedFiles(jobId);
+  if (changed) for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, n, k), { force: true });
   maybePurgeAll(jobId);
   return changed;
-}
-
-/**
- * Xoá file của các phần đã ack, trừ khi còn cần để nối file trọn bộ
- * (giọng AI, job chưa xong hoặc đã xong đủ phần mà chưa nối xong).
- */
-function dropAckedFiles(jobId) {
-  const j = getDb().prepare('SELECT j.status, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?').get(jobId);
-  if (!j) return;
-  const parts = partsOf(jobId);
-  if (j.voice === 'ai' && (j.status === 'queued' || j.status === 'running' || fullPending(jobId, j, parts))) return;
-  for (const p of parts) {
-    if (!p.acked_at || !(p.has_audio || p.has_video)) continue;
-    for (const k of ['audio', 'video']) fs.rmSync(partPath(jobId, p.n, k), { force: true });
-    getDb().prepare('UPDATE video_parts SET has_audio = 0, has_video = 0 WHERE job_id = ? AND n = ?').run(jobId, p.n);
-  }
-}
-
-/** Giọng AI, job xong đủ phần, file phần còn đủ mà file trọn bộ chưa nối xong: phải giữ file phần và job. */
-function fullPending(jobId, j, parts = partsOf(jobId)) {
-  if (j.voice !== 'ai' || j.status !== 'done') return false;
-  if (!parts.length || parts.some(p => p.status !== 'done')) return false;
-  return ['audio', 'video'].some(kind => parts.every(p => (kind === 'video' ? p.has_video : p.has_audio))
-    && !fs.existsSync(fullPath(jobId, kind)));
-}
-
-/** Worker gọi khi job kết thúc: nối file trọn bộ ngay (nếu đủ phần) rồi dọn file phần đã ack. */
-async function finalizeFiles(jobId) {
-  const row = getDb().prepare("SELECT j.id, j.status, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?").get(jobId);
-  if (!row) return;
-  if (row.voice === 'ai' && row.status === 'done') {
-    for (const kind of ['audio', 'video']) await ensureFull(row, kind);
-  }
-  dropAckedFiles(jobId);
-  maybePurgeAll(jobId);
 }
 
 /** Ack không kèm phần: job đã kết thúc thì xoá hết (purgeJob); đang chạy thì xoá các phần đã xong. */
@@ -820,46 +780,13 @@ function ackAll(jobId) {
 }
 
 function maybePurgeAll(jobId) {
-  const j = getDb().prepare('SELECT j.status, j.content_purged_at, v.voice FROM jobs j JOIN video_jobs v ON v.job_id = j.id WHERE j.id = ?').get(jobId);
+  const j = getDb().prepare('SELECT status, content_purged_at FROM jobs WHERE id = ?').get(jobId);
   if (!j || j.content_purged_at || j.status === 'queued' || j.status === 'running') return;
-  // Worker đang nối file trọn bộ (khách ack phần cuối ngay sau khi job xong): chưa được xoá.
-  if (fullPending(jobId, j)) return;
   const left = getDb().prepare("SELECT 1 FROM video_parts WHERE job_id = ? AND status = 'done' AND acked_at IS NULL LIMIT 1").get(jobId);
-  // Còn file trọn bộ chưa tải thì vẫn giữ tới hạn result_ttl_hours.
-  if (!left && !fs.existsSync(fullPath(jobId, 'audio')) && !fs.existsSync(fullPath(jobId, 'video'))) {
-    require('./retention').purgeJob(jobId);
-  }
+  if (!left) require('./retention').purgeJob(jobId);
 }
 
-// ── File trọn bộ, trả file có Range ───────────────────────────────────────
-
-const building = new Map();
-/** Nối các file phần thành file trọn bộ (ffmpeg concat, không mã hoá lại). null nếu chưa đủ phần. */
-async function ensureFull(row, kind) {
-  const out = fullPath(row.id, kind);
-  if (fs.existsSync(out)) return out;
-  const parts = partsOf(row.id);
-  if (!parts.length || parts.some(p => p.status !== 'done' || !(kind === 'video' ? p.has_video : p.has_audio))) return null;
-  const key = `${row.id}:${kind}`;
-  if (!building.has(key)) {
-    building.set(key, (async () => {
-      // Web và worker là hai tiến trình: tên file tạm theo pid để không ghi đè nhau.
-      const list = `${out}.${process.pid}.txt`;
-      fs.writeFileSync(list, parts.map(p => `file '${partPath(row.id, p.n, kind).replace(/'/g, "'\\''")}'`).join('\n'));
-      const tmp = `${out}.${process.pid}.tmp${path.extname(out)}`;
-      try {
-        await run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy',
-          '-movflags', '+faststart', tmp], { timeout: 30 * 60_000 });
-        fs.renameSync(tmp, out);
-      } finally {
-        fs.rmSync(list, { force: true });
-        fs.rmSync(tmp, { force: true });
-      }
-      return out;
-    })().finally(() => building.delete(key)));
-  }
-  return building.get(key);
-}
+// ── Trả file có Range ───────────────────────────────────────
 
 /** Trả file (có Range để tua). Mở file một lần rồi stream từ chính handle đó. */
 async function fileResponse(req, file, { type, downloadName = null }) {
@@ -912,13 +839,7 @@ async function mediaResponse(req, row, kind) {
     if (!Number.isSafeInteger(n) || n < 0) return Response.json({ error: 'Phần không hợp lệ.' }, { status: 400 });
     return fileResponse(req, partPath(row.id, n, kind), { type, downloadName: dl });
   }
-  let file;
-  try { file = await ensureFull(row, kind); } catch (e) {
-    console.error(`[video] job #${row.id} không nối được file trọn bộ:`, e.message);
-    return Response.json({ error: 'Chưa dựng được file trọn bộ. Vui lòng thử lại.' }, { status: 500 });
-  }
-  if (!file) return Response.json({ error: 'Chưa xử lý xong mọi phần, hoặc một số phần đã được xoá khỏi máy chủ.' }, { status: 409 });
-  return fileResponse(req, file, { type, downloadName: dl });
+  return Response.json({ error: 'Máy chủ không giữ file trọn bộ. Hãy tải từng phần đã lưu trên trình duyệt.' }, { status: 404 });
 }
 
 // ── Xuất Word từ cues gửi lên (không lưu) ─────────────────────────────────
@@ -966,10 +887,10 @@ function uploadTmpDir() {
 }
 
 module.exports = {
-  VideoError, LANG_CODES, VOICES, MEDIA_EXT, BLOCKED_MSG,
+  VideoError, LANG_CODES, VOICES,
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
-  buildCues, cuesFromSegments, parseJson3, parseVtt, fixOverlaps, planParts, cueGaps, joinWord,
+  buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,
   readMultipart, precheckCreate, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
-  ackPart, ackAll, finalizeFiles, ensureFull, fileResponse, mediaResponse, exportDocx, uploadTmpDir, fullPath, partPath, clock,
+  ackPart, ackAll, fileResponse, mediaResponse, exportDocx, uploadTmpDir, partPath, maybePurgeAll,
 };

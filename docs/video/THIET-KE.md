@@ -10,11 +10,11 @@ Chỉ là phần bổ sung/làm rõ, không đổi tên trường đã chốt:
 - `cue.i` = `part × 10000 + thứ tự trong phần` (duy nhất trong job, các phần làm song song nên không đánh số liên tục);
   sắp theo `start` để hiển thị.
 - `ready_until`: hết dãy phần liên tục đã xong; job đã kết thúc (`done`) thì bằng `duration_sec` (phần lỗi không có phụ đề).
-- `files.audio`/`files.video`: lấy được file trọn bộ. Giọng AI: worker nối file trọn bộ ngay khi job xong đủ phần; ack từng
-  phần chỉ xoá file phần khi không còn cần để nối. File trọn bộ giữ tới `ack {}` hoặc hết `result_ttl_hours`; khi đó `false`.
-  `parts[].audio/video` là `false` sau khi phần đã ack.
-- `audio`/`media`: thêm `&download=1` để có tên file tải về. 404 = file phần không có/đã xoá; 410 = máy chủ đã xoá mọi kết quả;
-  409 = chưa đủ phần để nối file trọn bộ.
+- `files.audio`/`files.video`: luôn `false`. Máy chủ bộ nhớ có hạn nên **không nối và không giữ file trọn bộ**: ack phần
+  nào xoá file phần đó ngay; trình duyệt lưu và cho tải từng phần. `parts[].audio/video` là `false` sau khi phần đã ack.
+  Phần chưa ack tự xoá sau `video_result_ttl_hours` (mặc định 2 giờ, 1–24).
+- `audio`/`media`: thêm `&download=1` để có tên file tải về. 404 = file phần không có/đã xoá, hoặc gọi không có
+  `part`; 410 = máy chủ đã xoá mọi kết quả.
 - `POST /api/video` trả thêm mã lỗi 413 (file quá lớn), 503 (máy chủ thiếu yt-dlp / model dịch chưa cấu hình).
   `sourceLang` nhận `auto`, mã ISO (`en`, `zh`, `zh-Hant`…) hoặc tên trong LANGUAGES; lưu dạng mã.
 - `GET /api/video/estimate` nhận thêm `sourceLang` (để biết có phụ đề sẵn không); trả thêm `maxMinutes`, `isLive`.
@@ -104,13 +104,12 @@ chủ làm tiếp các phần sau.
   audio: bool, video: bool}]` (n bắt đầu từ 0), `job.ready_until` (giây: hết phần liên tục cuối cùng đã xong),
   và nhận `?from_part=k`: chỉ trả `cues` của các phần đã xong có n ≥ k. Mỗi cue có thêm `part`.
 - `GET /api/video/:id/audio?part=n`, `GET /api/video/:id/media?part=n`: file của từng phần (mốc thời gian trong file
-  bắt đầu từ 0 của phần đó; trình duyệt cộng `start`). Khi mọi phần xong, `audio`/`media` không có `part` trả file trọn bộ
-  (máy chủ nối bằng ffmpeg concat) để tải về.
+  bắt đầu từ 0 của phần đó; trình duyệt cộng `start`). (Đã bỏ file trọn bộ: xem "Thay đổi so với hợp đồng".)
 - `POST /api/video/:id/ack` body `{part: n}`: trình duyệt đã lưu phần n → máy chủ xoá kết quả phần đó; `{}` (không part):
   xoá tất cả. Tính tiền theo từng phần khi phần xong (dòng ledger cho mỗi phần), huỷ giữa chừng thì chỉ trả các phần đã xong.
 - Lỗi một phần: thử lại phần đó 2 lần; vẫn lỗi thì phần đó `failed`, các phần khác vẫn làm, job kết thúc `done` kèm cảnh báo.
 - Trình phát: phát được tới `ready_until`; tua/chạy quá thì hiện "Đang xử lý đoạn tiếp theo… (còn ~x phút)" và tạm dừng
-  (video file) hoặc tiếp tục phát YouTube nhưng không có phụ đề cho tới khi phần đó xong. Giọng AI trước khi có file trọn bộ:
+  (video file) hoặc tiếp tục phát YouTube nhưng không có phụ đề cho tới khi phần đó xong. Giọng AI:
   phát nối tiếp các file phần (<video> đổi src khi hết phần, hoặc âm thanh m4a theo phần đồng bộ với YouTube).
   Trình duyệt hỏi máy chủ định kỳ, tải mỗi phần mới xong về IndexedDB rồi ack phần đó.
 

@@ -149,8 +149,9 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   sổ cái `charge`, ref `video:<job>:<phần>`, không trừ hai lần khi worker chạy lại). Huỷ/hết credit giữa chừng: chỉ trả các phần đã xong.
   Phần lỗi thử lại 2 lần, vẫn lỗi thì bỏ qua (không tính tiền), job xong kèm cảnh báo. Dùng phụ đề sẵn có của YouTube thì không tính phí chép lời.
 - **Lưu trữ**: file tải lên, âm thanh/video tải từ YouTube và file trung gian (`data/jobs/<id>/work`) xoá ngay khi job kết thúc.
-  Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`, file trọn bộ `full.*`
-  worker nối ngay khi job xong; file phần xoá khi đã ack và đã nối) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá; không ai lấy thì xoá sau `result_ttl_hours`.
+  Kết quả từng phần (phụ đề trong `video_parts.cues_json`, `data/jobs/<id>/parts/p<n>.m4a|.mp4`) chờ trình duyệt lưu rồi `POST /api/video/:id/ack` xoá ngay;
+  không ai lấy thì xoá sau `video_result_ttl_hours` (mặc định 2 giờ, Quản trị → Cài đặt). Máy chủ không giữ file ghép trọn bộ.
+  Đĩa cần trống khi chạy: khoảng gấp đôi dung lượng video gốc (file gốc + kết quả từng phần), giải phóng khi xong.
 - Video cùng hàng đợi với tài liệu: tối đa 10 việc chờ mỗi tài khoản, mỗi tài khoản chạy một việc một lúc.
   Giọng AI mã hoá lại video 720p (libx264 veryfast) cho từng phần: tốn CPU, máy yếu thì chỉnh `WORKER_JOB_CONCURRENCY`.
 - `VIDEO_TEXT_REASONING`: mức suy nghĩ model dịch phụ đề (mặc định `minimal` cho Gemini, `low` cho GPT; `omit` để không gửi).

@@ -4,22 +4,18 @@ import Link from 'next/link';
 import { listDocMeta, getDoc, deleteDoc, clearDocs, saveBlob } from '@/components/localDocs';
 import { Spinner } from '@/components/Icons';
 import Pager from '@/components/Pager';
-import { MODE_LABEL } from '@/components/format';
+import { MODE_LABEL, sizeLabel } from '@/components/format';
+import VideoStorage from './VideoStorage';
 
 const SIZE = 20;
 const SORTS = { size: ['Nặng nhất', (a, b) => b.size - a.size], new: ['Mới lưu nhất', (a, b) => String(b.saved_at || '').localeCompare(String(a.saved_at || ''))] };
 
-const mb = (b) => {
-  if (!b) return '0 KB';
-  if (b >= 1024 * 1024) return `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
-  return `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`; // dưới 1 KB vẫn hiện 1 KB, chỉ 0 mới là 0
-};
 
 /**
  * Quản lý bản dịch lưu trong trình duyệt (IndexedDB): xem dung lượng, xoá từng
  * bản hoặc xoá hết cho nhẹ máy. Xoá ở đây xoá luôn bản tạm còn trên máy chủ (nếu có) nên là mất hẳn.
  */
-export default function StorageManager({ userId }) {
+export default function StorageManager({ userId, langLabels = {} }) {
   const [docs, setDocs] = useState(null);
   const [usage, setUsage] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -86,9 +82,9 @@ export default function StorageManager({ userId }) {
 
       <div className="card mt-6 flex flex-wrap items-center gap-x-8 gap-y-3 p-5">
         <div><div className="text-xs text-muted">Số bản dịch</div><div className="text-xl font-bold">{docs ? docs.length : '…'}</div></div>
-        <div><div className="text-xs text-muted">Dung lượng bản dịch</div><div className="text-xl font-bold">{docs ? mb(total) : '…'}</div></div>
+        <div><div className="text-xs text-muted">Dung lượng bản dịch</div><div className="text-xl font-bold">{docs ? sizeLabel(total) : '…'}</div></div>
         {/* Ước tính của trình duyệt cho cả trang web (gồm phần quản lý của trình duyệt), không chỉ bản dịch: chỉ hiện khi có bản dịch. */}
-        {docs?.length > 0 && usage?.usage > 0 && <div><div className="text-xs text-muted">Trình duyệt ghi nhận cho trang</div><div className="text-xl font-bold">{mb(usage.usage)}</div></div>}
+        {docs?.length > 0 && usage?.usage > 0 && <div><div className="text-xs text-muted">Trình duyệt ghi nhận cho trang</div><div className="text-xl font-bold">{sizeLabel(usage.usage)}</div></div>}
         <button onClick={removeAll} disabled={busy || !docs?.length} className="btn-ghost text-red-700 disabled:opacity-50 sm:ml-auto">{busy && <Spinner />} Xoá toàn bộ bản dịch</button>
       </div>
 
@@ -117,9 +113,9 @@ export default function StorageManager({ userId }) {
               <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
                 <div className="min-w-0 flex-1">
                   <Link href={`/app/jobs/${d.id}`} className="block truncate font-medium hover:text-accent-dark">{d.file_name}</Link>
-                  <div className="text-xs text-muted">{[d.target_lang, MODE_LABEL[d.mode], d.units ? `${d.units} ${d.kind === 'pdf' ? 'trang' : d.kind ? 'phần' : 'trang/phần'}` : null, d.saved_at ? `lưu ${new Date(d.saved_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ')}</div>
+                  <div className="text-xs text-muted">{[langLabels[d.target_lang] || d.target_lang, MODE_LABEL[d.mode], d.units ? `${d.units} ${d.kind === 'pdf' ? 'trang' : d.kind ? 'phần' : 'trang/phần'}` : null, d.saved_at ? `lưu ${new Date(d.saved_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}` : null].filter(Boolean).join(' · ')}</div>
                 </div>
-                <span className="text-sm font-semibold tabular-nums">{mb(d.size)}</span>
+                <span className="text-sm font-semibold tabular-nums">{sizeLabel(d.size)}</span>
                 <button type="button" onClick={() => download(d, 'docx')} className="min-h-11 px-2 text-sm text-accent-dark hover:underline">Word</button>
                 <button type="button" onClick={() => download(d, 'md')} className="min-h-11 px-2 text-sm text-accent-dark hover:underline">Markdown</button>
                 <button type="button" onClick={() => removeOne(d)} disabled={busy} className="min-h-11 px-2 text-sm text-red-700 hover:underline disabled:opacity-50">Xoá</button>
@@ -129,6 +125,7 @@ export default function StorageManager({ userId }) {
         )}
         <Pager page={cur} size={SIZE} total={docs?.length || 0} onPage={setPage} className="border-t border-line px-5 py-3" />
       </div>
+      <VideoStorage userId={userId} langLabels={langLabels} onChange={refreshUsage} />
       <Link href="/app" className="mt-4 inline-flex min-h-11 items-center text-sm text-muted hover:text-ink">← Dịch tài liệu khác</Link>
     </main>
   );

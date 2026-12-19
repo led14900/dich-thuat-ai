@@ -5,7 +5,7 @@
  *    (POST /api/jobs/[id]/purge) rồi xoá. Không ai mở lại thì xoá sau result_ttl_hours.
  *  - Job dừng giữa chừng (hết credit / huỷ / lỗi) giữ file gốc để "Dịch tiếp", cũng chỉ tới hạn đó.
  *  - Thuyết minh video: phụ đề và file kết quả từng phần giữ tới khi trình duyệt ack (server/video.js ackPart)
- *    hoặc tới hạn đó; file tải lên/tải từ YouTube và file trung gian xoá ngay khi worker xử lý xong.
+ *    hoặc tới video_result_ttl_hours (mặc định 2 giờ); không giữ file trọn bộ; file tải lên/tải từ YouTube và file trung gian xoá ngay khi worker xử lý xong.
  * Chỉ giữ thông tin tính tiền: tên file, số trang, token, credit.
  */
 const fs = require('fs');
@@ -44,7 +44,7 @@ function purgeJob(jobId) {
       `UPDATE job_units SET source_text = NULL, markdown = NULL, sections_json = NULL,
          live_text = NULL, live_stage = NULL, error = NULL WHERE job_id = ?`
     ).run(jobId);
-    // Thuyết minh video: phụ đề từng phần; file phần/file trọn bộ nằm trong jobDir, xoá cùng thư mục bên dưới.
+    // Thuyết minh video: phụ đề từng phần; file phần nằm trong jobDir, xoá cùng thư mục bên dưới.
     d.prepare(
       `UPDATE video_parts SET cues_json = NULL, has_audio = 0, has_video = 0,
          acked_at = COALESCE(acked_at, datetime('now')) WHERE job_id = ?`
@@ -110,10 +110,12 @@ function sweep() {
   // Job xong mà còn file gốc (VD dữ liệu từ bản cũ): xoá file gốc ngay.
   each(d.prepare("SELECT id FROM jobs WHERE status = 'done' AND source_deleted_at IS NULL").all(), deleteSource, 'xoá file gốc');
   // Thiếu finished_at (dữ liệu cũ, trạng thái ghi dở) thì tính từ lúc tạo: không job nào được nằm lại vô thời hạn.
+  // Video nặng (file âm thanh/video từng phần): hạn riêng, ngắn hơn tài liệu.
+  const vttl = Math.min(24, Math.max(1, Number(getSetting('video_result_ttl_hours')) || 2));
   const old = d.prepare(
     `SELECT id FROM jobs WHERE status NOT IN ('queued', 'running') AND content_purged_at IS NULL
-       AND COALESCE(finished_at, created_at) < datetime('now', ?)`
-  ).all(`-${ttl} hours`);
+       AND COALESCE(finished_at, created_at) < datetime('now', CASE WHEN kind = 'video' THEN ? ELSE ? END)`
+  ).all(`-${vttl} hours`, `-${ttl} hours`);
   let n = 0;
   each(old, (id) => { if (purgeJob(id)) n++; }, 'xoá nội dung');
   try { cleanupDirs(); } catch (e) { console.warn('[retention] dọn thư mục lỗi:', e.message); }
