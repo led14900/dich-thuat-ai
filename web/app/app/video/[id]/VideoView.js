@@ -62,6 +62,10 @@ export default function VideoView({ id, userId, langLabels }) {
   const [savingPart, setSavingPart] = useState(null);
   const [originalUrl, setOriginalUrl] = useState(null);
   const [acting, setActing] = useState(false);
+  const [gone, setGone] = useState(false);       // máy chủ không còn video (đã xoá ở nơi khác) nhưng máy này có bản lưu dở
+  const [skew, setSkew] = useState(0);           // giờ máy chủ − giờ máy này (ms), cho đếm ngược duyệt cách đọc
+  const savingRef = useRef(false);               // đang tải/lưu phần: chưa cho xoá (tránh ghi lại dữ liệu vừa xoá)
+  const persistAsked = useRef(false);
   const recRef = useRef(undefined);
   useEffect(() => { recRef.current = rec; }, [rec]);
   const urls = useRef(new Map());                 // "kind|n" → Promise<url>
@@ -83,53 +87,68 @@ export default function VideoView({ id, userId, langLabels }) {
     for (const p of urls.current.values()) p.then((u) => { if (u?.startsWith('blob:')) URL.revokeObjectURL(u); });
   }, []);
 
-  /** Lưu các phần mới xong. Trả true nếu còn phần chưa lưu được (thử lại vòng sau). */
+  /** Lưu các phần mới xong; lỗi ném ra để vòng hỏi máy chủ thử lại sau. */
   const saveParts = useCallback(async (d) => {
     const j = d.job;
     const sParts = serverParts(j);
     const todo = unsavedParts(sParts, recRef.current?.parts);
     // Cập nhật trạng thái phần (đang chạy/lỗi) để trình phát biết chờ tới đâu.
     if (recRef.current) setRec((r) => (r ? { ...r, parts: mergeParts(r.parts, sParts) } : r));
-    for (const p of todo) {
-      setSavingPart(p.n);
-      const part = p.n;
-      const flags = { audio: false, video: false, voice: false, bg: false };
-      // Máy chủ xoá file ngay khi trình duyệt lưu xong, nên lưu đủ thứ cần xem và tải về:
-      // video tải lên chỉ cần .mp4 (đã gồm thuyết minh); file âm thanh cần .m4a; YouTube lưu cả hai
-      // (.mp4 là video đã ghép thuyết minh để tải về). Thêm hai track riêng (giọng, nhạc nền) để chỉnh âm lượng khi xem.
-      const need = [...(j.source?.kind !== 'file' ? ['audio', 'video'] : j.source?.hasVideo ? ['video'] : ['audio']), 'voice', 'bg'];
-      for (const kind of need) {
-        if (!p[kind]) continue;
-        try {
-          const res = await openResult(id, kind, part);
-          const room = await roomFor(res.size);
-          if (!room.ok) {
-            res.cancel();
-            flags[kind] = 'remote';
-            setWarn(`Trình duyệt không đủ chỗ lưu file ${KIND_LABEL[kind]}${room.free != null ? ` (còn ${sizeLabel(room.free)})` : ''}. File đang phát từ máy chủ và sẽ bị xoá sau 2 giờ: hãy tải về máy.`);
-            continue;
+    savingRef.current = true;
+    try {
+      for (const p of todo) {
+        setSavingPart(p.n);
+        const part = p.n;
+        const flags = { audio: false, video: false, voice: false, bg: false };
+        // Máy chủ xoá file ngay khi trình duyệt lưu xong, nên lưu đủ thứ cần xem và tải về:
+        // video tải lên chỉ cần .mp4 (đã gồm thuyết minh); file âm thanh cần .m4a; YouTube lưu cả hai
+        // (.mp4 là video đã ghép thuyết minh để tải về). Thêm hai track riêng (giọng, nhạc nền) để chỉnh âm lượng khi xem.
+        const need = [...(j.source?.kind !== 'file' ? ['audio', 'video'] : j.source?.hasVideo ? ['video'] : ['audio']), 'voice', 'bg'];
+        for (const kind of need) {
+          if (!p[kind]) continue;
+          try {
+            const res = await openResult(id, kind, part);
+            const room = await roomFor(res.size);
+            if (!room.ok) {
+              res.cancel();
+              flags[kind] = 'remote';
+              setWarn(`Trình duyệt không đủ chỗ lưu file ${KIND_LABEL[kind]}${room.free != null ? ` (còn ${sizeLabel(room.free)})` : ''}. File đang phát từ máy chủ và sẽ bị xoá sau 2 giờ: hãy tải về máy.`);
+              continue;
+            }
+            try {
+              await putBlob(userId, id, kind, p.n, await res.blob(), '');
+            } catch (e) {
+              if (e?.name !== 'QuotaExceededError') throw e;
+              // Kiểm tra chỗ trống báo đủ nhưng ghi thật thì đầy: phát từ máy chủ như trường hợp thiếu chỗ.
+              flags[kind] = 'remote';
+              setWarn(`Bộ nhớ trình duyệt đã đầy, chưa lưu được file ${KIND_LABEL[kind]}. File đang phát từ máy chủ và sẽ bị xoá sau 2 giờ: hãy tải về máy hoặc xoá bớt video đã lưu.`);
+              continue;
+            }
+            flags[kind] = 'local';
+          } catch (e) {
+            if (e?.status === 404 || e?.status === 410) continue; // máy chủ không còn file này
+            throw e;
           }
-          await putBlob(userId, id, kind, p.n, await res.blob(), '');
-          flags[kind] = 'local';
-        } catch (e) {
-          if (e?.status === 404 || e?.status === 410) continue; // máy chủ không còn file này
-          throw e;
+        }
+        const cues = (d.cues || []).filter((c) => c.part === undefined || Number(c.part) === p.n);
+        const saved = await updateVideo(userId, id, (cur) => {
+          const base = cur || skeleton(j);
+          // Không hạ cờ 'local' (tab khác đã lưu file này) xuống false/'remote'.
+          const keepLocal = (x) => Object.fromEntries(Object.entries(flags).map(([k, v]) => [k, x[k] === 'local' ? 'local' : v]));
+          const parts = mergeParts(base.parts, sParts).map((x) => (x.n === p.n ? { ...x, saved: true, ...keepLocal(x) } : x));
+          return { ...base, cost_micro: j.cost_micro, parts, cues: mergeCues(base.cues, cues), saved_at: new Date().toISOString() };
+        });
+        recRef.current = saved;
+        setRec(saved);
+        if (!persistAsked.current) { persistAsked.current = true; askPersist(); }
+        if (!Object.values(flags).includes('remote')) {
+          ackVideo(id, part).catch(() => { /* máy chủ tự xoá khi hết hạn */ });
         }
       }
-      const cues = (d.cues || []).filter((c) => c.part === undefined || Number(c.part) === p.n);
-      const saved = await updateVideo(userId, id, (cur) => {
-        const base = cur || skeleton(j);
-        const parts = mergeParts(base.parts, sParts).map((x) => (x.n === p.n ? { ...x, saved: true, ...flags } : x));
-        return { ...base, cost_micro: j.cost_micro, parts, cues: mergeCues(base.cues, cues), saved_at: new Date().toISOString() };
-      });
-      recRef.current = saved;
-      setRec(saved);
-      if (p.n === 0) askPersist();
-      if (!Object.values(flags).includes('remote')) {
-        ackVideo(id, part).catch(() => { /* máy chủ tự xoá khi hết hạn */ });
-      }
+    } finally {
+      savingRef.current = false;
+      setSavingPart(null);
     }
-    setSavingPart(null);
     // Job đã dừng và mọi phần xong đều đã lưu: đánh dấu hoàn tất.
     if (!isActiveStatus(j.status) && recRef.current && !unsavedParts(sParts, recRef.current.parts).length) {
       const done = await updateVideo(userId, id, (cur) => cur && ({ ...cur, complete: true, status: j.status, cost_micro: j.cost_micro, parts: mergeParts(cur.parts, sParts) }));
@@ -152,13 +171,16 @@ export default function VideoView({ id, userId, langLabels }) {
         const d = await getVideoJob(id, firstUnsaved);
         if (!alive) return;
         if (!d?.job) throw new Error('bad');
-        setJob(d.job); setNetErr(false); fails = 0;
+        setJob(d.job); setNetErr(false); setGone(false); fails = 0;
+        const sNow = Date.parse(d.now);
+        if (Number.isFinite(sNow)) setSkew(sNow - Date.now());
         await saveParts(d);
         if (isActiveStatus(d.job.status)) next = 3000;
       } catch (e) {
         if (!alive) return;
         if (e?.status === 404 || e?.status === 403) {
           if (!recRef.current) setFatal('Không tìm thấy video này. Có thể đã bị xoá, hoặc kết quả đã lưu ở trình duyệt khác.');
+          else { setJob(null); setGone(true); } // còn bản lưu ở máy này: xem/xoá được, không hiện "đang xử lý" mãi
           return;
         }
         if (e?.status === 401) { setFatal(e.message); return; }
@@ -182,7 +204,8 @@ export default function VideoView({ id, userId, langLabels }) {
     if (!urls.current.has(key)) {
       urls.current.set(key, flag === 'remote'
         ? Promise.resolve(resultUrl(id, kind, n))
-        : getBlob(userId, id, kind, n).then((b) => (b?.blob ? URL.createObjectURL(b.blob) : null)).catch(() => null));
+        : getBlob(userId, id, kind, n).then((b) => (b?.blob ? URL.createObjectURL(b.blob) : null)).catch(() => null)
+          .then((u) => { if (!u) urls.current.delete(key); return u; })); // lỗi đọc tạm thời: lần sau đọc lại
     }
     return urls.current.get(key);
   }, [id, userId]);
@@ -201,10 +224,15 @@ export default function VideoView({ id, userId, langLabels }) {
   }
 
   async function remove() {
+    if (savingRef.current) { setMsg('Đang lưu kết quả vào trình duyệt, chờ lưu xong rồi xoá.'); return; }
     if (acting || !confirm('Xoá video này khỏi trình duyệt và máy chủ? Phụ đề và file thuyết minh đã lưu sẽ mất. Lịch sử credit vẫn giữ.')) return;
     setActing(true); setMsg('');
     try {
-      await deleteVideoJob(id);
+      try { await deleteVideoJob(id); } catch (e) {
+        // Mất mạng / máy chủ lỗi: vẫn cho xoá bản lưu trên máy này nếu người dùng muốn.
+        if (e?.status && e.status < 500) throw e;
+        if (!confirm(`${e.message}\n\nChỉ xoá bản lưu trên trình duyệt này? Video trên máy chủ sẽ còn tới khi hết hạn.`)) { setActing(false); return; }
+      }
       await deleteVideo(userId, id);
       window.location.href = '/app/video';
     } catch (e) { setMsg(e.message); setActing(false); }
@@ -241,7 +269,7 @@ export default function VideoView({ id, userId, langLabels }) {
     );
   }
 
-  const status = job?.status || rec?.status || (complete ? 'done' : 'running');
+  const status = job?.status || rec?.status || (complete ? 'done' : gone ? 'partial' : 'running');
   const [label, cls] = VIDEO_STATUS[status] || [status, ''];
   const active = isActiveStatus(status);
   const sum = partsSummary(job ? serverParts(job) : rec?.parts);
@@ -292,18 +320,18 @@ export default function VideoView({ id, userId, langLabels }) {
                 );
               })}
             </ol>
-            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Tiến độ">
+            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct > 0 ? pct : undefined} aria-label="Tiến độ">
               {pct === 0 ? <div className="progress-indeterminate h-full" /> : <div className="progress-active h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
             </div>
             {pct > 0 && <p className="mt-1 text-right text-xs text-muted tabular-nums">Tổng {pct}%</p>}
-            {job?.review && <ReviewReadings key={job.review.part} id={id} userId={userId} review={job.review} parts={sum.total} />}
+            {job?.review && <ReviewReadings key={job.review.part} id={id} userId={userId} review={job.review} parts={sum.total} skew={skew} />}
             {sum.total > 1 && (
               <>
                 <ul className="mt-3 flex flex-wrap gap-1" aria-label="Các phần">
                   {(job ? serverParts(job) : []).map((p) => (
                     <li key={p.n} title={`Phần ${p.n + 1}: ${clock(p.start)}–${clock(p.end)}`}
                       className={`h-2 w-6 rounded-full ${p.status === 'done' ? 'bg-emerald-500' : p.status === 'running' ? 'progress-active bg-accent' : p.status === 'failed' ? 'bg-red-500' : 'bg-line'}`}>
-                      <span className="sr-only">Phần {p.n + 1}: {p.status}</span>
+                      <span className="sr-only">Phần {p.n + 1}: {PART_STATUS[p.status] || 'đang chờ'}</span>
                     </li>
                   ))}
                 </ul>
@@ -326,7 +354,8 @@ export default function VideoView({ id, userId, langLabels }) {
         {warn && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800" role="alert">{warn}</p>}
         {msg && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{msg}</p>}
         {netErr && <p className="mt-3 text-xs text-amber-800" role="status">Không kết nối được máy chủ, đang thử lại…</p>}
-        {!active && rec === null && job?.status === 'done' && !savingPart && (
+        {gone && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800" role="status">Máy chủ không còn video này. Bạn vẫn xem được các phần đã lưu trên trình duyệt này.</p>}
+        {!active && rec === null && job?.status === 'done' && savingPart === null && (
           <p className="mt-3 text-sm text-muted">Kết quả không còn trên máy chủ. Có thể bạn đã lưu ở trình duyệt khác.</p>
         )}
       </div>
@@ -346,6 +375,8 @@ export default function VideoView({ id, userId, langLabels }) {
     </main>
   );
 }
+
+const PART_STATUS = { done: 'đã xong', running: 'đang xử lý', failed: 'chưa dịch được', pending: 'đang chờ' };
 
 function BackLink() {
   return (
@@ -379,10 +410,12 @@ function Downloads({ id, userId, rec, job, complete }) {
     finally { setBusy(''); }
   }
   async function part(b) {
+    setErr('');
     const r = await getBlob(userId, id, b.kind, b.part).catch(() => null);
     const [, s0, ext] = DL[b.kind] || DL.audio;
     const suffix = b.kind === 'bg' && !(rec?.separate ?? job?.separate) ? '.tieng-goc' : s0;
-    if (r?.blob) saveBlob(r.blob, `${base}${rec?.parts?.length > 1 ? `.phan-${b.part + 1}` : ''}${suffix}.${ext}`);
+    if (!r?.blob) { setErr('Không đọc được file này trên trình duyệt. Có thể đã bị xoá ở tab khác.'); return; }
+    saveBlob(r.blob, `${base}${rec?.parts?.length > 1 ? `.phan-${b.part + 1}` : ''}${suffix}.${ext}`);
   }
   const btn = 'btn-ghost px-3';
 
@@ -416,7 +449,7 @@ function Downloads({ id, userId, rec, job, complete }) {
 }
 
 /** Duyệt cách đọc từ khó của một phần trước khi Giọng Việt - VieNeu đọc. Quá hạn thì máy chủ tự đọc theo gợi ý. */
-function ReviewReadings({ id, userId, review, parts }) {
+function ReviewReadings({ id, userId, review, parts, skew = 0 }) {
   const [list, setList] = useState(() => (Array.isArray(review.readings) ? review.readings : []));
   const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -424,7 +457,8 @@ function ReviewReadings({ id, userId, review, parts }) {
   const [err, setErr] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const left = Math.max(0, Math.round(((Number(review.until) || 0) - now) / 1000));
+  // Theo giờ máy chủ (skew): đồng hồ máy này lệch không làm khoá nút sớm hay cho gửi sau hạn.
+  const left = Math.max(0, Math.ceil(((Number(review.until) || 0) - (now + skew)) / 1000));
   const send = async () => {
     setBusy(true);
     setErr('');
@@ -453,13 +487,15 @@ function ReviewReadings({ id, userId, review, parts }) {
       <p className="mt-1 text-xs text-muted">
         Sửa cách đọc bằng âm tiết tiếng Việt, ví dụ &quot;iPhone → ai phôn&quot;. Bấm ✕ để đọc như chữ gốc. Phụ đề không đổi.
       </p>
-      <div className="mt-3">
-        <ReadingsEditor uid={`rv-${id}-${review.part}`} value={list} onChange={setList} />
-      </div>
-      <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
-        <input type="checkbox" className="accent-[#0e9f9a]" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-        Lưu vào từ điển cách đọc của tôi (lần sau không cần duyệt lại)
-      </label>
+      <fieldset disabled={busy || left <= 0} className="min-w-0">
+        <div className="mt-3">
+          <ReadingsEditor uid={`rv-${id}-${review.part}`} value={list} onChange={setList} />
+        </div>
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" className="accent-[#0e9f9a]" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          Lưu vào từ điển cách đọc của tôi (lần sau không cần duyệt lại)
+        </label>
+      </fieldset>
       {err && <p className="mt-2 text-sm text-red-700" role="alert">{err}</p>}
       <button type="button" className="btn-accent mt-3" onClick={send} disabled={busy || left <= 0}>
         {busy && <Spinner className="h-4 w-4" />}Đọc theo cách này

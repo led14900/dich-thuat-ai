@@ -10,5 +10,5 @@ export default async function VideoPage({ params }) {
   const { id } = await params;
   const user = await currentUser();
   if (!user) redirect(`/login?callbackUrl=${encodeURIComponent(`/app/video/${encodeURIComponent(id)}`)}`);
-  return <VideoView id={id} userId={user.id} langLabels={Object.fromEntries(LANGUAGES)} />;
+  return <VideoView key={`${user.id}:${id}`} id={id} userId={user.id} langLabels={Object.fromEntries(LANGUAGES)} />;
 }
