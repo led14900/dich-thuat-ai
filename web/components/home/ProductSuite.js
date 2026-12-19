@@ -94,16 +94,17 @@ const PRODUCTS = [
 ];
 
 /** Điểm nổi bật của thẻ video theo tính năng máy chủ đang bật (không hứa tính năng đang tắt). */
-function videoPoints({ separation, vieneu }) {
+function videoPoints({ separation, vieneu, clone }) {
   return [
-    vieneu ? 'Giọng AI hoặc giọng Việt tự nhiên VieNeu: từ tiếng Anh được AI phiên âm cho dễ nghe' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
+    vieneu ? 'Giọng Việt tự nhiên VieNeu, bạn duyệt cách đọc từ tiếng Anh trước khi đọc' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
+    ...(vieneu && clone ? ['Đọc bằng chính giọng của bạn: chỉ cần ghi âm 8 giây'] : []),
     separation ? 'Tách nhạc nền, tự kéo to nhỏ nhạc và giọng thuyết minh khi xem' : 'Tự kéo to nhỏ tiếng gốc và giọng thuyết minh khi xem',
     'Video dài làm từng phần, xem ngay khi phần đầu xong',
     'Tải phụ đề .srt/.vtt, Word, video đã ghép tiếng',
   ];
 }
 
-export default function ProductSuite({ user, separation = false, vieneu = false }) {
+export default function ProductSuite({ user, separation = false, vieneu = false, clone = false }) {
   return (
     <section id="cong-cu" className="relative scroll-mt-20 overflow-hidden border-b border-line">
       <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden />
@@ -124,7 +125,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false 
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>
                 <p className="mt-2 text-sm text-muted">{p.desc}</p>
                 <ul className="mt-4 space-y-2 text-sm">
-                  {(p.key === 'video' ? videoPoints({ separation, vieneu }) : p.points).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
+                  {(p.key === 'video' ? videoPoints({ separation, vieneu, clone }) : p.points).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
                 </ul>
                 <div className="mt-auto pt-6">
                   <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>

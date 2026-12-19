@@ -18,7 +18,7 @@ export default function MobileNavLinks({ isAdmin }) {
   const items = [
     ['/app', 'Dịch', IconTranslate, (p) => p === '/app' || p.startsWith('/app/jobs')],
     ['/app/cabin', 'Cabin', IconMic, (p) => p.startsWith('/app/cabin')],
-    ['/app/video', 'Video', IconVideo, (p) => p.startsWith('/app/video')],
+    ['/app/video', 'Thuyết minh', IconVideo, (p) => p.startsWith('/app/video')],
     ['/app/storage', 'Bản dịch', IconFile, (p) => p.startsWith('/app/storage')],
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),

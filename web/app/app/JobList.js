@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { price, dt, STATUS, KIND } from '@/components/format';
 import { Spinner } from '@/components/Icons';
-import { listDocIds, deleteDoc, clearDocs } from '@/components/localDocs';
+import { listDocIds, deleteDoc } from '@/components/localDocs';
 import Pager from '@/components/Pager';
 
 /** Sự kiện trên window báo danh sách tài liệu vừa đổi (VD vừa gửi tài liệu mới): JobList tải lại ngay. */
@@ -18,6 +18,7 @@ export default function JobList({ userId }) {
   const [total, setTotal] = useState(0);
   const [capped, setCapped] = useState(false);
   const [tick, setTick] = useState(0); // tăng để tải lại danh sách ngay (sau khi xoá)
+  const [clearing, setClearing] = useState(false);
   const [busyIds, setBusyIds] = useState(() => new Set()); // job đang xoá (có thể xoá nhiều cái cùng lúc)
   const [expired, setExpired] = useState(false); // phiên đăng nhập hết hạn: dừng hỏi lại
   const SIZE = 10;
@@ -104,23 +105,34 @@ export default function JobList({ userId }) {
     } catch (e) { alert(e.message); }
     finally { setBusyIds(s => { const n = new Set(s); n.delete(j.id); return n; }); }
   }
-  async function removeAllSaved() {
-    // Xoá cả kho là thao tác không lấy lại được: hỏi máy chủ phiên hiện tại có đúng chủ kho này không.
+  // Xoá hết: xoá mọi tài liệu đã xong khỏi danh sách, trên máy chủ và trên trình duyệt này. Tài liệu đang dịch giữ nguyên.
+  async function removeAll() {
+    if (clearing || !confirm('Xoá hết tài liệu gần đây?\n\nBản dịch trên máy chủ và trên trình duyệt này sẽ bị xoá, không mở lại được. Tài liệu đang dịch vẫn giữ. Lịch sử credit vẫn giữ.')) return;
+    setClearing(true);
     try {
-      const r = await fetch('/api/jobs?page=1&size=1', { cache: 'no-store' });
-      const d = r.ok ? await r.json() : null;
-      if (d && d.viewer_id != null && String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }
-    } catch { /* mất mạng: vẫn cho xoá kho cục bộ của tài khoản đang hiện */ }
-    if (!confirm(`Xoá toàn bộ ${saved.size} bản dịch đã lưu trên trình duyệt này? Tài liệu đã dịch xong không còn bản trên máy chủ nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
-    try { await clearDocs(userId); setSaved(new Set()); } catch (e) { alert(e.message); }
+      const r = await fetch('/api/jobs', { method: 'DELETE' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Không xoá được, thử lại sau.');
+      // Kho trình duyệt của tài khoản khác (vừa đổi tài khoản ở tab khác): tải lại, không đụng tới.
+      if (d.viewer_id != null && String(d.viewer_id) !== String(userId)) { window.location.reload(); return; }
+      const keep = new Set((d.active || []).map(String));
+      const ids = await listDocIds(userId).catch(() => []);
+      for (const id of ids) if (!keep.has(String(id))) await deleteDoc(userId, id).catch(() => {});
+      setPage(1);
+      setTick(t => t + 1);
+    } catch (e) { alert(e.message); }
+    finally { setClearing(false); }
   }
 
   return (
     <aside className="card h-fit p-5">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-bold">Tài liệu gần đây</h2>
-        {saved.size > 0 && (
-          <button type="button" onClick={removeAllSaved} className="-mr-2 min-h-11 px-2 text-xs text-red-700 hover:underline">Xoá tất cả bản lưu ({saved.size})</button>
+        {(saved.size > 0 || jobs?.some(j => j.status !== 'queued' && j.status !== 'running')) && (
+          <button type="button" onClick={removeAll} disabled={clearing}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+            {clearing && <Spinner className="h-3 w-3" />}Xoá hết
+          </button>
         )}
       </div>
       {expired && <p className="mt-3 text-sm text-amber-800" role="alert">Phiên đăng nhập đã hết. <a href="/login" className="font-medium underline">Đăng nhập lại</a></p>}

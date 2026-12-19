@@ -2,6 +2,7 @@ import { handler, requireUser, json } from '@/server/session';
 import { createJob } from '@/server/ingest';
 import { getDb, getSetting } from '@/server/db';
 import { pageArgs } from '@/server/paging';
+import { purgeJob } from '@/server/retention';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,4 +104,22 @@ export const POST = handler(async (req) => {
     if (prev) return json(prev, 200);
     throw e;
   }
+});
+
+/**
+ * Xoá hết "Tài liệu gần đây": xoá nội dung còn trên máy chủ rồi ẩn mọi tài liệu đã kết thúc.
+ * Tài liệu đang dịch giữ nguyên. Dòng job vẫn giữ cho lịch sử credit. → { ok, ids, active }.
+ */
+export const DELETE = handler(async () => {
+  const u = await requireUser();
+  const db = getDb();
+  const rows = db.prepare("SELECT id, status FROM jobs WHERE user_id = ? AND hidden_at IS NULL AND kind != 'video'").all(u.id);
+  const ids = [];
+  const active = [];
+  for (const { id, status } of rows) {
+    if (status === 'queued' || status === 'running' || !purgeJob(id)) { active.push(id); continue; }
+    db.prepare("UPDATE jobs SET hidden_at = datetime('now') WHERE id = ? AND user_id = ?").run(id, u.id);
+    ids.push(id);
+  }
+  return json({ ok: true, ids, active, viewer_id: u.id });
 });

@@ -13,7 +13,7 @@ import ProductSuite from '@/components/home/ProductSuite';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
-import { separationAvailable, vieneuAvailable } from '@/server/video';
+import { separationAvailable, vieneuAvailable, cloneAvailable } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +56,8 @@ function buildFaq({ vnd, market, ttl, video }) {
     ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
       'Giọng thuyết minh được ghép vào video, khi xem bạn tự kéo to nhỏ tiếng gốc và giọng thuyết minh cho hợp phòng họp, loa hay tai nghe.',
       video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
-      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt tự nhiên VieNeu: từ tiếng Anh và tên riêng được AI chuyển sang cách đọc tiếng Việt, phụ đề giữ nguyên chữ gốc.' : '',
+      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt tự nhiên VieNeu: AI gợi ý cách đọc từ tiếng Anh, tên riêng để bạn duyệt và lưu vào từ điển riêng; phụ đề giữ nguyên chữ gốc.' : '',
+      video.clone ? ' Bạn cũng có thể ghi âm 8 giây để thuyết minh bằng chính giọng mình.' : '',
     ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
@@ -84,7 +85,7 @@ export default async function Home() {
   const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
   const cta = user ? '/app' : '/login';
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
-  const video = { separation: separationAvailable(), vieneu: vieneuAvailable() };
+  const video = { separation: separationAvailable(), vieneu: vieneuAvailable(), clone: vieneuAvailable() && cloneAvailable() };
   const FAQ = buildFaq({ vnd, market, ttl, video });
   const STEPS = steps(bonus);
   const PAIRS = langPairs();
@@ -117,7 +118,7 @@ export default async function Home() {
             <p className="mt-4 text-sm text-muted">
               <span className="badge mr-1.5 bg-accent text-white">Mới</span>
               <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">
-                {video.vieneu ? 'Thuyết minh video giọng Việt, tách nhạc nền' : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
+                {video.clone ? 'Thuyết minh video bằng chính giọng của bạn' : video.vieneu ? 'Thuyết minh video giọng Việt, tách nhạc nền' : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
               </Link>
             </p>
             {bonus > 0 && !user && (
@@ -147,7 +148,7 @@ export default async function Home() {
         </div>
       </div>
 
-      <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} />
+      <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
 
       <section className="wrap py-14 sm:py-20">
         <h2 className="reveal text-center text-3xl font-bold">Dịch tài liệu: 3 bước là xong<span className="h-bar" /></h2>
