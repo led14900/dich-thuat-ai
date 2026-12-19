@@ -517,7 +517,12 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
   const ctrl = new AbortController();
   const signal = ctrl.signal;
   let stopReason = null;
-  const setStop = (r) => { if (!stopReason) { stopReason = r; if (r !== 'out_of_credit') ctrl.abort(); } };
+  // Hết credit chỉ ngừng nhận phần mới (phần đang chạy làm nốt); huỷ, khoá, dừng worker, lỗi vẫn ghi đè và dừng ngay.
+  const setStop = (r) => {
+    if (stopReason && !(stopReason === 'out_of_credit' && r !== 'out_of_credit')) return;
+    stopReason = r;
+    if (r !== 'out_of_credit') ctrl.abort();
+  };
   const state = () => d.prepare(
     'SELECT j.cancel_requested, u.balance_micro, u.is_blocked FROM jobs j JOIN users u ON u.id = j.user_id WHERE j.id = ?'
   ).get(job.id);
@@ -611,6 +616,14 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
     const ctx = { job, v, prices, work, partsDir, media, audio, captions, signal, hasVideo, lastN: parts.at(-1)?.n };
     const queue = parts.filter(p => p.status === 'pending').map(p => p.n);
     const lane = async () => {
+      try { await laneBody(); } catch (e) {
+        // Lỗi ngoài dự kiến (database...): dừng cả job, chờ các lane khác dừng hẳn rồi mới dọn file.
+        log(`job #${job.id} lỗi điều phối: ${String(e?.message || e).slice(0, 300)}`);
+        fatal ||= 'Lỗi hệ thống khi xử lý video.';
+        setStop('failed');
+      }
+    };
+    const laneBody = async () => {
       while (!stopReason && queue.length) {
         check();
         if (stopReason) break;
@@ -642,11 +655,17 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
               break;
             }
             await sleep(1500 * attempts);
+            if (signal.aborted || stopReason) {
+              d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL WHERE job_id = ? AND n = ?").run(job.id, n);
+              return;
+            }
           }
         }
       }
     };
     await Promise.all(Array.from({ length: PART_LANES }, lane));
+    // Yêu cầu huỷ/khoá vừa tới sau lượt kiểm tra cuối của timer.
+    try { check(); } catch { /* database bận */ }
 
     if (stopReason === 'shutdown') {
       d.prepare("UPDATE video_parts SET status = 'pending', stage = NULL WHERE job_id = ? AND status = 'running'").run(job.id);
@@ -685,11 +704,13 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
   } finally {
     clearInterval(timer);
     // File tải về và file trung gian: xoá ngay. File gốc (tải lên) giữ khi job quay lại hàng đợi.
-    fs.rmSync(work, { recursive: true, force: true });
-    const st = d.prepare('SELECT status FROM jobs WHERE id = ?').get(job.id)?.status;
+    // Mỗi bước dọn độc lập: lỗi xoá một thứ không làm sót giọng mẫu hay file gốc.
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { log(`job #${job.id} chưa xoá được thư mục tạm: ${e.message}`); }
+    let st = null;
+    try { st = d.prepare('SELECT status FROM jobs WHERE id = ?').get(job.id)?.status; } catch { /* coi như đã kết thúc */ }
     if (st !== 'queued') {
       try { require('../server/retention').deleteSource(job.id); } catch (e) { log(`job #${job.id} chưa xoá được file gốc: ${e.message}`); }
-      fs.rmSync(V.voiceRefPath(job.id), { force: true }); // giọng mẫu (clone): xoá ngay khi job xong
+      try { fs.rmSync(V.voiceRefPath(job.id), { force: true }); } catch (e) { log(`job #${job.id} chưa xoá được giọng mẫu: ${e.message}`); } // giọng mẫu (clone): xoá ngay khi job xong
       try { d.prepare('UPDATE video_jobs SET lexicon_json = NULL WHERE job_id = ?').run(job.id); } catch { /* không quan trọng */ }
       // Trình duyệt đã lưu hết các phần trong lúc chạy: xoá luôn job, không chờ hạn.
       try { V.maybePurgeAll(job.id); } catch (e) { log(`job #${job.id} chưa dọn được: ${e.message}`); }
