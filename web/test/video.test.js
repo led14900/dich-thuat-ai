@@ -438,6 +438,9 @@ test('worker: giọng riêng VieNeu (clone) cần xác nhận, đọc bằng gi�
     const voiceClip = { name: 'giong.wav', mime: 'audio/wav', data: fs.readFileSync(wav) };
     const opts = { targetLang: 'Vietnamese', voice: 'vieneu', vieneuVoice: 'clone', voiceClip };
     await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0001' }, opts), /xác nhận/);
+    for (const no of ['false', '0', '', false]) {
+      await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0001' }, { ...opts, cloneConsent: no }), /xác nhận/);
+    }
     await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0001' },
       { ...opts, cloneConsent: 'true', voiceClip: { data: fs.readFileSync(wav).subarray(0, 44 + 24000) } }), /ngắn|đọc được/);
     const r = await V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0002' }, { ...opts, cloneConsent: 'true' });
@@ -456,6 +459,7 @@ test('worker: giọng riêng VieNeu (clone) cần xác nhận, đọc bằng gi�
     assert.strictEqual(V.jobView(row).job.progress, 1);
     setSetting('video_vieneu_clone', '0');
     assert.strictEqual(V.cloneAvailable(), false);
+    await assert.rejects(V.createVideoJob(u, { kind: 'youtube', url: 'https://youtu.be/clonevn0003' }, { ...opts, cloneConsent: 'true' }), /chưa bật giọng riêng/);
   } finally {
     setSetting('video_vieneu_clone', '1');
     delete process.env.VIENEU_URL;
