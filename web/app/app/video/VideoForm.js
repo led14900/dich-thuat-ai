@@ -241,7 +241,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               </span>
               {opts.separate && (
                 <span className="mt-1 block text-xs text-amber-800">
-                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: mỗi phần có thể lâu hơn vài phút.
+                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: mỗi phần 5 phút có thể chờ thêm khoảng 3–5 phút.
                 </span>
               )}
             </span>
