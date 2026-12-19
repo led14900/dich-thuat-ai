@@ -18,12 +18,12 @@ function Check() {
 
 const PRODUCTS = [
   {
-    key: 'doc', title: 'Dịch tài liệu', tag: 'PDF · Word · Ảnh', img: 'doc', alt: 'Linh vật Dịch AI chuyển trang tài liệu thành bản dịch hai cột', path: '/app', cta: 'Dịch tài liệu',
+    key: 'doc', title: 'Dịch tài liệu', tag: 'PDF · Word · Ảnh', img: 'doc', alt: 'Linh vật Dịch AI chuyển trang tài liệu thành bản dịch hai cột', path: '/app', cta: 'Dịch tài liệu', more: '/dich-tai-lieu',
     desc: 'Tải file lên, nhận file Word đã dịch giữ nguyên bảng, tiêu đề và công thức.',
     points: ['Đọc được bản scan, ảnh chụp', 'Song ngữ 2 cột hoặc chỉ bản dịch', 'Dịch tiếp khi hết credit, không tính lại'],
   },
   {
-    key: 'cabin', title: 'Dịch Cabin trực tiếp', tag: 'Micro · Âm thanh tab', img: 'cabin', alt: 'Linh vật Dịch AI đeo tai nghe nghe cuộc họp và dịch trực tiếp', path: '/app/cabin', cta: 'Mở Dịch Cabin',
+    key: 'cabin', title: 'Dịch Cabin trực tiếp', tag: 'Micro · Âm thanh tab', img: 'cabin', alt: 'Linh vật Dịch AI đeo tai nghe nghe cuộc họp và dịch trực tiếp', path: '/app/cabin', cta: 'Mở Dịch Cabin', more: '/dich-cabin',
     desc: 'Phiên dịch giọng nói ngay trên trình duyệt: họp, hội thảo, gọi video, xem livestream.',
     points: ['Nói vào micro, nghe AI đọc bản dịch', 'Thu âm thanh tab (Zoom, Meet, YouTube): phụ đề trực tiếp', 'Toàn màn hình, lưu lịch sử phiên'],
   },

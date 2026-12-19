@@ -131,7 +131,7 @@ export default async function LongTiengVideoPage() {
         <ol className="mt-10 grid gap-6 md:grid-cols-3">
           {STEPS.map(([img, t, d], k) => (
             <li key={img} className="card flex flex-col p-5">
-              <div className="grid aspect-[3/2] place-items-center rounded-xl bg-gradient-to-br from-paper to-accent/10 p-3">
+              <div className="aspect-[3/2] overflow-hidden rounded-xl bg-gradient-to-br from-paper to-accent/10 p-3">
                 <Illustration name={img} motion="bob" delay={k * -1.6} sizes="(min-width: 768px) 360px, 90vw" className="h-full w-full object-contain" />
               </div>
               <p className="mt-4 text-sm font-semibold text-accent-deep">Bước {k + 1}</p>
