@@ -757,7 +757,6 @@ async function processPart(ctx, part) {
         const pcm = await decodePcm(files[k], 1, tmp, signal);
         pcm1.push(pcm);
         durations.push(pcm.length / SAMPLE_RATE);
-        if (vieneu) continue; // VieNeu chạy trên máy chủ: không tính tiền giọng
         usage.ttsIn += Math.ceil(groups[k].text.length / 3);
         usage.ttsOut += Math.ceil(durations[k] * prices.audioTokensPerSec);
       }
@@ -837,7 +836,7 @@ async function processPart(ctx, part) {
         _applyLedger(t, {
           userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId: job.id, allowNegative: true, ref,
           note: `Video #${job.id}, phần ${n + 1}: ${Math.round(partDur)} giây`
-            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? ', giọng AI' : v.tts_engine === 'vieneu' && v.voice === 'ai' ? ', giọng Việt VieNeu' : ''}`,
+            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt VieNeu' : ', giọng AI') : ''}`,
         });
       }
     });

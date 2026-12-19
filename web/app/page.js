@@ -56,7 +56,7 @@ function buildFaq({ vnd, market, ttl, video }) {
     ['Thuyết minh video nghe có giống phim lồng tiếng không?', [
       'Giọng thuyết minh được ghép vào video, khi xem bạn tự kéo to nhỏ tiếng gốc và giọng thuyết minh cho hợp phòng họp, loa hay tai nghe.',
       video.separation ? ' Chọn "Tách nhạc nền" để bỏ giọng nói gốc, giữ nhạc và tiếng động như phim lồng tiếng (chậm hơn vì máy chủ xử lý bằng CPU).' : '',
-      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt VieNeu: không tính tiền giọng, từ tiếng Anh và tên riêng được AI chuyển sang cách đọc tiếng Việt, phụ đề giữ nguyên chữ gốc.' : '',
+      video.vieneu ? ' Khi dịch sang tiếng Việt có thêm Giọng Việt VieNeu: từ tiếng Anh và tên riêng được AI chuyển sang cách đọc tiếng Việt, phụ đề giữ nguyên chữ gốc.' : '',
     ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],

@@ -252,11 +252,11 @@ function estimateVideoMicro({ durationSec, voice, useCaptions = false, prices = 
   return usageCost({
     transcribeIn: useCaptions ? 0 : Math.ceil(d * aps),
     transcribeOut: useCaptions ? 0 : Math.ceil(d * EST.transcribeOut),
-    // VieNeu: thêm một lượt model dịch phiên âm từ tiếng Anh cho giọng đọc (không tính tiền giọng).
+    // VieNeu: tính tiền giọng như Giọng AI, cộng một lượt model dịch phiên âm từ tiếng Anh cho giọng đọc.
     textIn: Math.ceil(d * (EST.textIn + (voice === 'vieneu' ? EST.respellIn : 0))),
     textOut: Math.ceil(d * (EST.textOut + (voice === 'vieneu' ? EST.respellOut : 0))),
-    ttsIn: voice === 'ai' ? Math.ceil(d * EST.ttsIn) : 0,
-    ttsOut: voice === 'ai' ? Math.ceil(d * EST.speechRatio * aps) : 0,
+    ttsIn: voice === 'ai' || voice === 'vieneu' ? Math.ceil(d * EST.ttsIn) : 0,
+    ttsOut: voice === 'ai' || voice === 'vieneu' ? Math.ceil(d * EST.speechRatio * aps) : 0,
   }, prices);
 }
 

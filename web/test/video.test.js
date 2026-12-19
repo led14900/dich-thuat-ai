@@ -384,16 +384,16 @@ test('VieNeu: chỉ tiếng Việt; cần VIENEU_URL; nhận ra từ cần phiê
   const o = V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', vieneuVoice: 'Mai Anh', separate: 'true' });
   assert.deepStrictEqual([o.voice, o.engine, o.aiVoice, o.separate], ['ai', 'vieneu', 'Mai Anh', true]);
   assert.strictEqual(V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', vieneuVoice: 'Kore' }).aiVoice, 'Hải Đăng');
-  // Giá ước tính không có tiền giọng.
+  // Giá ước tính: tiền giọng như Giọng AI, cộng lượt phiên âm.
   const p = V.currentPrices();
-  assert.ok(V.estimateVideoMicro({ durationSec: 600, voice: 'vieneu', prices: p }) < V.estimateVideoMicro({ durationSec: 600, voice: 'ai', prices: p }));
+  assert.ok(V.estimateVideoMicro({ durationSec: 600, voice: 'vieneu', prices: p }) >= V.estimateVideoMicro({ durationSec: 600, voice: 'ai', prices: p }));
   for (const t of ['Xin chào các bạn, hôm nay trời đẹp quá.', 'Người ta nghiêng ngả, khuya khoắt rồi.', 'Năm 2024 có 12 tháng.'])
     assert.strictEqual(W.needsRespell(t), false, t);
   for (const t of ['Mở Google ra xem', 'Giám đốc CEO nói', 'Mạng 5G nhanh', 'Tăng 50%', 'cuộc meeting sáng nay', 'dùng iPhone'])
     assert.strictEqual(W.needsRespell(t), true, t);
 });
 
-test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiếng Anh, không tính tiền giọng', media, async () => {
+test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiếng Anh, tính tiền giọng như Giọng AI', media, async () => {
   process.env.FAKE_YT_DURATION = '20';
   const base = process.env.AI_BASE_URL;
   const count = async () => (await fetch(base.replace(/\/v1$/, '') + '/__count')).json();
@@ -419,6 +419,8 @@ test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiến
     const note = getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note;
     assert.match(note, /giọng Việt VieNeu/);
     assert.doesNotMatch(note, /giọng AI/);
+    const job = getDb().prepare('SELECT output_tokens FROM jobs WHERE id = ?').get(r.jobId);
+    assert.ok(job.output_tokens > 0);
   } finally { delete process.env.VIENEU_URL; }
 });
 

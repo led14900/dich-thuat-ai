@@ -31,7 +31,7 @@ function mediaDuration(file) {
 const VOICES = [
   ['none', 'Không', 'Chỉ phụ đề'],
   ['browser', 'Giọng trình duyệt', 'Miễn phí, chỉ phát khi xem trên trang'],
-  ['vieneu', 'Giọng Việt VieNeu', 'Không tính tiền giọng, tải được .m4a và .mp4 đã ghép'],
+  ['vieneu', 'Giọng Việt VieNeu', 'Giọng Việt tự nhiên, tính credit như Giọng AI'],
   ['ai', 'Giọng AI', 'Tính thêm credit, tải được .m4a và .mp4 đã ghép'],
 ];
 /** Giọng có ghép vào file (.m4a/.mp4): tách nhạc nền, chỉnh âm lượng áp dụng được. */
