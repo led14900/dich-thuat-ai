@@ -1324,3 +1324,27 @@ test('Cabin: giọng đọc phụ đề đọc đúng thứ tự đoạn, đoạ
     assert.deepEqual(spoken, ['hai']);
   }
 });
+
+test('giọng đọc phụ đề: tách câu, bỏ phần chờ quá lâu, đọc nhanh hơn khi dồn', async () => {
+  const { createSpeechQueue, splitSpeech } = await import('../components/cabin/speechQueue.js');
+  assert.deepEqual(splitSpeech('Giá là 3.5 triệu. Vâng.'), ['Giá là 3.5 triệu. Vâng.']);
+  const long = 'Chúng tôi sẽ giao hàng trước ngày 15, sau đó bên mua thanh toán phần còn lại trong vòng ba mươi ngày kể từ ngày nhận hàng, theo đúng điều khoản đã ký.';
+  assert.ok(splitSpeech(long).length >= 2);
+  assert.ok(splitSpeech(long).every(p => p.length <= 120));
+  const q = createSpeechQueue({ maxLag: 6000 });
+  q.push('Câu một.', 0);
+  q.push('Câu hai đã chờ khá lâu rồi.', 3000);
+  q.push('Câu ba mới nhất.', 9000);
+  const item = q.take(9500);
+  assert.equal(item.text, 'Câu ba mới nhất.'); // hai câu cũ quá 6 giây bị bỏ, không đọc trễ
+  assert.equal(q.take(9600), null);
+  // Nhiều chữ đang chờ: đọc nhanh hơn, không quá 1,8.
+  const busy = createSpeechQueue();
+  for (let i = 0; i < 4; i++) busy.push('Một câu khá dài để dồn hàng chờ đọc, có thêm vài chữ nữa cho đủ dài.', 0);
+  const fast = busy.take(100);
+  assert.ok(fast.rate > 1.3 && fast.rate <= 1.8, String(fast.rate));
+  // Phần mới nhất đã chờ quá lâu một mình (giọng bận): bỏ.
+  const stale = createSpeechQueue({ staleAlone: 12000 });
+  stale.push('Cũ.', 0);
+  assert.equal(stale.take(13000), null);
+});

@@ -20,8 +20,8 @@ const CLAUSE_END = /[,;:،、，；：—–]["'”’)\]]*$/u;
 
 const MIN_SENTENCE = 12;   // câu ngắn hơn thường là chữ viết tắt ("TP."), gộp vào câu sau
 const SOFT = 90;           // dài hơn mức này thì chốt ở dấu phẩy gần nhất
-const HARD = 150;          // dài hơn mức này thì chốt cả khi không có dấu câu
-const MAX_AGE = 6000;      // phần chờ lâu hơn mức này (ms) thì chốt để bản dịch không trễ
+const HARD = 130;          // dài hơn mức này thì chốt cả khi không có dấu câu
+const MAX_AGE = 4500;      // phần chờ lâu hơn mức này (ms) thì chốt để bản dịch không trễ
 const MAX_SEG = 240;       // một đoạn hiển thị không dài quá mức này
 const DRAFT_MIN = 24;      // phần đang nói đủ dài mới dịch nháp
 const DRAFT_STEP = 16;     // dài thêm chừng này mới dịch nháp lại
