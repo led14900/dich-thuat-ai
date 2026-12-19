@@ -102,12 +102,13 @@ test('phần cuốn chiếu: xem được tới đâu, phần chứa thời đi�
   assert.equal(partAt(parts, 450).n, 1);
   assert.equal(partAt(parts, 2000).n, 3);
   assert.deepEqual(unsavedParts(parts, [{ n: 0, saved: true }]).map((p) => p.n), [3]);
+  assert.deepEqual(unsavedParts(parts, [{ n: 3, saved: true }]).map((p) => p.n), [0]); // so theo n, không theo vị trí
   assert.deepEqual(partsSummary(parts), { total: 4, done: 2, failed: 1, running: [2] });
   assert.equal(waitMinutes(parts, 650), 2);
   assert.equal(waitMinutes(parts, 650, 'ai'), 3);
-  const merged = mergeCues([{ i: 0, part: 0, start: 1, end: 2, text: 'a', translated: 'A' }],
+  const merged = mergeCues([{ i: 0, part: 0, start: 1, end: 2, text: 'a', translated: 'A' }, { i: 1, part: 0, start: 3, end: 4, text: 'c', translated: 'C' }],
     [{ i: 0, part: 1, start: 301, end: 302, text: 'b', translated: 'B' }, { i: 0, part: 0, start: 1, end: 2, text: 'a', translated: 'A2' }]);
-  assert.deepEqual(merged.map((c) => c.translated), ['A2', 'B']);
+  assert.deepEqual(merged.map((c) => c.translated), ['A2', 'C', 'B']);
 });
 
 test('nhận link YouTube và chặn dịch vụ có DRM', async () => {
