@@ -69,8 +69,17 @@ const SETTING_GROUPS = [
   ] },
 ];
 const ALL_FIELDS = SETTING_GROUPS.flatMap(g => g.fields);
-// Nhận cả "0,5" lẫn "0.5".
-const parseDec = (t) => Number(String(t ?? '').trim().replace(',', '.'));
+// Khoảng hợp lệ (khớp app/api/admin/settings/route.js); ô khác chỉ cần ≥ 0.
+const RANGE = {
+  video_part_seconds: [60, 600], video_result_ttl_hours: [1, 6],
+  video_transcribe_input_price_per_m: [0, 1000], video_transcribe_output_price_per_m: [0, 1000],
+  video_tts_input_price_per_m: [0, 1000], video_tts_output_price_per_m: [0, 1000],
+  video_audio_tokens_per_sec: [1, 1000], video_markup: [0.01, 100],
+};
+// Công tắc phụ thuộc VieNeu: VieNeu tắt thì làm mờ (giữ lựa chọn để bật lại).
+const NEEDS_VIENEU = new Set(['vvr', 'vvc']);
+// Nhận cả "0,5" lẫn "0.5"; chỉ số thập phân thường (không nhận 0x10, 1e-9).
+const parseDec = (t) => { const v = String(t ?? '').trim().replace(',', '.'); return /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN; };
 // Chỉ nhận số nguyên, cho phép phân nhóm 3 chữ số ("150.000", "150 000"); "1,5" hay "24.5" là lỗi, không thành 15/245.
 const parseInt3 = (t) => {
   const v = String(t ?? '').trim();
@@ -90,8 +99,10 @@ function Settings() {
   useEffect(() => {
     api('/api/admin/settings').then(d => {
       const st = d.settings;
-      const init = Object.fromEntries(ALL_FIELDS.map(([k, key]) =>
-        [k, key === 'signup_bonus_micro' ? String(Number(st[key]) / 1e6) : String(st[key] ?? '')]));
+      const init = Object.fromEntries(ALL_FIELDS.map(([k, key, , , type]) =>
+        [k, key === 'signup_bonus_micro' ? String(Number(st[key]) / 1e6)
+          : type === 'bool' ? (['0', 'false', ''].includes(String(st[key] ?? '')) ? '0' : '1')
+          : String(st[key] ?? '')]));
       setSaved(init); setF(init);
     }).catch(e => setErr(e.message));
     api('/api/admin/overview').then(setOv).catch(e => setOvErr(e.message));
@@ -101,19 +112,30 @@ function Settings() {
   if (!f) return <p className="text-sm text-muted">Đang tải…</p>;
 
   const values = Object.fromEntries(ALL_FIELDS.map(([k, , , , type]) => [k, type === 'text' ? String(f[k]).trim() : type === 'decimal' ? parseDec(f[k]) : parseInt3(f[k])]));
-  const invalid = new Set(ALL_FIELDS.filter(([k, , , , type]) => String(f[k]).trim() === ''
-    || (type !== 'text' && (!Number.isFinite(values[k]) || values[k] < 0))).map(([k]) => k));
+  const outOfRange = (key, x) => RANGE[key] && (x < RANGE[key][0] || x > RANGE[key][1]);
+  const invalid = new Set(ALL_FIELDS.filter(([k, key, , , type]) => String(f[k]).trim() === ''
+    || (type !== 'text' && (!Number.isFinite(values[k]) || values[k] < 0 || outOfRange(key, values[k])))).map(([k]) => k));
   const dirty = ALL_FIELDS.some(([k]) => f[k] !== saved[k]);
 
   async function save(e) {
     e.preventDefault();
     if (saving) return;
-    if (invalid.size) { setNote({ ok: false, text: 'Có ô để trống hoặc không phải số hợp lệ (đánh dấu đỏ).' }); return; }
-    const body = Object.fromEntries(ALL_FIELDS.map(([k, key]) => [key, key === 'signup_bonus_micro' ? Math.round(values[k] * 1e6) : values[k]]));
+    if (invalid.size) {
+      const first = ALL_FIELDS.find(([k]) => invalid.has(k));
+      setNote({ ok: false, text: `"${first[2]}" chưa hợp lệ${RANGE[first[1]] ? ` (${RANGE[first[1]][0]}–${RANGE[first[1]][1]})` : ''}. Xem các ô đánh dấu đỏ.` });
+      document.getElementById(`${id}-${first[0]}`)?.focus();
+      return;
+    }
+    // Chỉ gửi ô đã đổi: không ghi đè cài đặt người khác vừa đổi ở phiên quản trị khác.
+    const changed = ALL_FIELDS.filter(([k]) => f[k] !== saved[k]);
+    const body = Object.fromEntries(changed.map(([k, key]) => [key, key === 'signup_bonus_micro' ? Math.round(values[k] * 1e6) : values[k]]));
+    // Bản đã chuẩn hoá của đúng những gì gửi đi (VD bỏ khoảng trắng tên model).
+    const sent = Object.fromEntries(changed.map(([k, , , , type]) => [k, type === 'text' ? values[k] : f[k]]));
     setSaving(true); setNote(null);
     try {
       await api('/api/admin/settings', { method: 'POST', body });
-      setSaved(f);
+      setSaved((s) => ({ ...s, ...sent }));
+      setF((x) => ({ ...x, ...sent }));
       setNote({ ok: true, text: 'Đã lưu cài đặt. Trang chủ và trang Credit dùng giá trị mới ngay.' });
     } catch (e2) { setNote({ ok: false, text: e2.message }); } finally { setSaving(false); }
   }
@@ -127,23 +149,27 @@ function Settings() {
             <p className="mt-0.5 text-sm text-muted">{g.desc}</p>
             {g.fields.some(x => x[4] === 'bool') && (
               <ul className="mt-4 divide-y divide-line rounded-lg border border-line">
-                {g.fields.filter(x => x[4] === 'bool').map(([k, , label, hint]) => (
+                {g.fields.filter(x => x[4] === 'bool').map(([k, , label, hint]) => {
+                  const off = NEEDS_VIENEU.has(k) && f.vvn === '0';
+                  return (
                   <li key={k} className={`flex items-center justify-between gap-3 px-3 py-2.5 ${f[k] !== saved[k] ? 'bg-amber-50/60' : ''}`}>
-                    <div className="min-w-0">
+                    <div className={`min-w-0 ${off ? 'opacity-60' : ''}`}>
                       <p className="text-sm font-medium">{label}</p>
-                      {hint && <p className="text-xs text-muted">{hint}</p>}
+                      <p id={`${id}-${k}-d`} className="text-xs text-muted">{off ? 'Cần bật Giọng Việt - VieNeu.' : hint}</p>
                     </div>
-                    <Switch on={f[k] !== '0'} label={label}
+                    <Switch on={f[k] !== '0'} label={label} disabled={saving || off} describedBy={`${id}-${k}-d`}
                       onClick={() => { setF(x => ({ ...x, [k]: x[k] === '0' ? '1' : '0' })); setNote(null); }} />
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             <div className={`mt-4 grid gap-4 sm:grid-cols-2 ${g.cols === 2 ? '' : 'xl:grid-cols-3'}`}>
               {g.fields.filter(x => x[4] !== 'bool').map(([k, , label, hint, type]) => (
                 <div key={k}>
                   <label className="label" htmlFor={`${id}-${k}`}>{label}</label>
-                  <input id={`${id}-${k}`} name={k} value={f[k]} onChange={e => { setF(x => ({ ...x, [k]: e.target.value })); setNote(null); }}
+                  <input id={`${id}-${k}`} name={k} value={f[k]} readOnly={saving} onChange={e => { setF(x => ({ ...x, [k]: e.target.value })); setNote(null); }}
+                    {...(type === 'text' ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})}
                     inputMode={type === 'text' ? 'text' : type === 'decimal' ? 'decimal' : 'numeric'} aria-invalid={invalid.has(k) || undefined}
                     aria-describedby={hint ? `${id}-${k}-d` : undefined}
                     className={`input ${invalid.has(k) ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : ''} ${f[k] !== saved[k] ? 'bg-amber-50/60' : ''}`} />

@@ -117,9 +117,9 @@ export function ago(s) {
 }
 
 /** Công tắc bật/tắt. */
-export function Switch({ on, onClick, disabled, label, title }) {
+export function Switch({ on, onClick, disabled, label, title, describedBy }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} title={title} onClick={onClick} disabled={disabled}
+    <button type="button" role="switch" aria-checked={on} aria-label={label} title={title} onClick={onClick} disabled={disabled} aria-describedby={describedBy}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'bg-accent-dark' : 'bg-slate-300'}`}>
       <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5.5' : 'translate-x-0.5'}`} />
     </button>
