@@ -41,13 +41,25 @@ duration_sec, source_lang, target_lang, voice, cost_micro, estimate_micro, error
 files: { audio: bool, video: bool } }, cues?: [{ i, start, end, text, translated }] }`
 (cues có khi status='done'; start/end tính bằng giây, số thực).
 
-`GET /api/video/:id/export?format=srt|vtt|docx&mode=translated|bilingual` → file tải về.
+`POST /api/video/export` (body: cues, format=docx, mode, tiêu đề) → file .docx (không lưu). `POST /api/video/:id/ack` → máy chủ xoá kết quả.
 `GET /api/video/:id/audio` → .m4a thuyết minh (chỉ giọng AI). `GET /api/video/:id/media` → .mp4 đã ghép (chỉ giọng AI;
 có Range để tua). `POST /api/video/:id/cancel`, `DELETE /api/video/:id`. `GET /api/video?page=` → danh sách của người dùng.
 
-Trình duyệt lưu bản `cues` + thông tin nguồn vào IndexedDB (như tài liệu) để xem lại sau khi máy chủ đã dọn (24 giờ);
-.srt/.vtt dựng được ngay ở trình duyệt từ cues. File video gốc người dùng tải lên: trình phát dùng `URL.createObjectURL`
-của file trong phiên; xem lại sau thì chọn lại file (khớp tên + độ dài).
+### Lưu trữ: chỉ ở máy khách (yêu cầu bắt buộc của chủ sản phẩm)
+Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép lời — giống tài liệu hiện nay:
+- File tải lên / âm thanh tải từ YouTube / file trung gian chỉ nằm trong thư mục tạm của job trong lúc xử lý; xoá ngay khi
+  xử lý xong (thành công hay lỗi), trừ các file kết quả chờ trình duyệt lấy.
+- Kết quả (cues, .m4a thuyết minh, .mp4 đã ghép) chờ trình duyệt tải về. Trình duyệt lưu vào IndexedDB rồi gọi
+  `POST /api/video/:id/ack` → máy chủ xoá ngay cues và file kết quả (job chỉ còn số liệu tính tiền, như tài liệu).
+  Không ai lấy thì dọn theo hạn `result_ttl_hours` hiện có (24 giờ).
+- Trình duyệt (`web/components/localVideos.js`, IndexedDB riêng theo tài khoản, như `localDocs.js`): lưu cues + thông tin
+  nguồn; lưu Blob .m4a/.mp4 nếu có; với file người dùng tải lên và giọng trình duyệt: lưu luôn Blob video gốc (người dùng
+  bật/tắt được) để xem lại không cần chọn lại file. Kiểm `navigator.storage.estimate()`; không đủ chỗ thì báo và cho tải
+  file về máy thay vì lưu. Xin `navigator.storage.persist()`.
+- Video YouTube xem bằng trình phát nhúng chính thức (không lưu video); chỉ lưu cues + id video.
+- .srt/.vtt/.docx dựng ở trình duyệt từ cues (docx: dùng lại cách JobView đang dựng Word, hoặc route export nhận cues gửi
+  lên rồi trả file, không lưu).
+- Trang xem `/app/video/[id]` đọc từ IndexedDB trước; máy chủ chỉ là nơi lấy kết quả lần đầu.
 
 ## Quy trình worker (`web/worker/video.js`, gọi từ worker chính theo `kind`)
 1. fetch: YouTube → `yt-dlp` lấy thông tin (tiêu đề, độ dài, có phụ đề không). Có phụ đề người làm (không phải tự động)
@@ -60,7 +72,7 @@ của file trong phiên; xem lại sau thì chọn lại file (khớp tên + đ�
 4. voice (giọng AI): TTS từng câu (gộp câu liền nhau ngắn), đo độ dài; dài hơn khe thời gian thì tăng tốc (atempo ≤ 1,35)
    hoặc lấn sang khoảng trống kế tiếp; dựng track thuyết minh bằng ffmpeg (adelay + amix), tiếng gốc hạ ~ -14 dB khi có lời
    thuyết minh (sidechaincompress hoặc volume theo khoảng).
-5. mux (giọng AI): ghép mp4 = video gốc + âm thanh đã trộn + phụ đề mềm (mov_text). Lưu file tạm trong DATA_DIR, dọn sau 24 giờ.
+5. mux (giọng AI): ghép mp4 = video gốc + âm thanh đã trộn + phụ đề mềm (mov_text). Lưu file tạm trong thư mục job; xoá khi trình duyệt ack hoặc quá hạn.
 
 ## Tính tiền
 Như tài liệu: báo giá trước (ước tính theo độ dài), giữ chỗ, trừ theo usage thật vào `ledger` (micro-USD, trong `tx()`),
