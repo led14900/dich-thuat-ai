@@ -6,6 +6,7 @@
  * Mọi nguồn phát được bọc thành một "adapter" { time, paused, play, pause, seek, getVol, setVol } với thời gian tuyệt đối
  * (giây tính từ đầu video), một vòng lặp 5 lần/giây lo phụ đề, giọng đọc, đồng bộ âm thanh, hạ âm lượng và chờ phần sau.
  */
+import { MIX_KEY } from '@/components/prefKeys';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supportsSpeech, pickVoice, useHasVoice, NO_VOICE_HINT } from './voices';
 import {
@@ -51,7 +52,6 @@ const CueList = memo(function CueList({ cues, curIdx, listRef, seekRef, userScro
   );
 });
 
-const MIX_KEY = 'dichai-video-mix';
 function loadMix() {
   try {
     const m = JSON.parse(localStorage.getItem(MIX_KEY) || '{}');

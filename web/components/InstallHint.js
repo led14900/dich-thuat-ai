@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { BRAND } from './format';
 
-const KEY = 'install-hint-dismissed';
+import { INSTALL_HINT_KEY as KEY } from './prefKeys';
 const SNOOZE_DAYS = 30;
 
 /**

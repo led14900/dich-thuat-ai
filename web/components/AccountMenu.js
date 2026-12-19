@@ -64,7 +64,7 @@ export function AccountPanel({ name, email, balance, isAdmin, onPick, big = fals
   );
 }
 
-/** Nút tài khoản trên máy tính: menu thả xuống (Bản dịch đã lưu, Credit, Quản trị, Đăng xuất). */
+/** Nút tài khoản trên máy tính: menu thả xuống (Bản dịch đã lưu, Credit, Cài đặt, Quản trị, Đăng xuất). */
 export default function AccountMenu({ name, email, balance, isAdmin }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);

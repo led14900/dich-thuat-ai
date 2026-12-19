@@ -8,7 +8,7 @@ import { AccountPanel, useDismiss } from './AccountMenu';
 
 /**
  * Thanh tab dưới cùng trên điện thoại (ẩn từ md trở lên): 3 công cụ + "Tài khoản"
- * (mở bảng dưới gồm Bản dịch đã lưu, Credit, Quản trị, Đăng xuất), cùng cách gom như menu máy tính.
+ * (mở bảng dưới gồm Bản dịch đã lưu, Credit, Cài đặt, Quản trị, Đăng xuất), cùng cách gom như menu máy tính.
  */
 export default function MobileNavLinks({ name, email, balance, isAdmin }) {
   const path = usePathname() || '';
