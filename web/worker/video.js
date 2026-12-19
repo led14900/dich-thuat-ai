@@ -872,19 +872,21 @@ async function processPart(ctx, part) {
       // VieNeu đọc tiếng Anh kém: dò từ khó, gợi ý cách đọc (từ điển của người dùng thắng), cho người dùng duyệt nếu chọn.
       if (vieneu && getSetting('video_vieneu_respell') !== '0' && groups.length) {
         if (!memo.readings) {
-          let lexicon = [];
           const lx = d.prepare('SELECT lexicon_json FROM video_jobs WHERE job_id = ?').get(job.id)?.lexicon_json;
-          lexicon = V.parseLexicon(lx);
-          const r = await suggestReadings(groups, { model: prices.textModel, signal, lexicon });
-          usage.textIn += r.usage.textIn;
-          usage.textOut += r.usage.textOut;
+          const r = await suggestReadings(groups, { model: prices.textModel, signal, lexicon: V.parseLexicon(lx) });
+          memo.readingsUsage = r.usage;
           memo.readings = v.review_readings && r.fresh.length ? await waitReview(ctx, n, r.readings, stage) : r.readings;
         }
+        // cộng token gợi ý ở cả lần thử lại (usage dựng lại từ memo.usage, chưa có phần này)
+        usage.textIn += memo.readingsUsage?.textIn || 0;
+        usage.textOut += memo.readingsUsage?.textOut || 0;
         for (const g of groups) { const say = applyReadings(g.text, memo.readings); if (say !== g.text) g.say = say; }
       }
       // Giọng riêng: tạo lại giọng clone trên VieNeu ở mỗi phần (VieNeu khởi động lại thì giọng trong bộ nhớ mất).
       let voiceName = v.ai_voice;
-      if (vieneu && v.ai_voice === V.CLONE) {
+      const ttsFile = (k) => path.join(keep, `tts${k}`);
+      // chỉ gửi giọng mẫu khi còn câu chưa đọc (phần không lời hoặc lần thử lại chỉ cần ghép thì bỏ qua)
+      if (vieneu && v.ai_voice === V.CLONE && groups.some((g, k) => !fs.existsSync(ttsFile(k)))) {
         const ref = V.voiceRefPath(job.id);
         if (!fs.existsSync(ref)) throw safeError('Không còn đoạn giọng mẫu trên máy chủ. Hãy tạo lại video với đoạn ghi âm mới.');
         ctx.cloneName ||= `dichai-${job.id}-${require('crypto').randomBytes(5).toString('hex')}`;
@@ -896,7 +898,7 @@ async function processPart(ctx, part) {
       let spoken = 0;
       stageProgress(0, groups.length);
       const files = await pool(groups, vieneu ? 1 : TTS_CONCURRENCY, async (g, k) => {
-        const f = path.join(keep, `tts${k}`);
+        const f = ttsFile(k);
         if (fs.existsSync(f)) { stageProgress(++spoken, groups.length); return f; } // đã đọc ở lần thử trước
         const buf = await withRetry(() => (vieneu
           ? vieneuSpeech(g.say || g.text, { voice: voiceName, signal })
@@ -908,10 +910,14 @@ async function processPart(ctx, part) {
       });
       const pcm1 = [];
       for (let k = 0; k < files.length; k++) {
-        const pcm = await decodePcm(files[k], 1, tmp, signal);
+        let pcm;
+        try { pcm = await decodePcm(files[k], 1, tmp, signal); } catch (err) {
+          if (!signal?.aborted) fs.rmSync(files[k], { force: true }); // file hỏng: lần thử lại đọc lại câu này
+          throw err;
+        }
         pcm1.push(pcm);
         durations.push(pcm.length / SAMPLE_RATE);
-        usage.ttsIn += Math.ceil(groups[k].text.length / 3);
+        usage.ttsIn += Math.ceil((groups[k].say || groups[k].text).length / 3);
         usage.ttsOut += Math.ceil(durations[k] * prices.audioTokensPerSec);
       }
       const placed = placeVoice(groups, durations, partDur);
@@ -929,24 +935,24 @@ async function processPart(ctx, part) {
       const voiceWav = path.join(tmp, 'voice.wav');
       fs.writeFileSync(voiceWav, wavBuffer(track));
       const ranges = duckRanges(placed);
-      const vol = ranges.length
-        ? `volume='if(${ranges.map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`).join('+')},${DUCK},1)':eval=frame`
+      // Có nhạc nền đã tách: không còn giọng gốc nên chỉ hạ nhẹ nhạc khi đang đọc. Không tách: hạ mạnh tiếng gốc.
+      const duck = stems ? SEP_DUCK : DUCK;
+      const bgVol = ranges.length
+        ? `volume='if(${ranges.map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`).join('+')},${duck},1)':eval=frame`
         : 'volume=1';
       const outA = path.join(tmp, 'mix.m4a');
-      // Có nhạc nền đã tách: không còn giọng gốc nên chỉ hạ nhẹ nhạc khi đang đọc. Không tách: hạ mạnh tiếng gốc.
-      const bgVol = stems
-        ? (ranges.length ? `volume='if(${ranges.map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`).join('+')},${SEP_DUCK},1)':eval=frame` : 'volume=1')
-        : vol;
       const bgIn = stems ? ['-i', stems.background] : ['-ss', String(start), '-t', String(partDur), '-i', ctx.media];
+      const dur = String(partDur);
+      // Nền ngắn hơn phần thì đệm im lặng (không cắt lời cuối); chặn đỉnh để giọng + nền không vỡ tiếng.
       await ff([...bgIn, '-i', voiceWav, '-filter_complex',
-        `[0:a]aresample=48000,${bgVol}[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0[m]`,
-        '-map', '[m]', '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outA], { signal });
+        `[0:a:0]aresample=48000,${bgVol},apad[o];[1:a]aresample=48000,volume=1.6[s];[o][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=0[m]`,
+        '-map', '[m]', '-t', dur, '-ac', '2', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outA], { signal });
       // Hai track riêng (cùng mức như bản trộn) để trình duyệt chỉnh to nhỏ nhạc nền và giọng thuyết minh.
       const outVoice = path.join(tmp, 'voice.m4a');
       const outBg = path.join(tmp, 'bg.m4a');
-      await ff(['-i', voiceWav, '-af', 'aresample=48000,volume=1.6', '-ac', '1', '-c:a', 'aac', '-b:a', '64k',
+      await ff(['-i', voiceWav, '-af', 'aresample=48000,volume=1.6', '-t', dur, '-ac', '1', '-c:a', 'aac', '-b:a', '64k',
         '-movflags', '+faststart', outVoice], { signal });
-      await ff([...bgIn, '-af', `aresample=48000,${bgVol}`, '-t', String(partDur), '-ac', '2', '-c:a', 'aac', '-b:a', '96k',
+      await ff([...bgIn, '-map', '0:a:0', '-vn', '-sn', '-dn', '-af', `aresample=48000,${bgVol},apad`, '-t', dur, '-ac', '2', '-c:a', 'aac', '-b:a', '96k',
         '-movflags', '+faststart', outBg], { signal });
 
       if (ctx.hasVideo) {
@@ -964,7 +970,7 @@ async function processPart(ctx, part) {
         }
         await ff(['-ss', String(start), '-t', String(partDur), '-i', ctx.media, '-i', outA, ...subIn,
           '-map', '0:v:0', '-map', '1:a:0', ...subMap, '-t', String(partDur),
-          '-vf', "scale=-2:'min(720,ih)'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
+          '-vf', "scale=-2:'max(2,trunc(min(720,ih)/2)*2)'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
           '-threads', String(FFMPEG_THREADS), '-c:a', 'copy', '-movflags', '+faststart', outV], { signal, timeout: 3 * 60 * 60_000 });
         fs.renameSync(outV, V.partPath(job.id, n, 'video'));
         hasVid = 1;
@@ -977,12 +983,12 @@ async function processPart(ctx, part) {
 
     // tính tiền + lưu kết quả phần (một transaction; ref duy nhất: chạy lại không trừ hai lần)
     const cost = V.usageCost(usage, prices);
-    tx((t) => {
+    const committed = tx((t) => {
       const r = t.prepare(
         `UPDATE video_parts SET status = 'done', done_at = datetime('now'), stage = NULL, cues_json = ?, has_audio = ?, has_video = ?, has_stems = ?, cost_micro = ?
          WHERE job_id = ? AND n = ? AND status = 'running'`
       ).run(JSON.stringify(cues), hasAudio, hasVid, hasAudio, cost, job.id, n);
-      if (Number(r.changes) !== 1) return;
+      if (Number(r.changes) !== 1) return false;
       t.prepare('UPDATE jobs SET units_done = units_done + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, cost_micro = cost_micro + ? WHERE id = ?')
         .run(usage.transcribeIn + usage.textIn + usage.ttsIn, usage.transcribeOut + usage.textOut + usage.ttsOut, cost, job.id);
       const ref = `video:${job.id}:${n}`;
@@ -993,11 +999,17 @@ async function processPart(ctx, part) {
             + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt - VieNeu' : ', giọng AI') : ''}`,
         });
       }
+      return true;
     });
+    // Phần đã bị huỷ/khoá trong lúc xử lý: không để file kết quả mồ côi trên máy chủ.
+    if (!committed) for (const kind of ['video', 'audio', 'voice', 'bg']) fs.rmSync(V.partPath(job.id, n, kind), { force: true });
     ok = true;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    if (ok) { fs.rmSync(keep, { recursive: true, force: true }); ctx.memo.delete(n); }
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (err) { console.error(`[video] dọn ${tmp}:`, err.code || err.message); }
+    if (ok) {
+      ctx.memo.delete(n);
+      try { fs.rmSync(keep, { recursive: true, force: true }); } catch (err) { console.error(`[video] dọn ${keep}:`, err.code || err.message); }
+    }
   }
 }
 
