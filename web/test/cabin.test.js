@@ -1331,6 +1331,14 @@ test('giọng đọc phụ đề: tách câu, bỏ phần chờ quá lâu, đọ
   const long = 'Chúng tôi sẽ giao hàng trước ngày 15, sau đó bên mua thanh toán phần còn lại trong vòng ba mươi ngày kể từ ngày nhận hàng, theo đúng điều khoản đã ký.';
   assert.ok(splitSpeech(long).length >= 2);
   assert.ok(splitSpeech(long).every(p => p.length <= 120));
+  // Vế dài không có dấu phẩy vẫn được chia nhỏ; không tách đôi số "3,5" hay giờ "12:30".
+  assert.ok(splitSpeech('từ '.repeat(100)).every(p => p.length <= 120));
+  const nums = splitSpeech('x'.repeat(117) + ' 3,5 triệu, lúc 12:30 nhé.');
+  assert.ok(nums.some(p => p.includes('3,5 triệu')) && nums.some(p => p.includes('12:30')), JSON.stringify(nums));
+  // Giọng đọc kẹt: hàng chờ không phình mãi.
+  const jam = createSpeechQueue();
+  for (let i = 0; i < 200; i++) jam.push(`Câu số ${i}.`, i * 10);
+  assert.ok(jam.size() <= 40);
   const q = createSpeechQueue({ maxLag: 6000 });
   q.push('Câu một.', 0);
   q.push('Câu hai đã chờ khá lâu rồi.', 3000);

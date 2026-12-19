@@ -7,7 +7,7 @@
  * (trước đây tới 15–30 giây). Ở đây giọng đọc giữ trễ có giới hạn:
  * - bản dịch dài được tách theo câu/vế để có thể bỏ bớt từng phần nhỏ;
  * - càng nhiều chữ chờ (hoặc chữ chờ càng lâu) thì đọc càng nhanh, tối đa MAX_RATE;
- * - phần chờ quá MAX_LAG thì bỏ qua (vẫn hiện trên phụ đề), luôn giữ phần mới nhất.
+ * - phần chờ quá lâu thì bỏ qua (vẫn hiện trên phụ đề), xem speechQueue.js.
  */
 import { createSpeechQueue } from './speechQueue';
 import { supportsSpeech, pickVoice } from '@/components/video/voices';
@@ -24,7 +24,7 @@ const SPEECH_LANG = {
 export const cabinSpeechLang = (targetLang) => SPEECH_LANG[targetLang] || targetLang || 'en-US';
 
 /**
- * @param onLag (ms) => void: báo độ trễ của mỗi phần lúc bắt đầu đọc (từ lúc bản dịch về tới lúc đọc)
+ * @param onLag (ms) => void: báo độ trễ của mỗi phần khi giọng bắt đầu đọc (từ lúc bản dịch về tới lúc đọc)
  */
 export function createSpeechPlayer({ targetLang, enabled = true, onLag } = {}) {
   const synth = supportsSpeech() ? window.speechSynthesis : null;
@@ -35,11 +35,12 @@ export function createSpeechPlayer({ targetLang, enabled = true, onLag } = {}) {
 
   function next() {
     if (!synth || !isEnabled || current) return;
+    const voice = pickVoice(lang);
+    // Máy không có giọng của ngôn ngữ đích: trình duyệt sẽ đọc bằng giọng mặc định (thường tiếng Anh). Bỏ cả hàng chờ.
+    if (!voice && synth.getVoices().length) { queue.clear(); return; }
     const item = queue.take(Date.now());
     if (!item) return;
-    const voice = pickVoice(lang);
-    // Máy không có giọng của ngôn ngữ đích: trình duyệt sẽ đọc bằng giọng mặc định (thường tiếng Anh). Bỏ qua.
-    if (!voice && synth.getVoices().length) return next();
+    const receivedAt = Date.now() - item.lag;
     const utterance = new SpeechSynthesisUtterance(item.text);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || lang;
@@ -51,9 +52,13 @@ export function createSpeechPlayer({ targetLang, enabled = true, onLag } = {}) {
     };
     utterance.onend = done;
     utterance.onerror = done;
+    // Độ trễ tính tới lúc giọng thực sự bắt đầu đọc.
+    utterance.onstart = () => {
+      if (current !== utterance) return;
+      try { onLag?.(Date.now() - receivedAt); } catch {}
+    };
     current = utterance;
-    try { onLag?.(item.lag); } catch {}
-    try { synth.speak(utterance); } catch { current = null; }
+    try { synth.speak(utterance); } catch { setTimeout(done, 0); }
   }
 
   function speak(text) {

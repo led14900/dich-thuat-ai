@@ -89,16 +89,15 @@ const PRODUCTS = [
   {
     key: 'video', title: 'Thuyết minh video', tag: 'YouTube · File video', art: VideoArt, path: '/app/video', cta: 'Thử thuyết minh video', fresh: true,
     desc: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và đọc thuyết minh.',
-    points: ['Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn', 'Video dài làm từng phần, xem ngay khi phần đầu xong', 'Tải phụ đề .srt/.vtt, Word, video đã ghép tiếng'],
   },
 ];
 
 /** Điểm nổi bật của thẻ video theo tính năng máy chủ đang bật (không hứa tính năng đang tắt). */
 function videoPoints({ separation, vieneu, clone }) {
   return [
-    vieneu ? 'Giọng Việt - VieNeu, bạn duyệt cách đọc từ tiếng Anh trước khi đọc' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
-    ...(vieneu && clone ? ['Đọc bằng chính giọng của bạn: chỉ cần ghi âm 8 giây'] : []),
-    separation ? 'Tách nhạc nền, tự kéo to nhỏ nhạc và giọng thuyết minh khi xem' : 'Tự kéo to nhỏ tiếng gốc và giọng thuyết minh khi xem',
+    vieneu ? 'Giọng Việt - VieNeu, bạn duyệt cách phát âm từ tiếng Anh trước' : 'Giọng trình duyệt miễn phí hoặc giọng AI ghép sẵn',
+    ...(vieneu && clone ? ['Đọc bằng giọng của bạn: ghi âm 8 giây và xác nhận'] : []),
+    separation ? 'Tách nhạc nền, chỉnh riêng âm lượng nhạc và lời thuyết minh' : 'Chỉnh riêng âm lượng tiếng gốc và lời thuyết minh',
     'Video dài làm từng phần, xem ngay khi phần đầu xong',
     'Tải phụ đề .srt/.vtt, Word, video đã ghép tiếng',
   ];
@@ -111,7 +110,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
       <div className="wrap relative py-14 sm:py-20">
         <h2 className="reveal text-center text-3xl font-bold">Ba công cụ dịch, một tài khoản<span className="h-bar" /></h2>
         <p className="reveal mx-auto mt-4 max-w-2xl text-center text-muted">
-          Dùng chung số dư credit. Tài liệu, giọng nói và video của bạn chỉ lưu trên trình duyệt, máy chủ không giữ lại.
+          Dùng chung số dư credit. Kết quả của bạn được lưu trên trình duyệt; máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá.
         </p>
         <div className="mt-10 grid gap-5 lg:grid-cols-3">
           {PRODUCTS.map((p, k) => {
@@ -125,7 +124,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>
                 <p className="mt-2 text-sm text-muted">{p.desc}</p>
                 <ul className="mt-4 space-y-2 text-sm">
-                  {(p.key === 'video' ? videoPoints({ separation, vieneu, clone }) : p.points).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
+                  {(p.points || videoPoints({ separation, vieneu, clone })).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
                 </ul>
                 <div className="mt-auto pt-6">
                   <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>

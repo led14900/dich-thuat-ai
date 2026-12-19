@@ -34,15 +34,16 @@ export function num(n) {
   return Number(n || 0).toLocaleString('vi-VN');
 }
 
-/** Giờ SQLite "2025-01-02 03:04:05" là UTC; chuỗi ISO đã có múi giờ thì giữ nguyên. */
 /** Dung lượng file: 0 KB, 1 KB (dưới 1 KB vẫn là 1 KB), 12,3 MB, 1,25 GB. */
-export function sizeLabel(b) {
-  if (!b) return '0 KB';
+export function sizeLabel(v) {
+  const b = Number(v);
+  if (!Number.isFinite(b) || b <= 0) return '0 KB';
   if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024)).toLocaleString('vi-VN')} KB`;
   if (b < 1024 ** 3) return `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`;
   return `${(b / 1024 ** 3).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} GB`;
 }
 
+/** Giờ SQLite "2025-01-02 03:04:05" là UTC; chuỗi ISO đã có múi giờ thì giữ nguyên. */
 export function parseUtc(s) {
   if (!s) return NaN;
   s = String(s);
