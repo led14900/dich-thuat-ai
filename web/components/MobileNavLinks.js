@@ -23,7 +23,7 @@ export default function MobileNavLinks({ isAdmin }) {
     ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
     ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),
   ];
-  const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
+  const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
   // Nút Thoát nằm ở góc ngón cái dễ chạm nhầm: hỏi lại trước khi đăng xuất.
   const logout = () => { if (confirm('Đăng xuất khỏi tài khoản?')) signOut({ callbackUrl: '/' }); };
   return (
