@@ -284,7 +284,7 @@ function validateOptions(o) {
   let engine = null;
   let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) ? String(o.aiVoice) : 'Kore';
   if (voice === 'vieneu') {
-    if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
+    if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt tự nhiên VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
     voice = 'ai';
     engine = 'vieneu';
     aiVoice = VIENEU_VOICES.includes(String(o.vieneuVoice || o.aiVoice)) ? String(o.vieneuVoice || o.aiVoice) : VIENEU_VOICES[0];
@@ -607,7 +607,7 @@ async function createVideoJob(user, input, opts) {
   precheckCreate(user);
   const o = validateOptions(opts);
   if (o.separate && !separationAvailable()) throw new VideoError('Máy chủ chưa bật tách nhạc nền. Hãy bỏ chọn rồi thử lại.');
-  if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt VieNeu. Hãy chọn giọng khác rồi thử lại.');
+  if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt tự nhiên VieNeu. Hãy chọn giọng khác rồi thử lại.');
   const s = videoSettings();
   const prices = currentPrices();
 

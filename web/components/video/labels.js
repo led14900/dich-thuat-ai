@@ -40,7 +40,7 @@ export const VIENEU_VOICES = [
 
 export const VOICE_LABEL = { none: 'Chỉ phụ đề', browser: 'Giọng trình duyệt', ai: 'Giọng AI' };
 /** Nhãn giọng của một video (giọng AI đọc bằng VieNeu ghi riêng). */
-export const voiceLabel = (v) => (v?.voice === 'ai' && v?.tts_engine === 'vieneu' ? 'Giọng Việt VieNeu' : VOICE_LABEL[v?.voice] || 'Chỉ phụ đề');
+export const voiceLabel = (v) => (v?.voice === 'ai' && v?.tts_engine === 'vieneu' ? 'Giọng Việt tự nhiên VieNeu' : VOICE_LABEL[v?.voice] || 'Chỉ phụ đề');
 
 /** Ngôn ngữ nguồn (mã gửi cho bước chép lời). */
 export const SOURCE_LANGS = [

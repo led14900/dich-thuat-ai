@@ -836,7 +836,7 @@ async function processPart(ctx, part) {
         _applyLedger(t, {
           userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId: job.id, allowNegative: true, ref,
           note: `Video #${job.id}, phần ${n + 1}: ${Math.round(partDur)} giây`
-            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt VieNeu' : ', giọng AI') : ''}`,
+            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt tự nhiên VieNeu' : ', giọng AI') : ''}`,
         });
       }
     });

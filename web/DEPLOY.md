@@ -160,7 +160,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
   `VIDEO_FFMPEG_THREADS` (số luồng CPU cho ffmpeg và Demucs, mặc định một nửa số nhân).
 - **Chỉnh âm lượng khi xem**: mỗi phần giọng AI có thêm `p<n>.voice.m4a` (chỉ giọng thuyết minh) và `p<n>.bg.m4a`
   (nhạc nền/tiếng gốc), trình duyệt tự trộn theo hai thanh kéo. Xoá khi trình duyệt ack như các file khác.
-- **Giọng Việt VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt VieNeu" khi dịch sang tiếng Việt,
+- **Giọng Việt tự nhiên VieNeu** (VieNeu-TTS v3 Turbo, Apache 2.0): khách chọn "Giọng Việt tự nhiên VieNeu" khi dịch sang tiếng Việt,
   tính credit giọng như Giọng AI (Gemini), cộng một lượt AI phiên âm từ tiếng Anh. Chạy **một** dịch vụ API VieNeu trên
   máy chủ, mọi ứng dụng dùng chung:
   - Đã cài VieNeu trên Windows (tiết kiệm đĩa nhất, không thêm image): trong thư mục VieNeu-TTS chạy

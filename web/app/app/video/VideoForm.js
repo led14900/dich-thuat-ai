@@ -64,7 +64,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
   const drm = tab === 'youtube' && isDrmUrl(url);
   const set = (k) => (e) => setOpts((o) => ({ ...o, [k]: e.target.value }));
   const tooLong = duration && maxMinutes > 0 && duration > maxMinutes * 60;
-  // Giọng Việt VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
+  // Giọng Việt tự nhiên VieNeu: chỉ khi máy chủ bật và dịch sang tiếng Việt.
   const vieneuOk = vieneu && opts.targetLang === 'Vietnamese';
   const voiceList = VOICES.filter(([v]) => v !== 'vieneu' || vieneuOk);
   useEffect(() => { if (opts.voice === 'vieneu' && !vieneuOk) setOpts((o) => ({ ...o, voice: 'ai' })); }, [opts.voice, vieneuOk]);

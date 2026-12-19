@@ -147,7 +147,7 @@ Giới hạn: độ dài tối đa (setting `video_max_minutes`, mặc định 1
   `dichai-video-mix`. iPhone không cho đặt volume thẻ audio: lần đầu kéo thì chuyển sang Web Audio (GainNode).
 - Bản ghi cũ không có hai track: phát như trước (bản đã trộn), không hiện thanh kéo.
 
-## Giọng Việt VieNeu (bổ sung)
+## Giọng Việt tự nhiên VieNeu (bổ sung)
 
 - Form gửi `voice=vieneu` + `vieneuVoice` (chỉ khi dịch sang tiếng Việt và `vieneuAvailable()`: setting `video_vieneu` ≠ 0 và có
   `VIENEU_URL`). Máy chủ lưu `voice='ai'`, `tts_engine='vieneu'`, `ai_voice` = tên giọng VieNeu; mọi luồng ghép, tách nhạc,

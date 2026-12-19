@@ -393,7 +393,7 @@ test('VieNeu: chỉ tiếng Việt; cần VIENEU_URL; nhận ra từ cần phiê
     assert.strictEqual(W.needsRespell(t), true, t);
 });
 
-test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiếng Anh, tính tiền giọng như Giọng AI', media, async () => {
+test('worker: giọng Việt tự nhiên VieNeu đọc lần lượt, phiên âm từ tiếng Anh, tính tiền giọng như Giọng AI', media, async () => {
   process.env.FAKE_YT_DURATION = '20';
   const base = process.env.AI_BASE_URL;
   const count = async () => (await fetch(base.replace(/\/v1$/, '') + '/__count')).json();
@@ -417,7 +417,7 @@ test('worker: giọng Việt VieNeu đọc lần lượt, phiên âm từ tiến
     const after = await count();
     assert.ok((after['/v1/audio/speech'] || 0) > (before['/v1/audio/speech'] || 0));
     const note = getDb().prepare('SELECT note FROM ledger WHERE ref = ?').get(`video:${r.jobId}:0`).note;
-    assert.match(note, /giọng Việt VieNeu/);
+    assert.match(note, /giọng Việt tự nhiên VieNeu/);
     assert.doesNotMatch(note, /giọng AI/);
     const job = getDb().prepare('SELECT output_tokens FROM jobs WHERE id = ?').get(r.jobId);
     assert.ok(job.output_tokens > 0);

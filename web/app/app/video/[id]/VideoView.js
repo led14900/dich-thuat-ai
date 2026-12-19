@@ -248,7 +248,7 @@ export default function VideoView({ id, userId, langLabels }) {
   const target = langLabels[view.target_lang] || view.target_lang;
   const from = view.source_lang === 'auto' || !view.source_lang ? 'Tự nhận diện' : SOURCE_LANG_LABEL[view.source_lang] || view.source_lang;
   const stageIdx = STAGES.findIndex(([k]) => k === job?.stage);
-  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
+  const stages = STAGES.map(([k, l]) => [k, k === 'voice' && voiceLabel(job || view) === 'Giọng Việt tự nhiên VieNeu' ? 'Đọc giọng Việt' : l]).filter(([k]) => (view.voice === 'ai' || (k !== 'voice' && k !== 'mux')) && (k !== 'separate' || (view.voice === 'ai' && (job?.separate ?? view.separate))));
   const headline = status === 'queued' ? 'Đang xếp hàng, sắp bắt đầu…'
     : sum.total > 1 && sum.running.length
       ? `Phần ${sum.running[0] + 1}/${sum.total} · ${STAGE_LABEL[job?.stage] || 'đang xử lý'}`
