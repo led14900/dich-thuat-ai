@@ -283,6 +283,8 @@ function normalizeSourceLang(v) {
 
 /** Dọn danh sách cách đọc [{term, say}] (từ điển của người dùng, gợi ý của model): bỏ mục rỗng/quá dài, trùng giữ mục đầu. */
 const LEXICON_MAX = 500;
+/** Khoá so khớp: chữ viết tắt toàn chữ hoa (AI, CEO) phân biệt hoa thường để không đụng từ Việt (ai, có); từ khác thì không. */
+const readingKey = (term) => (/\p{Lu}/u.test(term) && !/\p{Ll}/u.test(term) ? term : term.toLowerCase());
 function cleanReadings(list, max = LEXICON_MAX) {
   const out = [];
   const seen = new Set();
@@ -290,7 +292,7 @@ function cleanReadings(list, max = LEXICON_MAX) {
     const term = String(x?.term ?? '').replace(/\s+/g, ' ').trim();
     const say = String(x?.say ?? '').replace(/\s+/g, ' ').trim();
     if (!term || !say || term.length > 60 || say.length > 120 || term === say) continue;
-    const key = term.toLowerCase();
+    const key = readingKey(term);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ term, say });
@@ -1085,6 +1087,6 @@ module.exports = {
   videoSettings, currentPrices, usageCost, estimateVideoMicro, normalizeSourceLang, validateOptions,
   buildCues, cuesFromSegments, parseJson3, parseVtt, planParts, cueGaps,
   readMultipart, precheckCreate, createVideoJob, estimate, getVideoJob, getVideoJobForUser, jobView, listVideos, partsOf,
-  cleanReadings, parseLexicon, LEXICON_MAX, submitReadings,
+  cleanReadings, readingKey, parseLexicon, LEXICON_MAX, submitReadings,
   ackPart, ackAll, fileResponse, mediaResponse, exportDocx, uploadTmpDir, partPath, maybePurgeAll,
 };

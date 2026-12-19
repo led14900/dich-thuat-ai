@@ -130,6 +130,7 @@ test('đọc kết quả dịch đánh số; giá chép lời ~0,43 USD/giờ; b
   assert.deepStrictEqual([...m], [[1, 'Một'], [2, 'Hai tiếp']]);
   // Dạng model hay trả thêm: in đậm, ngoặc vuông, gạch ngang.
   assert.deepStrictEqual([...W.parseNumbered('**1.** Một\n[2] Hai\n3 - Ba', 3)], [[1, 'Một'], [2, 'Hai'], [3, 'Ba']]);
+  assert.deepStrictEqual([...W.parseNumbered('1. Tỉ lệ là\n3.14 lần\n2. Hai\n3. Ba', 3)], [[1, 'Tỉ lệ là 3.14 lần'], [2, 'Hai'], [3, 'Ba']]);
   const prices = { text: { in: 0.3, out: 2.5 }, transcribe: { in: 2.5, out: 15 }, tts: { in: 0.5, out: 10 }, audioTokensPerSec: 25, markup: 1 };
   // 1 giờ: 90.000 token âm thanh × 2,5 + 14.400 token chữ × 15 = 225.000 + 216.000 micro.
   assert.strictEqual(V.usageCost({ transcribeIn: 90000, transcribeOut: 14400 }, prices), 441000);
@@ -465,7 +466,10 @@ test('cách đọc: tách "từ => cách đọc", thay nguyên từ, từ điể
     [{ term: 'Google', say: 'gu gồ' }, { term: 'AI', say: 'ây ai' }, { term: 'CEO', say: 'xi i âu' }]);
   const r = [{ term: 'AI', say: 'ây ai' }, { term: 'Google AI', say: 'gu gồ ây ai' }, { term: '50%', say: 'năm mươi phần trăm' }];
   assert.strictEqual(W.applyReadings('Google AI và ai đó, tăng 50%. MAIL không đổi', r),
-    'gu gồ ây ai và ây ai đó, tăng năm mươi phần trăm. MAIL không đổi');
+    'gu gồ ây ai và ai đó, tăng năm mươi phần trăm. MAIL không đổi'); // "AI" viết tắt không đụng chữ "ai" tiếng Việt
+  assert.strictEqual(W.applyReadings('Tăng 50%, giá $20.', [{ term: '%', say: 'phần trăm' }, { term: '$', say: 'đô la' }]), 'Tăng 50 phần trăm, giá đô la 20.');
+  assert.deepStrictEqual(W.parseReadings('2.4GHz => hai phẩy bốn ghi ga héc'), [{ term: '2.4GHz', say: 'hai phẩy bốn ghi ga héc' }]);
+  assert.strictEqual(W.needsRespell('CẢM ƠN CÁC BẠN'), false);
   assert.strictEqual(W.applyReadings('Chữ Việt: Ánh AIs', r), 'Chữ Việt: Ánh AIs');
   const o = V.validateOptions({ voice: 'vieneu', targetLang: 'Vietnamese', reviewReadings: 'true',
     lexicon: JSON.stringify([{ term: ' iPhone ', say: 'ai phôn' }, { term: 'iphone', say: 'trùng' }, { term: '', say: 'x' }, { term: 'x'.repeat(80), say: 'y' }]) });

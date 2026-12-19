@@ -118,8 +118,12 @@ async function chat({ model, messages, signal }) {
       continue;
     }
     if (res.status === 400 && effort && attempt < 2 && /reasoning|effort/i.test(raw)) { effortOff.add(model); continue; }
-    if ((res.status === 429 || res.status >= 500) && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
-    if (!res.ok) throw httpError('chat', res.status, raw);
+    if (!res.ok) {
+      const e = httpError('chat', res.status, raw);
+      // Hết ngân sách/hạn mức: dừng ngay, thử lại cũng vô ích.
+      if (e.retry && !e.fatal && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+      throw e;
+    }
     const j = JSON.parse(raw.trim());
     if (j.error) throw httpError('chat', 502, JSON.stringify(j.error));
     const msg = j.choices?.[0]?.message;
@@ -163,6 +167,7 @@ async function vieneuSpeech(text, { voice, signal }) {
     });
   } catch (e) {
     if (signal?.aborted) throw e;
+    if (e?.name === 'TimeoutError') throw safeError('Máy đọc giọng Việt (VieNeu) phản hồi quá lâu. Bạn hãy thử lại sau.', { cause: e });
     throw safeError('Máy đọc giọng Việt (VieNeu) đang không chạy. Bạn hãy thử lại sau hoặc chọn Giọng AI.', { cause: e });
   }
   if (!res.ok) {
@@ -191,6 +196,7 @@ async function vieneuEnroll(name, file, { signal }) {
     });
   } catch (e) {
     if (signal?.aborted) throw e;
+    if (e?.name === 'TimeoutError') throw safeError('Máy đọc giọng Việt (VieNeu) phản hồi quá lâu. Bạn hãy thử lại sau.', { cause: e });
     throw safeError('Máy đọc giọng Việt (VieNeu) đang không chạy. Bạn hãy thử lại sau hoặc chọn Giọng AI.', { cause: e });
   }
   if (res.status === 400) {
@@ -211,7 +217,7 @@ function needsRespell(text) {
     if (!raw) continue;
     if (/[%&@#$€£+=/\\*]/.test(raw) || (/\d/.test(raw) && /[^\d.,]/.test(raw))) return true;
     if (/^\d+$/.test(raw)) continue;
-    if (/^[A-ZĐ]{2,}$/.test(raw.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return true; // viết tắt
+    if (/^[A-Z]{2,}$/.test(raw)) return true; // viết tắt (chữ hoa không dấu; "CẢM ƠN" không tính)
     const w = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
     if (/[fjwz]/.test(w) || !VI_SYLLABLE.test(w)) return true;
   }
@@ -233,22 +239,33 @@ function readingsPrompt() {
 function parseReadings(text) {
   const list = [];
   for (const line of String(text).replace(/\r/g, '').split('\n')) {
-    const m = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').match(/^["“']?(.+?)["”']?\s*(?:=>|->|→)\s*["“']?(.+?)["”']?\s*$/);
+    const m = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').match(/^["“']?(.+?)["”']?\s*(?:=>|->|→)\s*["“']?(.+?)["”']?\s*$/);
     if (m) list.push({ term: m[1], say: m[2] });
   }
   return cleanReadings(list);
 }
 
-const { cleanReadings } = V;
+const { cleanReadings, readingKey } = V;
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Thay các từ trong danh sách bằng cách đọc (một lượt, từ dài trước, chỉ khớp nguyên từ, không phân biệt hoa thường). */
 function applyReadings(text, readings) {
   if (!readings?.length) return text;
-  const map = new Map(readings.map(r => [r.term.toLowerCase(), r.say]));
-  const terms = [...map.keys()].sort((a, b) => b.length - a.length).map(escRe);
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
-  return String(text).replace(re, (m) => map.get(m.toLowerCase()) ?? m);
+  const map = new Map(readings.map(r => [readingKey(r.term), r.say]));
+  // Chỉ chặn chữ/số dính liền ở phía term bắt đầu/kết thúc bằng chữ/số: "%" vẫn khớp trong "50%", "$" trong "$20".
+  const LN = /[\p{L}\p{N}]/u;
+  const alt = [...map.keys()].sort((a, b) => b.length - a.length).map(t =>
+    `${LN.test(t[0]) ? '(?<![\\p{L}\\p{N}])' : ''}${escRe(t)}${LN.test(t.at(-1)) ? '(?![\\p{L}\\p{N}])' : ''}`);
+  const re = new RegExp(alt.join('|'), 'giu');
+  // Khớp không phân biệt hoa thường, rồi tra đúng khoá: "AI" chỉ thay "AI", không thay "ai".
+  return String(text).replace(re, (m, off, str) => {
+    const say = map.get(m) ?? map.get(m.toLowerCase());
+    if (say == null) return m;
+    // "50%" → "50 phần trăm": thêm khoảng trắng nếu cách đọc dính vào chữ/số bên cạnh.
+    const before = off > 0 && LN.test(str[off - 1]) && LN.test(say[0]) ? ' ' : '';
+    const after = LN.test(str[off + m.length] || '') && LN.test(say.at(-1)) ? ' ' : '';
+    return before + say + after;
+  });
 }
 
 /** Từ điển của người dùng có từ nào xuất hiện trong câu. */
@@ -264,7 +281,7 @@ function usedTerms(lexicon, texts) {
 async function suggestReadings(groups, { model, signal, lexicon = [] }) {
   const usage = { textIn: 0, textOut: 0 };
   const texts = groups.map(g => g.text);
-  const lexKeys = new Set(lexicon.map(r => r.term.toLowerCase()));
+  const lexKeys = new Set(lexicon.map(r => readingKey(r.term)));
   // Câu đã được từ điển phủ hết thì khỏi hỏi model.
   const todo = texts.filter(t => needsRespell(applyReadings(t, lexicon)));
   const found = [];
@@ -279,7 +296,9 @@ async function suggestReadings(groups, { model, signal, lexicon = [] }) {
       usage.textOut += r.outputTokens;
       for (const x of parseReadings(r.text)) {
         // Chỉ nhận từ có thật trong câu và chưa có trong từ điển.
-        if (!lexKeys.has(x.term.toLowerCase()) && lines.some(t => applyReadings(t, [x]) !== t)) found.push(x);
+        // Bỏ gợi ý chứa từ đã có trong từ điển ("Google Maps" khi từ điển có "Google"): cách đọc của bạn luôn thắng.
+        if (lexKeys.has(readingKey(x.term)) || applyReadings(x.term, lexicon) !== x.term) continue;
+        if (lines.some(t => applyReadings(t, [x]) !== t)) found.push(x);
       }
     } catch (e) {
       if (signal?.aborted || e.fatal) throw e;
@@ -322,7 +341,8 @@ function parseNumbered(text, count) {
   let last = null;
   for (const line of String(text).replace(/\r/g, '').split('\n')) {
     // "1. …", "1) …", "1: …", cả dạng model hay thêm: "**1.** …", "[1] …", "1 - …".
-    const m = line.match(/^\s*(?:\*\*|\[)?\s*(\d{1,4})\s*(?:\*\*)?\s*(?:[.):：\]]|\s-)\s*(?:\*\*)?\s?(.*)$/);
+    // Không nhận "3.14 …" hay "10:30 …" (số thập phân, giờ) là số thứ tự.
+    const m = line.match(/^\s*(?:\*\*|\[)?\s*(\d{1,4})\s*(?:\*\*)?\s*(?:[.):：\]](?!\d)|\s-)\s*(?:\*\*)?\s?(.*)$/);
     if (m) {
       const k = Number(m[1]);
       if (k >= 1 && k <= count && !map.has(k)) { map.set(k, m[2].trim()); last = k; continue; }

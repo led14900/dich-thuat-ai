@@ -4,6 +4,8 @@
  * gửi kèm mỗi job. Máy chủ chỉ giữ tới khi job xong.
  */
 const MAX = 500;
+/** Khoá so khớp (trùng server/video.js readingKey): chữ viết tắt toàn chữ hoa phân biệt hoa thường. */
+export const readingKey = (t) => (/\p{Lu}/u.test(t) && !/\p{Ll}/u.test(t) ? t : t.toLowerCase());
 const key = (userId) => `dichai-lexicon-u${userId || 0}`;
 
 export function cleanLexicon(list) {
@@ -12,8 +14,8 @@ export function cleanLexicon(list) {
   for (const x of Array.isArray(list) ? list : []) {
     const term = String(x?.term ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
     const say = String(x?.say ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    if (!term || !say || term === say || seen.has(term.toLowerCase())) continue;
-    seen.add(term.toLowerCase());
+    if (!term || !say || term === say || seen.has(readingKey(term))) continue;
+    seen.add(readingKey(term));
     out.push({ term, say });
     if (out.length >= MAX) break;
   }
@@ -34,6 +36,6 @@ export function saveLexicon(userId, list) {
 export function mergeLexicon(userId, items) {
   const cur = loadLexicon(userId);
   const add = cleanLexicon(items);
-  const keys = new Set(add.map(x => x.term.toLowerCase()));
-  return saveLexicon(userId, [...add, ...cur.filter(x => !keys.has(x.term.toLowerCase()))]);
+  const keys = new Set(add.map(x => readingKey(x.term)));
+  return saveLexicon(userId, [...add, ...cur.filter(x => !keys.has(readingKey(x.term)))]);
 }

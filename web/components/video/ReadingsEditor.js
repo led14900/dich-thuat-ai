@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { readingKey } from './lexicon';
 
 /**
  * Bảng sửa cách đọc [{term, say}]: sửa ô "Đọc là", xoá dòng, thêm dòng (allowAdd).
@@ -14,7 +15,7 @@ export default function ReadingsEditor({ uid, value, onChange, allowAdd = false,
     const t = term.trim();
     const s = say.trim();
     if (!t || !s) return;
-    onChange([{ term: t, say: s }, ...value.filter(x => x.term.toLowerCase() !== t.toLowerCase())].slice(0, max));
+    onChange([{ term: t, say: s }, ...value.filter(x => readingKey(x.term) !== readingKey(t))].slice(0, max));
     setTerm('');
     setSay('');
   };
