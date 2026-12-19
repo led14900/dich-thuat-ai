@@ -5,7 +5,7 @@ import { currentUser } from '@/components/currentUser.server';
 import { price, usd, BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';
-import LiveDemo from '@/components/home/LiveDemo';
+import HeroShowcase from '@/components/home/HeroShowcase';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import ProductSuite from '@/components/home/ProductSuite';
@@ -160,7 +160,7 @@ export default async function Home() {
           </div>
           <div className="relative min-w-0">
             <div className="pointer-events-none absolute -inset-6 -z-0 rounded-[2rem] bg-gradient-to-br from-accent/15 via-transparent to-ink/10 blur-2xl" aria-hidden />
-            <div className="relative"><LiveDemo /></div>
+            <div className="relative"><HeroShowcase /></div>
           </div>
         </div>
       </section>

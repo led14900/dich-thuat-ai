@@ -62,9 +62,13 @@ const PER_CHAR = 22;   // ms mỗi ký tự (tốc độ chữ hiện ra)
 const TICK = 66;
 const HOLD = 2600;     // dừng lại sau khi dịch xong một trang
 
-export default function LiveDemo() {
+/**
+ * onDone: gọi khi dịch xong một mẫu (khung luân phiên chuyển sang công cụ khác); không có thì tự sang mẫu sau.
+ * start: mẫu bắt đầu (mỗi lần quay lại khung tài liệu hiện mẫu khác).
+ */
+export default function LiveDemo({ onDone, start = 0, frameless = false }) {
   const [order, setOrder] = useState(() => SAMPLES.map((_, k) => k)); // máy chủ và lần vẽ đầu giữ thứ tự cố định
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(start % SAMPLES.length);
   const i = order[step];
   const [n, setN] = useState(0);          // số ký tự bản dịch đã "trả về"
   const [reduce, setReduce] = useState(false);
@@ -107,9 +111,9 @@ export default function LiveDemo() {
     clearTimeout(timer.current);
     if (paused) return;
     if (n < full.length) timer.current = setTimeout(() => setN(n + Math.round(TICK / PER_CHAR) + (Math.random() < 0.3 ? 1 : 0)), n === 0 ? 900 : TICK);
-    else timer.current = setTimeout(() => { setN(0); setStep((step + 1) % SAMPLES.length); }, HOLD);
+    else timer.current = setTimeout(() => { if (onDone) { onDone(); return; } setN(0); setStep((step + 1) % SAMPLES.length); }, HOLD);
     return () => clearTimeout(timer.current);
-  }, [n, step, reduce, paused, full.length]);
+  }, [n, step, reduce, paused, full.length, onDone]);
 
   const shown = full.slice(0, n);
   const [title, ...rest] = shown.split('\n');
@@ -121,7 +125,7 @@ export default function LiveDemo() {
   const where = /\.(jpe?g|png|webp)$/i.test(s.file) ? 'Ảnh 1/1' : /\.docx$/i.test(s.file) ? `Phần ${(i % 3) + 2}/6` : `Trang ${(i % 4) + 3}/12`;
 
   return (
-    <div ref={box} className="card relative overflow-hidden shadow-xl shadow-ink/5" role="figure" aria-label="Minh hoạ dịch tài liệu">
+    <div ref={box} className={frameless ? 'relative' : 'card relative overflow-hidden shadow-xl shadow-ink/5'} role="figure" aria-label="Minh hoạ dịch tài liệu">
       <div className="flex items-center gap-1.5 border-b border-line bg-paper px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]/70" /><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]/70" />
         <span key={s.file} className="fade-up ml-2 truncate text-xs text-muted">{s.file} → {s.to} · Song ngữ 2 cột</span>
@@ -131,7 +135,7 @@ export default function LiveDemo() {
       </div>
 
       {/* Giữ 2 cột cả trên điện thoại (đây là minh hoạ song ngữ 2 cột), nhưng chữ và lề gọn hơn cho đủ chỗ. */}
-      <div className="grid grid-cols-2 divide-x divide-line text-[13px] sm:text-sm [&>*]:min-w-0">
+      <div className="grid flex-1 grid-cols-2 divide-x divide-line text-[13px] sm:text-sm [&>*]:min-w-0">
         {/* Bản gốc + tia quét */}
         <div key={'s' + i} className="fade-up relative min-h-[15rem] space-y-2 overflow-hidden p-3 [overflow-wrap:anywhere] sm:p-5">
           <span className="badge bg-ink/5 text-ink">{s.flag} · {s.lang}</span>
