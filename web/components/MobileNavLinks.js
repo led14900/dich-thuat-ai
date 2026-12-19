@@ -1,38 +1,40 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
-import { IconTranslate, IconWallet, IconShield, IconLogout, IconFile, IconVideo } from './Icons';
+import { MAIN_NAV, accountNav } from './navItems';
+import { IconUser } from './Icons';
+import { AccountPanel, useDismiss } from './AccountMenu';
 
-const IconMic = (p) => (
-  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
-    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-    <line x1="12" x2="12" y1="19" y2="22" />
-  </svg>
-);
-
-/** Thanh tab dưới cùng trên điện thoại (ẩn từ md trở lên). */
-export default function MobileNavLinks({ isAdmin }) {
-  const path = usePathname();
-  const items = [
-    ['/app', 'Dịch', IconTranslate, (p) => p === '/app' || p.startsWith('/app/jobs')],
-    ['/app/cabin', 'Cabin', IconMic, (p) => p.startsWith('/app/cabin')],
-    ['/app/video', 'Thuyết minh', IconVideo, (p) => p.startsWith('/app/video')],
-    ['/app/storage', 'Bản dịch', IconFile, (p) => p.startsWith('/app/storage')],
-    ['/app/billing', 'Credit', IconWallet, (p) => p.startsWith('/app/billing')],
-    ...(isAdmin ? [['/admin', 'Quản trị', IconShield, (p) => p.startsWith('/admin')]] : []),
-  ];
-  const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
-  // Nút Thoát nằm ở góc ngón cái dễ chạm nhầm: hỏi lại trước khi đăng xuất.
-  const logout = () => { if (confirm('Đăng xuất khỏi tài khoản?')) signOut({ callbackUrl: '/' }); };
+/**
+ * Thanh tab dưới cùng trên điện thoại (ẩn từ md trở lên): 3 công cụ + "Tài khoản"
+ * (mở bảng dưới gồm Bản dịch đã lưu, Credit, Quản trị, Đăng xuất), cùng cách gom như menu máy tính.
+ */
+export default function MobileNavLinks({ name, email, balance, isAdmin }) {
+  const path = usePathname() || '';
+  const [open, setOpen] = useState(false);
+  const sheetRef = useRef(null);
+  const btnRef = useRef(null);
+  useDismiss(open, setOpen, sheetRef, btnRef);
+  useEffect(() => { setOpen(false); }, [path]);
+  const accountOn = accountNav(isAdmin).some((i) => i.match(path));
+  const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
   return (
     <>
       <div className="safe-bottom box-content h-16 md:hidden" aria-hidden="true" />
-      <nav aria-label="Điều hướng chính" className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur md:hidden">
+      {open && <div className="fixed inset-0 z-30 bg-ink/30 md:hidden" aria-hidden="true" />}
+      {open && (
+        <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Tài khoản"
+          className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-line bg-white px-3 pb-3 pt-4 shadow-lg md:hidden">
+          <div className="mx-auto max-w-md">
+            <AccountPanel name={name} email={email} balance={balance} isAdmin={isAdmin} onPick={() => setOpen(false)} big />
+          </div>
+        </div>
+      )}
+      <nav aria-label="Điều hướng chính" className="safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-line bg-white/95 backdrop-blur md:hidden">
         <div className="mx-auto flex max-w-md">
-          {items.map(([href, label, Icon, match]) => {
-            const on = match(path);
+          {MAIN_NAV.map(({ href, label, Icon, match }) => {
+            const on = !open && match(path);
             return (
               <Link key={href} href={href} className={cls(on)} aria-current={on ? 'page' : undefined}>
                 <Icon width={22} height={22} />
@@ -40,9 +42,10 @@ export default function MobileNavLinks({ isAdmin }) {
               </Link>
             );
           })}
-          <button type="button" onClick={logout} className={cls(false)}>
-            <IconLogout width={22} height={22} />
-            Thoát
+          <button ref={btnRef} type="button" onClick={() => setOpen((v) => !v)} className={cls(open || accountOn)}
+            aria-expanded={open} aria-haspopup="dialog">
+            <IconUser width={22} height={22} />
+            Tài khoản
           </button>
         </div>
       </nav>
