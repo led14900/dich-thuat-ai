@@ -10,6 +10,7 @@ export default function sitemap() {
   return [
     { url: `${SITE}/`, lastModified: now, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE}/login`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${SITE}/long-tieng-video`, lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${SITE}/dich-cabin`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${SITE}/dich-cabin/chinh-sach-quyen-rieng-tu`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
   ];

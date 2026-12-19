@@ -3,8 +3,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { balance as fmtBalance, price, usd, MODE_LABEL, sizeLabel } from '@/components/format';
-import { IconUpload, IconFile, IconChevron, Spinner } from '@/components/Icons';
+import { IconFile, IconChevron, Spinner } from '@/components/Icons';
 import { JOBS_CHANGED } from './JobList';
+import Illustration from '@/components/Illustration';
 
 const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
@@ -193,7 +194,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
             </div>
           ) : (
             <div>
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent-dark"><IconUpload width={22} height={22} /></span>
+              <Illustration name="doc" motion="bob" sizes="180px" className="mx-auto h-auto w-24 sm:w-44" />
               <div className="mt-3 font-semibold"><span className="hidden sm:inline">Kéo thả hoặc bấm</span><span className="sm:hidden">Chạm</span> để chọn tài liệu</div>
               <div className="mt-1 text-sm text-muted">PDF (kể cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, Markdown .md</div>
             </div>

@@ -7,6 +7,7 @@
  * - Đoạn chưa chốt (final: false) hiện màu nhạt để phân biệt với câu đã chốt.
  */
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Illustration from '@/components/Illustration';
 
 const SCROLL_BOTTOM_THRESHOLD = 48;
 const DESKTOP = '(min-width: 768px)';
@@ -278,6 +279,7 @@ function EmptyState({ isActive, side }) {
         </>
       ) : (
         <>
+          <Illustration name="cabin" motion="bob" sizes="200px" className="mb-3 h-auto w-40 sm:w-48" />
           <p className="font-medium text-ink">Chưa có nội dung phiên dịch</p>
           <p className="mt-1 max-w-xs text-xs text-muted">
             Chọn nguồn âm thanh, ngôn ngữ đích rồi bấm <b>Bắt đầu dịch</b>. Bản ghi chỉ lưu trên trình duyệt của bạn.

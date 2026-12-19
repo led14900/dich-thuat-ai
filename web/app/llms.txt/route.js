@@ -24,6 +24,7 @@ export function GET() {
 ## Trang
 
 - [Trang chủ, bảng giá, câu hỏi thường gặp](${SITE}/)
+- [Lồng tiếng video YouTube](${SITE}/long-tieng-video)
 - [Dịch Cabin cho Android](${SITE}/dich-cabin)
 - [Đăng nhập](${SITE}/login)
 `;

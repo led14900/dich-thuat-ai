@@ -64,6 +64,12 @@ export default function RootLayout({ children }) {
         <Header />
         {children}
         <footer className="mt-24 border-t border-line py-8 text-center text-sm text-muted">
+          <nav aria-label="Giới thiệu" className="mb-3 flex flex-wrap justify-center gap-x-5 gap-y-1">
+            <a href="/#cong-cu" className="hover:text-ink">Công cụ</a>
+            <a href="/long-tieng-video" className="hover:text-ink">Lồng tiếng video</a>
+            <a href="/dich-cabin" className="hover:text-ink">Dịch Cabin</a>
+            <a href="/#bang-gia" className="hover:text-ink">Bảng giá</a>
+          </nav>
           © {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}
         </footer>
         <MobileNav />

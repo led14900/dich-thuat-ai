@@ -28,7 +28,7 @@ const PRODUCTS = [
     points: ['Nói vào micro, nghe AI đọc bản dịch', 'Thu âm thanh tab (Zoom, Meet, YouTube): phụ đề trực tiếp', 'Toàn màn hình, lưu lịch sử phiên'],
   },
   {
-    key: 'video', title: 'Lồng tiếng video', tag: 'YouTube · File video', img: 'video', alt: 'Linh vật Dịch AI cầm micro lồng tiếng cho video có phụ đề', path: '/app/video', cta: 'Thử lồng tiếng video', fresh: true,
+    key: 'video', title: 'Lồng tiếng video', tag: 'YouTube · File video', img: 'video', alt: 'Linh vật Dịch AI cầm micro lồng tiếng cho video có phụ đề', path: '/app/video', cta: 'Thử lồng tiếng video', fresh: true, more: '/long-tieng-video',
     desc: 'Dán link YouTube hoặc tải video lên: chép lời, dịch phụ đề và lồng tiếng.',
   },
 ];
@@ -71,6 +71,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
                 </ul>
                 <div className="mt-auto pt-6">
                   <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>
+                  {p.more && <Link href={p.more} className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-accent-dark hover:underline">Tìm hiểu thêm</Link>}
                 </div>
               </article>
             );

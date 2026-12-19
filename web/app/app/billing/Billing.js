@@ -6,6 +6,7 @@ import { balance, price, dt, LEDGER_KIND } from '@/components/format';
 import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
 import Pager from '@/components/Pager';
+import Illustration from '@/components/Illustration';
 
 const SIZE = 15;
 
@@ -64,7 +65,8 @@ export default function Billing({ vndPerCredit, promo }) {
       <h1 className="sr-only">Credit và nạp tiền</h1>
       <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="card p-6">
+        <div className="card relative overflow-hidden p-6">
+          <Illustration name="login" motion="bob" sizes="160px" className="pointer-events-none absolute -bottom-2 right-2 hidden h-auto w-36 opacity-90 sm:block" />
           <p className="text-sm text-muted">Số dư hiện tại</p>
           <p className="mt-1 text-4xl font-bold text-accent-dark">{balance(d.user.balance_micro, { unit: false })}</p>
           <p className="mt-1 text-sm text-muted">credit · 1 credit = 1 USD dùng dịch{vndPerCredit ? ` · nạp ${vndPerCredit.toLocaleString('vi-VN')}đ / credit` : ''}</p>

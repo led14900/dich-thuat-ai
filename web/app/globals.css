@@ -169,11 +169,14 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
 .sub-swap { animation: sub-swap 6s ease-in-out infinite; }
 .sub-swap-2 { animation-delay: -3s; }
 
-/* Điện thoại, máy tính bảng (không có chuột) và màn hẹp: chỉ giữ vài hiệu ứng nói lên việc "đang dịch"
-   (khung minh hoạ, dải ngôn ngữ, chấm chạy). Tắt các hiệu ứng trang trí lặp vô hạn: chúng giữ GPU chạy 60 khung
-   hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn trên máy tầm trung. */
-@media (max-width: 767px), (hover: none) {
+/* Điện thoại (màn hẹp, hoặc cảm ứng nằm ngang thấp dưới 500px): giữ hiệu ứng nhẹ nói lên việc "đang dịch"
+   (khung minh hoạ, dải ngôn ngữ, chấm chạy) và linh vật vài nhịp. Tắt hiệu ứng trang trí nặng lặp vô hạn: chúng giữ
+   GPU chạy 60 khung hình/giây liên tục, nóng máy, hao pin và làm giật khi cuộn. Máy tính và iPad giữ đủ hiệu ứng. */
+@media (max-width: 767px), (hover: none) and (max-height: 500px) {
   .net-flow, .net-pulse { display: none; }
+  /* Linh vật nhẹ (chỉ transform): chạy vài nhịp lúc mở trang rồi đứng yên, không lặp mãi. */
+  .anim-bob, .mascot-shadow { animation-iteration-count: 2; }
+  .anim-wave { animation-iteration-count: 3; }
   #he-sinh-thai .live-dot::after { display: none; }
   .blob, .float-y, .orbit, .orbit-rev, .icon-tile, .eq-bar { animation: none; }
   .icon-tile::after, .shine::after { display: none; }
@@ -184,7 +187,7 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
   .marquee { animation-duration: 160s; }
 }
 
-/* Linh vật: bồng bềnh nhẹ hoặc lắc chào. Chỉ biến đổi transform (GPU ghép lớp, không vẽ lại) nên giữ cả trên điện thoại. */
+/* Linh vật: bồng bềnh nhẹ hoặc lắc chào (chỉ transform). Điện thoại chỉ chạy vài nhịp, xem khối @media bên dưới. */
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-7px) rotate(-0.8deg); } }
 @keyframes wave { 0%, 55%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-7deg); } 20%, 40% { transform: rotate(5deg); } }
 .anim-bob { animation: bob 4.8s ease-in-out infinite; }

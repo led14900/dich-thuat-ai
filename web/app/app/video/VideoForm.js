@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { balance as fmtBalance, price } from '@/components/format';
-import { IconUpload, IconFile, Spinner } from '@/components/Icons';
+import { IconFile, Spinner } from '@/components/Icons';
 import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
 import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
 import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
@@ -13,6 +13,7 @@ import { loadLexicon, saveLexicon } from '@/components/video/lexicon';
 import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/video/labels';
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
+import Illustration from '@/components/Illustration';
 
 const ACCEPT = 'video/*,audio/*,.mp4,.m4v,.mkv,.mov,.webm,.avi,.mp3,.m4a,.wav,.ogg,.oga,.flac,.aac,.opus';
 const MEDIA_RE = /\.(mp4|m4v|mkv|mov|webm|avi|mp3|m4a|wav|ogg|oga|flac|aac|opus)$/i;
@@ -227,7 +228,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
             </div>
           ) : (
             <div>
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent/10 text-accent-dark"><IconUpload width={22} height={22} /></span>
+              <Illustration name="link" motion="bob" sizes="160px" className="mx-auto h-auto w-20 sm:w-32" />
               <div className="mt-3 font-semibold"><span className="hidden sm:inline">Kéo thả hoặc bấm</span><span className="sm:hidden">Chạm</span> để chọn video/âm thanh</div>
               <div className="mt-1 text-sm text-muted">MP4, MOV, MKV, WEBM, MP3, M4A, WAV…{limits ? ` tối đa ${limits}` : ''}</div>
             </div>

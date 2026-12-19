@@ -13,6 +13,9 @@ const ART = {
   notfound: [640, 878, 320],
   empty: [640, 820, 320],
   mascot: [480, 663, 240],
+  link: [916, 766, 640],
+  voice: [1152, 740, 640],
+  subtitle: [1145, 712, 640],
 };
 
 export default function Illustration({ name, alt = '', sizes = '100vw', priority = false, motion, delay = 0, className = '' }) {
