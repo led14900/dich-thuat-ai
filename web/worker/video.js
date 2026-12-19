@@ -777,7 +777,12 @@ async function waitReview(ctx, n, readings, stage) {
     }
     await sleep(Math.min(1500, Math.max(50, until - Date.now())));
   }
-  d.prepare('UPDATE video_parts SET readings_ok = 1 WHERE job_id = ? AND n = ?').run(job.id, n);
+  // Hết hạn: chốt lại (máy chủ không nhận bản duyệt sau review_until). Bản gửi kịp trước hạn vẫn được dùng.
+  const r = d.prepare('UPDATE video_parts SET readings_ok = 1 WHERE job_id = ? AND n = ? AND (readings_ok IS NULL OR readings_ok = 0)').run(job.id, n);
+  if (Number(r.changes) === 0) {
+    const row = d.prepare('SELECT readings_json FROM video_parts WHERE job_id = ? AND n = ?').get(job.id, n);
+    try { return cleanReadings(JSON.parse(row?.readings_json || '[]')); } catch { /* dùng gợi ý */ }
+  }
   return readings;
 }
 

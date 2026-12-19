@@ -90,8 +90,9 @@ function youtubeError(err) {
     return new VideoError('Máy chủ chưa sẵn sàng tải video YouTube. Bạn hãy tải file video lên.', 503);
   }
   if (err?.name === 'AbortError') return err;
-  const m = String(err?.stderr || err?.message || '');
-  console.warn('[video] yt-dlp lỗi:', m.slice(-500));
+  // err.message của execFile chứa cả câu lệnh (có thể có proxy kèm mật khẩu trong YTDLP_EXTRA_ARGS): chỉ ghi stderr.
+  const m = String(err?.stderr || '');
+  console.warn('[video] yt-dlp lỗi:', m ? m.slice(-500).replace(/\b[a-z][\w+.-]*:\/\/[^\s@/]+@/gi, '***@') : `mã ${err?.code ?? '?'}${err?.killed ? ' (quá giờ)' : ''}`);
   const tail = ' Bạn có thể tải file video lên thay cho link.';
   if (/private video|members[- ]only|join this channel/i.test(m)) return new VideoError('Video này ở chế độ riêng tư hoặc chỉ dành cho hội viên.' + tail);
   if (/\bage\b|age[- ]restrict|inappropriate|confirm your age/i.test(m)) return new VideoError('Video giới hạn độ tuổi, YouTube yêu cầu đăng nhập.' + tail);
@@ -158,10 +159,11 @@ function pickCaptionLang(info, sourceCode) {
 /** ffprobe: độ dài (giây), có hình / có tiếng không. File hỏng hoặc không phải media thì null. */
 async function probeMedia(file, { signal } = {}) {
   try {
-    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type',
+    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type:stream_disposition=attached_pic',
       '-of', 'json', file], { timeout: 60_000, signal });
     const j = JSON.parse(stdout);
-    const types = (j.streams || []).map(s => s.codec_type);
+    // Ảnh bìa trong MP3/M4A/FLAC là stream video "attached_pic": không tính là có hình.
+    const types = (j.streams || []).filter(s => !s.disposition?.attached_pic).map(s => s.codec_type);
     const duration = Number(j.format?.duration);
     return { duration: Number.isFinite(duration) ? duration : 0, hasVideo: types.includes('video'), hasAudio: types.includes('audio') };
   } catch (e) {
@@ -174,7 +176,9 @@ async function probeMedia(file, { signal } = {}) {
 // ── Cài đặt, giá ──────────────────────────────────────────────────────────
 
 function num(key, def) {
-  const n = Number(getSetting(key));
+  const v = getSetting(key);
+  if (v === null || v === undefined || String(v).trim() === '') return def;
+  const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : def;
 }
 
@@ -199,7 +203,7 @@ function demucsBin() {
   const candidates = want.includes('/') ? [want]
     : String(process.env.PATH || '').split(path.delimiter).filter(Boolean).map(d => path.join(d, want));
   for (const c of candidates) {
-    try { fs.accessSync(c, fs.constants.X_OK); bin = c; break; } catch { /* thử thư mục khác */ }
+    try { if (!fs.statSync(c).isFile()) continue; fs.accessSync(c, fs.constants.X_OK); bin = c; break; } catch { /* thử thư mục khác */ }
   }
   demucsCache = { at: Date.now(), bin };
   return bin;
@@ -270,8 +274,9 @@ function estimateVideoMicro({ durationSec, voice, useCaptions = false, prices = 
 function normalizeSourceLang(v) {
   const s = String(v || 'auto').trim();
   if (!s || s.toLowerCase() === 'auto') return 'auto';
-  if (LANG_CODES[s]) return LANG_CODES[s];
-  const name = CODE_NAMES[s.toLowerCase()] || CODE_NAMES[s.toLowerCase().split('-')[0]];
+  if (Object.hasOwn(LANG_CODES, s)) return LANG_CODES[s];
+  const k = s.toLowerCase();
+  const name = Object.hasOwn(CODE_NAMES, k) ? CODE_NAMES[k] : Object.hasOwn(CODE_NAMES, k.split('-')[0]) ? CODE_NAMES[k.split('-')[0]] : null;
   if (name) return LANG_CODES[name];
   throw new VideoError('Ngôn ngữ nguồn không hợp lệ.');
 }
@@ -309,7 +314,8 @@ function validateOptions(o) {
   let voice = String(o.voice || 'none');
   if (!VOICES.includes(voice)) throw new VideoError('Kiểu giọng thuyết minh không hợp lệ.');
   let engine = null;
-  let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) ? String(o.aiVoice) : 'Kore';
+  // 'clone' chỉ dành cho VieNeu (giọng ghi âm của người dùng), không gửi sang Giọng AI.
+  let aiVoice = /^[A-Za-z][A-Za-z-]{1,30}$/.test(String(o.aiVoice || '')) && o.aiVoice !== CLONE ? String(o.aiVoice) : 'Kore';
   if (voice === 'vieneu') {
     if (targetLang !== 'Vietnamese') throw new VideoError('Giọng Việt tự nhiên VieNeu chỉ đọc tiếng Việt. Hãy chọn dịch sang tiếng Việt hoặc Giọng AI.');
     voice = 'ai';
@@ -327,7 +333,7 @@ function validateOptions(o) {
 
 // ── Cắt câu phụ đề ────────────────────────────────────────────────────────
 
-const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\u0e00-\u0e7f\u0e80-\u0eff\u1780-\u17ff]/;
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u0e00-\u0e7f\u0e80-\u0eff\u1780-\u17ff]/;
 const SENT_END = /[.!?。！？…]["'”’)\]]*$/;
 const CUE = { maxChars: 84, maxSec: 7, pauseSec: 0.8, commaChars: 50 };
 
@@ -351,7 +357,8 @@ function buildCues(words, opts = {}) {
   const o = { ...CUE, ...opts };
   const out = [];
   let cur = null;
-  const push = () => { if (cur && cur.text.trim()) out.push({ start: cur.start, end: cur.end, text: cur.text.trim() }); cur = null; };
+  // Từ thiếu mốc kết thúc: cue tối thiểu 0,3 giây để còn hiện được.
+  const push = () => { if (cur && cur.text.trim()) out.push({ start: cur.start, end: Math.max(cur.end, cur.start + 0.3), text: cur.text.trim() }); cur = null; };
   for (const w of words || []) {
     const word = String(w?.word ?? w?.text ?? '');
     const start = Number(w?.start);
@@ -381,7 +388,8 @@ function cuesFromSegments(segments, opts = {}) {
     const end = Number(s?.end);
     if (!text || !Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
     // Cắt sau dấu câu, rồi gộp lại cho tới giới hạn ký tự.
-    const pieces = text.match(/[^.!?。！？…]+[.!?。！？…]*["'”’)]*\s*/g) || [text];
+    // Chỉ cắt khi dấu câu đứng trước khoảng trắng (không vỡ "3.14", "v1.2") hoặc sau dấu câu CJK.
+    const pieces = text.split(/(?<=[.!?…]["'”’)]*)\s+|(?<=[。！？])/);
     const chunks = [];
     for (const p of pieces.map(x => x.trim()).filter(Boolean)) {
       if (chunks.length && (chunks.at(-1) + ' ' + p).length <= o.maxChars && !SENT_END.test(chunks.at(-1))) chunks[chunks.length - 1] += ' ' + p;
@@ -412,9 +420,9 @@ function parseJson3(text) {
   let j;
   try { j = JSON.parse(text); } catch { return []; }
   const out = [];
-  for (const ev of j.events || []) {
-    if (!Array.isArray(ev.segs)) continue;
-    const t = ev.segs.map(s => s.utf8 || '').join('').replace(/\s+/g, ' ').trim();
+  for (const ev of Array.isArray(j?.events) ? j.events : []) {
+    if (!Array.isArray(ev?.segs)) continue;
+    const t = ev.segs.map(s => s?.utf8 || '').join('').replace(/\s+/g, ' ').trim();
     const start = Number(ev.tStartMs) / 1000;
     const dur = Number(ev.dDurationMs) / 1000;
     if (!t || !Number.isFinite(start)) continue;
@@ -430,15 +438,15 @@ function parseVtt(text) {
     const m = s.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/);
     return m ? (Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000) : NaN;
   };
-  for (const block of String(text).replace(/\r/g, '').split(/\n{2,}/)) {
+  for (const block of String(text).replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
     const lines = block.split('\n');
     const i = lines.findIndex(l => l.includes('-->'));
     if (i < 0) continue;
     const [a, b] = lines[i].split('-->');
     const start = ts(a);
     const end = ts(b);
-    const t = lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const t = lines.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|nbsp);/g, (m, k) => ({ amp: '&', lt: '<', gt: '>', nbsp: ' ' })[k])
+      .replace(/\s+/g, ' ').trim();
     if (t && Number.isFinite(start) && Number.isFinite(end)) out.push({ start, end: Math.max(end, start + 0.2), text: t });
   }
   return fixOverlaps(out);
@@ -495,13 +503,14 @@ const round3 = (x) => Math.round(x * 1000) / 1000;
 
 // ── Nhận file tải lên theo luồng ─────────────────────────────────────────
 
-/**
- * Đọc multipart/form-data từ Request theo luồng: trường chữ vào bộ nhớ (tối đa 64 KB mỗi trường),
- * file ghi thẳng ra đĩa (dir/upload) và dừng ngay khi vượt maxBytes.
- * @returns {Promise<{fields: Object<string,string>, file: null | {path, name, size, mime}}>}
- */
 const CLIP_MAX_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Đọc multipart/form-data từ Request theo luồng: trường chữ vào bộ nhớ (tối đa 128 KB mỗi trường, 1 MB tổng),
+ * file ghi thẳng ra đĩa (dir/upload) và dừng ngay khi vượt maxBytes; giọng mẫu (voiceClip, ≤ 2 MB) giữ trong bộ nhớ.
+ * Tổng dữ liệu nhận không vượt maxBytes + giọng mẫu + 2 MB phần chữ.
+ * @returns {Promise<{fields: Object<string,string>, file: null | {path, name, size, mime}, clip: null | {name, mime, data}}>}
+ */
 async function readMultipart(req, { dir, maxBytes }) {
   const ct = req.headers.get('content-type') || '';
   const bm = ct.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
@@ -542,19 +551,31 @@ async function readMultipart(req, { dir, maxBytes }) {
     if (!part) return;
     if (part.clip) clip = { name: part.filename, mime: part.mime, data: Buffer.concat(part.chunks) };
     else if (part.filename != null) {
-      if (ws) { ws.end(); await once(ws, 'close'); ws = null; }
+      if (ws) {
+        if (wsErr) throw wsErr;
+        const w = ws;
+        ws = null;
+        if (!w.closed) { const closed = once(w, 'close'); w.end(); await closed; }
+        if (wsErr) throw wsErr;
+      }
     } else if (part.name) fields[part.name] = Buffer.concat(part.chunks).toString('utf8');
     part = null;
   };
 
+  const reader = req.body?.getReader();
+  const maxTotal = maxBytes + CLIP_MAX_BYTES + 2 * 1048576;
+  let total = 0;
   try {
-    const reader = req.body?.getReader();
     if (!reader) throw new VideoError('Không đọc được dữ liệu gửi lên.');
     let done = false;
     while (!done) {
       const r = await reader.read();
       if (r.done) done = true;
-      else buf = buf.length ? Buffer.concat([buf, Buffer.from(r.value)]) : Buffer.from(r.value);
+      else {
+        total += r.value.length;
+        if (total > maxTotal) throw new VideoError(`File quá lớn (tối đa ${Math.round(maxBytes / 1048576)} MB).`, 413);
+        buf = buf.length ? Buffer.concat([buf, r.value]) : Buffer.from(r.value);
+      }
       for (;;) {
         if (state === 'preamble' || state === 'body') {
           const i = buf.indexOf(delim);
@@ -573,13 +594,14 @@ async function readMultipart(req, { dir, maxBytes }) {
           if (buf.length < 2) break;
           if (buf[0] === 0x2d && buf[1] === 0x2d) { state = 'end'; break; }
           const nl = buf.indexOf('\r\n');
-          if (nl < 0) break;
+          if (nl < 0) { if (buf.length > 1024) throw new VideoError('Dữ liệu gửi lên không hợp lệ.'); break; }
           buf = buf.subarray(nl + 2);
           state = 'headers';
         }
         if (state === 'headers') {
           const i = buf.indexOf('\r\n\r\n');
-          if (i < 0) { if (buf.length > 16384) throw new VideoError('Dữ liệu gửi lên không hợp lệ.'); break; }
+          if (i > 16384 || (i < 0 && buf.length > 16384)) throw new VideoError('Dữ liệu gửi lên không hợp lệ.');
+          if (i < 0) break;
           const head = buf.subarray(0, i).toString('utf8');
           buf = buf.subarray(i + 4);
           const disp = head.match(/content-disposition:[^\r\n]*/i)?.[0] || '';
@@ -606,6 +628,8 @@ async function readMultipart(req, { dir, maxBytes }) {
     }
     if (state !== 'end') throw new VideoError('Tải lên bị gián đoạn. Vui lòng thử lại.');
   } catch (e) {
+    // Dừng nhận phần còn lại của request ngay (vượt giới hạn, dữ liệu hỏng).
+    if (reader && state !== 'end') reader.cancel().catch(() => {});
     if (ws) {
       const w = ws;
       ws = null;
@@ -653,12 +677,13 @@ async function createVideoJob(user, input, opts) {
   if (o.engine === 'vieneu' && !vieneuAvailable()) throw new VideoError('Máy chủ chưa bật Giọng Việt tự nhiên VieNeu. Hãy chọn giọng khác rồi thử lại.');
   // Clone giọng: cần đoạn ghi âm và lời xác nhận đây là giọng của người dùng (hoặc người đó đã đồng ý).
   let refWav = null;
-  if (o.aiVoice === CLONE && o.engine === 'vieneu') {
+  const wantClone = o.aiVoice === CLONE && o.engine === 'vieneu';
+  if (wantClone) {
     if (!cloneAvailable()) throw new VideoError('Máy chủ chưa bật giọng riêng. Hãy chọn giọng có sẵn.');
     if (!['1', 'true', 'on', true, 1].includes(opts.cloneConsent)) {
       throw new VideoError('Hãy xác nhận đoạn ghi âm là giọng của bạn hoặc đã được người đó đồng ý.');
     }
-    refWav = await prepareVoiceClip(opts.voiceClip);
+    if (!opts.voiceClip?.data?.length) throw new VideoError('Hãy ghi âm hoặc chọn đoạn giọng mẫu 3–8 giây.');
   }
   const s = videoSettings();
   const prices = currentPrices();
@@ -695,6 +720,8 @@ async function createVideoJob(user, input, opts) {
 
   let dir = null;
   try {
+    // Chuẩn bị giọng mẫu trong try: lỗi ở bất kỳ bước nào sau đó thì finally xoá ngay bản ghi giọng.
+    if (wantClone) refWav = await prepareVoiceClip(opts.voiceClip);
     const jobId = tx((d) => {
       const fresh = d.prepare('SELECT balance_micro, is_blocked FROM users WHERE id = ?').get(user.id);
       if (!fresh || fresh.is_blocked) throw new VideoError('Tài khoản đang bị khoá.', 403);
@@ -753,6 +780,8 @@ async function prepareVoiceClip(clip) {
     fs.writeFileSync(raw, clip.data);
     const info = await probeMedia(raw);
     if (!info?.hasAudio) throw new VideoError('Không đọc được đoạn ghi âm giọng. Hãy thử file khác (WAV, MP3, M4A, WEBM).');
+    // Chỉ nhận bản ghi âm, không nhận đoạn video (tránh lấy giọng người trong video).
+    if (info.hasVideo) throw new VideoError('Giọng mẫu phải là file ghi âm, không phải video.');
     if (info.duration < 3) throw new VideoError('Đoạn ghi âm giọng quá ngắn: cần ít nhất 3 giây nói rõ.');
     await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-i', raw, '-t', '8', '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', out], { timeout: 60_000 });
     fs.rmSync(raw, { force: true });
@@ -923,17 +952,18 @@ function ackPart(jobId, n) {
   return changed;
 }
 
-/** Ack không kèm phần: job đã kết thúc thì xoá hết (purgeJob); đang chạy thì xoá các phần đã xong. */
 /** Người dùng duyệt xong cách đọc của phần n (chỉ khi phần đó đang chờ duyệt). */
 function submitReadings(jobId, n, list) {
   const readings = cleanReadings(list, 300);
   const r = getDb().prepare(
     `UPDATE video_parts SET readings_json = ?, readings_ok = 1
-     WHERE job_id = ? AND n = ? AND status = 'running' AND stage = 'review' AND (readings_ok IS NULL OR readings_ok = 0)`
-  ).run(JSON.stringify(readings), jobId, n);
+     WHERE job_id = ? AND n = ? AND status = 'running' AND stage = 'review' AND (readings_ok IS NULL OR readings_ok = 0)
+       AND review_until > ?`
+  ).run(JSON.stringify(readings), jobId, n, Date.now());
   return Number(r.changes) === 1;
 }
 
+/** Ack không kèm phần: job đã kết thúc thì xoá hết (purgeJob); đang chạy thì xoá các phần đã xong. */
 function ackAll(jobId) {
   const { purgeJob } = require('./retention');
   if (purgeJob(jobId)) return true;
@@ -971,7 +1001,7 @@ async function fileResponse(req, file, { type, downloadName = null }) {
   let end = size - 1;
   let status = 200;
   if (range) {
-    const m = range.match(/^bytes=(\d*)-(\d*)$/);
+    const m = range.match(/^bytes=(\d*)-(\d*)$/i);
     if (m && (m[1] || m[2])) {
       if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; }
       else { start = Math.max(0, size - Number(m[2])); }
@@ -988,7 +1018,7 @@ async function fileResponse(req, file, { type, downloadName = null }) {
   return new Response(Readable.toWeb(fh.createReadStream({ start, end })), { status, headers });
 }
 
-/** GET audio/media: ?part=n → file phần; không có part → file trọn bộ (nối khi mọi phần xong). */
+/** GET audio/media: ?part=n → file của phần n. Máy chủ không giữ file trọn bộ. */
 async function mediaResponse(req, row, kind) {
   if (row.voice !== 'ai') return Response.json({ error: 'Chỉ có file khi chọn giọng AI.' }, { status: 404 });
   if (row.content_purged_at) return Response.json({ error: 'Máy chủ không còn giữ file này. File chỉ lưu trên trình duyệt đã tải về.' }, { status: 410 });
@@ -997,8 +1027,8 @@ async function mediaResponse(req, row, kind) {
   const dl = sp.get('download') === '1'
     ? require('./filename').downloadName(row.file_name, row.target_lang, kind === 'video' ? 'mp4' : 'm4a') : null;
   if (sp.has('part')) {
-    const n = Number(sp.get('part'));
-    if (!Number.isSafeInteger(n) || n < 0) return Response.json({ error: 'Phần không hợp lệ.' }, { status: 400 });
+    const n = /^\d{1,6}$/.test(sp.get('part') || '') ? Number(sp.get('part')) : -1;
+    if (n < 0) return Response.json({ error: 'Phần không hợp lệ.' }, { status: 400 });
     return fileResponse(req, partPath(row.id, n, kind), { type, downloadName: dl });
   }
   return Response.json({ error: 'Máy chủ không giữ file trọn bộ. Hãy tải từng phần đã lưu trên trình duyệt.' }, { status: 404 });
@@ -1014,10 +1044,10 @@ function clock(sec) {
 /** cues [{start,end,text,translated}] → Buffer .docx. mode: 'translated' | 'source' | 'bilingual'. */
 async function exportDocx({ cues, mode = 'bilingual', title = '' }) {
   if (!Array.isArray(cues) || !cues.length) throw new VideoError('Không có phụ đề để xuất.');
-  if (cues.length > 50_000) throw new VideoError('Quá nhiều câu phụ đề.');
+  if (cues.length > 20_000) throw new VideoError('Quá nhiều câu phụ đề.');
   const { Document, Packer, Paragraph, TextRun, HeadingLevel } = require('docx');
   const m = ['translated', 'source', 'bilingual'].includes(mode) ? mode : 'bilingual';
-  const clean = (t) => String(t ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 5000);
+  const clean = (t) => String(t ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').slice(0, 2000);
   const children = [];
   const t = clean(title).slice(0, 300);
   if (t) children.push(new Paragraph({ text: t, heading: HeadingLevel.HEADING_1 }));

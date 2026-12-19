@@ -4,7 +4,7 @@ import { exportDocx, VideoError } from '@/server/video';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_BODY = 20 * 1024 * 1024;
+const MAX_BODY = 8 * 1024 * 1024;
 
 /**
  * Dựng file Word (chép lời có mốc thời gian) từ cues trình duyệt gửi lên; không lưu gì trên máy chủ.
