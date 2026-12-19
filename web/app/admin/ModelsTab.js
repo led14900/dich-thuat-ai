@@ -20,12 +20,13 @@ export default function ModelsTab() {
   const reload = () => api('/api/admin/models').then(d => { setModels(d.models); setLoaded(true); });
   useEffect(() => { reload().catch(e => setMsg({ ok: false, text: e.message })); }, []);
 
-  async function save(m) {
+  // closeForm=false (công tắc bật/tắt): không đóng biểu mẫu đang sửa model khác.
+  async function save(m, closeForm = true) {
     if (busy) return false;
     setBusy(true);
     try {
       const d = await api('/api/admin/models', { method: 'POST', body: pickModel(m) });
-      setModels(d.models); setEdit(null); setMsg(null);
+      setModels(d.models); if (closeForm) setEdit(null); setMsg(null);
       return true;
     } catch (e) { setMsg({ ok: false, text: e.message }); return false; }
     finally { setBusy(false); }
@@ -110,9 +111,9 @@ export default function ModelsTab() {
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{m.page_micro > 0 ? credit(m.page_micro) : '—'}</td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-right text-xs text-muted md:table-cell">{m.usage?.jobs ? <>{num(m.usage.jobs)} job<div>{credit(m.usage.cost_micro, 2)} cr</div></> : '—'}</td>
                     <td className="px-4 py-2.5">
-                      <Switch on={!!m.enabled} disabled={busy || (!m.enabled && unpriced(m))} label={`${m.enabled ? 'Tắt' : 'Bật'} ${m.label}`}
+                      <Switch on={!!m.enabled} disabled={busy || (!m.enabled && unpriced(m))} label={`Cho phép dùng ${m.label}`}
                         title={!m.enabled && unpriced(m) ? 'Nhập giá trước khi bật' : undefined}
-                        onClick={() => save({ ...m, enabled: m.enabled ? 0 : 1 })} />
+                        onClick={() => save({ ...m, enabled: m.enabled ? 0 : 1 }, false)} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right">
                       <button type="button" onClick={() => setEdit({ ...m })} disabled={busy} className="text-accent-dark hover:underline disabled:opacity-50">Sửa</button>
