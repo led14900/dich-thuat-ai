@@ -8,40 +8,47 @@ import PromoBanner from '@/components/PromoBanner';
 import LiveDemo from '@/components/home/LiveDemo';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
-import TargetCycle from '@/components/home/TargetCycle';
 import ProductSuite from '@/components/home/ProductSuite';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
-import { separationAvailable, vieneuAvailable, cloneAvailable } from '@/server/video';
+import { separationAvailable, vieneuAvailable, cloneAvailable, estimateVideoMicro } from '@/server/video';
+import { IconFile, IconMic, IconVideo } from '@/components/Icons';
 
 export const dynamic = 'force-dynamic';
 
-// Biểu tượng nét mảnh cho từng tính năng (24×24, stroke = currentColor).
+// Biểu tượng nét mảnh cho từng ưu điểm (24×24, stroke = currentColor).
 const ICONS = {
   layout: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16M3 9h18" /></>,
-  math: <><path d="M4 6h7M7.5 3v6M14 5l6 6M20 5l-6 6M4 17h7M15 15.5h5M15 18.5h5" /></>,
-  domain: <><path d="M12 3l8 4-8 4-8-4 8-4z" /><path d="M4 12l8 4 8-4M4 17l8 4 8-4" /></>,
-  scan: <><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" /><path d="M4 12h16" /></>,
+  lang: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   token: <><circle cx="12" cy="12" r="8" /><path d="M9.5 9.5c0-1 1-1.6 2.5-1.6s2.5.7 2.5 1.7c0 2.4-5 1.2-5 3.7 0 1 1 1.7 2.5 1.7s2.5-.6 2.5-1.6M12 6.5v1.4M12 16v1.5" /></>,
   shield: <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></>,
+  phone: <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></>,
 };
 const Ico = ({ name, className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>{ICONS[name]}</svg>
 );
-const FEATURE_ICON = ['layout', 'math', 'domain', 'scan', 'token', 'shield'];
 
 // Dải ngôn ngữ chạy ngang: minh hoạ dịch qua lại nhiều thứ tiếng.
 // Đúng các ngôn ngữ có trong form dịch (server/ingest.js LANGUAGES), viết bằng chữ của chính ngôn ngữ đó.
 const LANGS = ['Tiếng Việt', 'English', '简体中文', '繁體中文', '日本語', '한국어', 'Français', 'Deutsch', 'Español', 'Русский', 'ไทย', 'Bahasa Indonesia', 'ພາສາລາວ', 'ភាសាខ្មែរ', 'Português', 'Italiano', 'العربية', 'हिन्दी'];
 
+/** Ưu điểm chung của cả ba công cụ. */
 const FEATURES = [
-  ['Giữ định dạng', 'Tiêu đề, bảng, danh sách giữ nguyên trong file Word. Chọn song ngữ 2 cột, xen kẽ, hoặc chỉ bản dịch.'],
-  ['Dịch cả công thức toán', 'Công thức trong PDF, ảnh được đọc thành LaTeX và giữ nguyên khi dịch. File Word ra phương trình thật, bấm vào sửa được.'],
-  ['18 chuyên ngành', 'Y khoa, pháp lý, tài chính, kỹ thuật, logistics, xây dựng... dùng đúng thuật ngữ.'],
-  ['Dịch được bản scan', 'PDF scan, ảnh chụp bằng điện thoại vẫn dịch được.'],
-  ['Trả theo token', 'Không thuê bao. Hết credit giữa chừng vẫn tải được phần đã dịch.'],
-  ['Máy chủ không giữ tài liệu', 'File gốc xoá ngay khi dịch xong. Bản dịch lưu trên trình duyệt của bạn.'],
+  ['layout', 'Giữ nguyên định dạng', 'Bảng, tiêu đề, công thức toán giữ đúng chỗ trong file Word. Phụ đề khớp từng câu với lời nói.'],
+  ['lang', '18 ngôn ngữ, 18 chuyên ngành', 'Việt, Anh, Trung, Nhật, Hàn, Pháp, Đức… Dùng đúng thuật ngữ y khoa, pháp lý, kỹ thuật.'],
+  ['clock', 'Không phải chờ hết', 'Tài liệu dịch từng trang, video xem ngay khi phần đầu xong, Cabin hiện phụ đề sau vài giây.'],
+  ['token', 'Trả theo mức dùng', 'Một số dư credit cho cả ba công cụ. Không thuê bao, hết credit giữa chừng vẫn giữ phần đã xong.'],
+  ['shield', 'Riêng tư', 'Kết quả lưu trên trình duyệt của bạn. Máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá, không lưu lời nói.'],
+  ['phone', 'Dùng trên điện thoại', 'Cài Dịch AI lên màn hình chính như ứng dụng. Có thêm ứng dụng Dịch Cabin cho Android.'],
+];
+
+/** Ba công cụ ở phần đầu trang: lối tắt tới từng công cụ. */
+const TOOLS = [
+  { href: '/app', Icon: IconFile, title: 'Dịch tài liệu', desc: 'PDF, Word, ảnh scan' },
+  { href: '/app/cabin', Icon: IconMic, title: 'Dịch Cabin', desc: 'Họp, gọi video trực tiếp' },
+  { href: '/app/video', Icon: IconVideo, title: 'Thuyết minh video', desc: 'YouTube, file video' },
 ];
 
 /** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
@@ -59,20 +66,34 @@ function buildFaq({ vnd, market, ttl, video }) {
       video.clone ? ' Bạn cũng có thể ghi âm 8 giây để thuyết minh bằng chính giọng mình.' : '',
     ].join('')],
     ['Dịch Cabin trên web là gì?', 'Phiên dịch giọng nói trực tiếp ngay trên trình duyệt. Nói vào micro để AI đọc bản dịch, hoặc thu âm thanh của một tab (Zoom, Google Meet, YouTube) để xem phụ đề dịch trực tiếp. Lời nói không lưu trên máy chủ; lịch sử phiên lưu trên trình duyệt của bạn.'],
-    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI. Mỗi trang trừ theo token thật: (token vào × giá vào + token ra × giá ra) / 1.000.000, với giá tính theo 1 triệu token như bảng giá. Không thuê bao.'],
+    ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Dịch tài liệu trừ theo token thật của từng trang: (token vào × giá vào + token ra × giá ra) / 1.000.000. Dịch Cabin tính theo phút phiên chạy. Thuyết minh video báo giá theo độ dài trước khi làm, trừ theo từng phần đã xong. Không thuê bao.'],
     ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", trang đã dịch không bị tính lại.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
-    ['Tài liệu có bị lưu trên máy chủ không?', `Không lâu. File gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa ${ttl} giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bản đã lưu trong trình duyệt bạn tự xoá được bất cứ lúc nào.`],
+    ['Tài liệu, video có bị lưu trên máy chủ không?', `Không lâu. Lời nói ở Dịch Cabin không lưu trên máy chủ. Video và âm thanh tải lên chỉ nằm trên máy chủ trong lúc xử lý; kết quả từng phần xoá ngay khi trình duyệt của bạn đã lưu, hoặc sau vài giờ nếu không ai lấy. Với tài liệu, file gốc bị xoá ngay khi dịch xong. Bản dịch được tải về lưu trong trình duyệt của bạn (IndexedDB), sau đó máy chủ xoá luôn. Nếu bạn đóng trang trước khi dịch xong, máy chủ giữ bản dịch tối đa ${ttl} giờ để chờ bạn mở lại. Muốn xem lại, hãy mở bằng đúng trình duyệt đó; bản đã lưu trong trình duyệt bạn tự xoá được bất cứ lúc nào.`],
   ];
 }
 
 const bonusText = (bonus) => (bonus / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
 const steps = (bonus) => [
-  ['1', 'Đăng nhập Gmail', bonus > 0 ? `Tặng ngay ${bonusText(bonus)} credit để dịch thử.` : 'Không cần mật khẩu riêng.'],
-  ['2', 'Tải file lên', 'Chọn ngôn ngữ, kiểu bản dịch và model.'],
-  ['3', 'Tải bản dịch', 'Nhận file Word và Markdown. Credit trừ theo token đã dùng.'],
+  ['1', 'Đăng nhập Gmail', bonus > 0 ? `Tặng ngay ${bonusText(bonus)} credit để dùng thử cả ba công cụ.` : 'Không cần mật khẩu riêng.'],
+  ['2', 'Chọn việc cần dịch', 'Tải file lên, bật micro hoặc chia sẻ âm thanh tab, hay dán link YouTube.'],
+  ['3', 'Nhận kết quả', 'File Word đã dịch, phụ đề trực tiếp, hoặc video có phụ đề và giọng thuyết minh.'],
 ];
+
+/** Giá ước tính 10 phút video theo kiểu giọng; null khi thuyết minh video đang tạm dừng. */
+function videoPrices(vieneu) {
+  try {
+    const d = 600;
+    return {
+      subs: estimateVideoMicro({ durationSec: d, voice: 'browser' }),
+      ai: estimateVideoMicro({ durationSec: d, voice: 'ai' }),
+      vieneu: vieneu ? estimateVideoMicro({ durationSec: d, voice: 'vieneu' }) : 0,
+    };
+  } catch { return null; }
+}
+
+const vndOf = (micro, vnd) => (vnd > 0 && micro > 0 ? `≈ ${Math.max(1, Math.round(micro / 1e6 * vnd)).toLocaleString('vi-VN')}đ` : '');
 
 export default async function Home() {
   const user = await currentUser();
@@ -94,6 +115,8 @@ export default async function Home() {
   const minPage = perPage.length ? Math.min(...perPage) : 0;
   const maxPage = Math.max(1, ...perPage);
   const apk = dichCabinApk();
+  const vp = videoPrices(vieneu);
+  const cabinOn = getSetting('cabin_enabled') === '1';
 
   return (
     <main>
@@ -102,29 +125,36 @@ export default async function Home() {
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="wrap relative grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
           <div className="min-w-0">
-            <span className="badge bg-accent/10 text-accent-deep">Tài liệu · Giọng nói · Video</span>
+            <span className="badge bg-accent/10 text-accent-deep">Tài liệu · Cuộc họp · Video</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
-              Dịch tài liệu bằng AI,<br /><span className="text-shine">giữ nguyên định dạng.</span>
+              Dịch bằng AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
             </h1>
             <p className="mt-5 text-base text-muted sm:text-lg">
-              Tải PDF hay Word lên rồi nhận về file Word đã dịch, bảng và tiêu đề vẫn nằm đúng chỗ như bản gốc.
+              Một tài khoản, ba công cụ: dịch file giữ nguyên định dạng, phiên dịch trực tiếp khi họp, thuyết minh video YouTube.
+              Trả theo mức dùng, không thuê bao.
             </p>
-            <LangFlow />
-            <PromoBanner {...promo} className="mt-6 max-w-md" />
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={cta} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</Link>
+            <ul className="mt-6 grid gap-2 sm:grid-cols-3">
+              {TOOLS.map(({ href, Icon, title, desc }) => (
+                <li key={href}>
+                  <Link href={user ? href : `/login?callbackUrl=${encodeURIComponent(href)}`}
+                    className="group flex h-full items-center gap-3 rounded-xl border border-line bg-white/80 p-3 transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md hover:shadow-ink/5 sm:flex-col sm:items-start sm:gap-2">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent-deep transition group-hover:bg-accent group-hover:text-white"><Icon width={18} height={18} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">{title}</span>
+                      <span className="block text-xs text-muted">{desc}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href={cta} className="btn-accent px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
-            <p className="mt-4 text-sm text-muted">
-              <span className="badge mr-1.5 bg-accent text-white">Mới</span>
-              <Link href="#cong-cu" className="font-medium text-accent-dark hover:underline">
-                {video.clone ? 'Thuyết minh video bằng chính giọng của bạn' : video.vieneu ? (video.separation ? 'Thuyết minh video giọng Việt, tách nhạc nền' : 'Thuyết minh video bằng giọng Việt') : video.separation ? 'Thuyết minh video: tách nhạc nền, chỉnh âm lượng' : 'Thuyết minh video YouTube và Dịch Cabin trực tiếp'}
-              </Link>
-            </p>
             {bonus > 0 && !user && (
               <p className="mt-4 text-sm text-muted">
-                🎁 Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dịch thử
-                {promo.pageMicro > 0 && Math.floor(bonus / promo.pageMicro) >= 10 && <> (khoảng {(Math.floor(bonus / promo.pageMicro / 10) * 10).toLocaleString('vi-VN')} trang với {promo.modelLabel})</>}.
+                🎁 Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dùng thử
+                {promo.pageMicro > 0 && Math.floor(bonus / promo.pageMicro) >= 10 && <> (khoảng {(Math.floor(bonus / promo.pageMicro / 10) * 10).toLocaleString('vi-VN')} trang tài liệu với {promo.modelLabel})</>}.
               </p>
             )}
           </div>
@@ -151,7 +181,7 @@ export default async function Home() {
       <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
 
       <section className="wrap py-14 sm:py-20">
-        <h2 className="reveal text-center text-3xl font-bold">Dịch tài liệu: 3 bước là xong<span className="h-bar" /></h2>
+        <h2 className="reveal text-center text-3xl font-bold">Bắt đầu trong 3 bước<span className="h-bar" /></h2>
         <div className="relative mt-10 grid gap-6 md:grid-cols-3">
           {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
           <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
@@ -172,12 +202,12 @@ export default async function Home() {
         <div className="blob pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="blob pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-ink/5 blur-3xl" style={{ animationDelay: '-8s' }} aria-hidden />
         <div className="wrap relative py-14 sm:py-20">
-          <h2 className="reveal text-center text-3xl font-bold">Làm được gì<span className="h-bar" /></h2>
+          <h2 className="reveal text-center text-3xl font-bold">Vì sao chọn {BRAND}<span className="h-bar" /></h2>
           <div className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-3">
-            {FEATURES.map(([t, d], k) => (
+            {FEATURES.map(([icon, t, d], k) => (
               <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
                 <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
-                  <Ico name={FEATURE_ICON[k]} />
+                  <Ico name={icon} />
                 </span>
                 <div>
                   <h3 className="font-semibold">{t}</h3>
@@ -194,13 +224,45 @@ export default async function Home() {
       <section id="bang-gia" className="relative scroll-mt-20 overflow-hidden">
         <div className="blob pointer-events-none absolute left-1/2 top-24 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="wrap relative py-14 sm:py-20">
-        <h2 className="reveal text-center text-3xl font-bold">Bảng giá theo model<span className="h-bar" /></h2>
+        <h2 className="reveal text-center text-3xl font-bold">Bảng giá<span className="h-bar" /></h2>
         <p className="reveal mx-auto mt-3 max-w-2xl text-center text-muted">
+          1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Không thuê bao: dùng bao nhiêu trừ bấy nhiêu, luôn báo giá trước khi bắt đầu.
+        </p>
+        <div className="reveal mx-auto mt-6 max-w-xl"><PromoBanner {...promo} /></div>
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
+          <div style={{ '--d': '0ms' }} className="reveal card flex flex-col p-5">
+            <div className="flex items-center gap-2 font-semibold"><IconFile width={18} height={18} className="text-accent-deep" />Dịch tài liệu</div>
+            <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
+            <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
+            <p className="mt-3 text-sm text-muted">Trừ theo token thật, tuỳ model. Bảng giá từng model ở dưới.</p>
+          </div>
+          <div style={{ '--d': '100ms' }} className="reveal card flex flex-col p-5">
+            <div className="flex items-center gap-2 font-semibold"><IconMic width={18} height={18} className="text-accent-deep" />Dịch Cabin</div>
+            <p className="mt-3 text-2xl font-bold text-accent-dark">theo phút</p>
+            <p className="text-sm text-muted">{cabinOn ? 'đơn giá hiện ngay trước khi bấm Bắt đầu' : 'đang tạm dừng'}</p>
+            <p className="mt-3 text-sm text-muted">Chỉ tính thời gian phiên đang chạy. Dừng lúc nào thì thôi tính lúc đó.</p>
+          </div>
+          <div style={{ '--d': '200ms' }} className="reveal card flex flex-col p-5">
+            <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Thuyết minh video</div>
+            {vp ? (
+              <>
+                <p className="mt-3 text-2xl font-bold text-accent-dark">~{price(vp.subs)}</p>
+                <p className="text-sm text-muted">10 phút video, phụ đề + giọng trình duyệt {vndOf(vp.subs, vnd) && <>({vndOf(vp.subs, vnd)})</>}</p>
+                <ul className="mt-3 space-y-1 text-sm text-muted">
+                  <li>Giọng AI: ~{price(vp.ai)} {vndOf(vp.ai, vnd) && <>({vndOf(vp.ai, vnd)})</>}</li>
+                  {vp.vieneu > 0 && <li>Giọng Việt - VieNeu: ~{price(vp.vieneu)} {vndOf(vp.vieneu, vnd) && <>({vndOf(vp.vieneu, vnd)})</>}</li>}
+                  <li>Video có phụ đề sẵn trên YouTube thì rẻ hơn.</li>
+                </ul>
+              </>
+            ) : <p className="mt-3 text-sm text-muted">Đang tạm dừng.</p>}
+          </div>
+        </div>
+        <h3 className="reveal mt-14 text-center text-xl font-bold">Dịch tài liệu: giá theo model</h3>
+        <p className="reveal mx-auto mt-2 max-w-2xl text-center text-sm text-muted">
           Credit trừ đúng chi phí token: <i>(token vào × giá vào + token ra × giá ra) / 1.000.000</i>, giá tính theo 1 triệu token.
           Giá mỗi trang ước tính cho trang A4 nhiều chữ, dịch song ngữ.
         </p>
-        <div className="reveal mx-auto mt-6 max-w-xl"><PromoBanner {...promo} /></div>
-        <div className="reveal card mt-10 overflow-x-auto shadow-sm">
+        <div className="reveal card mt-6 overflow-x-auto shadow-sm">
           <table className="w-full text-sm">
             <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
               <tr><th className="px-4 py-3 sm:px-5">Model</th><th className="hidden px-5 py-3 sm:table-cell">Giá vào / 1M token</th><th className="hidden px-5 py-3 sm:table-cell">Giá ra / 1M token</th><th className="px-4 py-3 text-right sm:px-5 sm:text-left">≈ mỗi trang</th></tr>
@@ -232,7 +294,7 @@ export default async function Home() {
           </table>
         </div>
         <div className="reveal mt-10 text-center">
-          <Link href={cta} className="btn-accent shine overflow-hidden px-6 py-3 text-base">Bắt đầu dịch</Link>
+          <Link href={cta} className="btn-accent shine overflow-hidden px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
         </div>
         </div>
       </section>
@@ -278,28 +340,6 @@ function langPairs() {
   return pairs;
 }
 
-/** Chuỗi ngôn ngữ nguồn bay vào "lõi AI" rồi ra Tiếng Việt. */
-function LangFlow() {
-  const src = ['EN', '中', '日', '한', 'FR'];
-  return (
-    <div className="mt-6 flex items-center gap-2 sm:gap-3" aria-hidden>
-      <div className="flex -space-x-1.5">
-        {src.map((l, k) => (
-          <span key={l} className="float-y grid h-8 w-8 place-items-center rounded-full border border-line bg-white text-[11px] font-bold text-ink shadow-sm" style={{ animationDelay: `${k * 0.25}s` }}>{l}</span>
-        ))}
-      </div>
-      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-track"><span className="absolute -top-[2px] -left-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span></span>
-      <span className="relative grid h-10 w-10 place-items-center rounded-full bg-ink text-white">
-        <span className="orbit absolute inset-0 rounded-full border border-dashed border-accent/70" />
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" /></svg>
-      </span>
-      <span className="relative h-px w-8 bg-line sm:w-12"><span className="travel-track" style={{ animationDelay: '1.3s' }}><span className="absolute -top-[2px] -left-[2px] h-[5px] w-[5px] rounded-full bg-accent" /></span></span>
-      <TargetCycle />
-      <span className="ml-1 hidden text-xs text-muted sm:inline">18 ngôn ngữ</span>
-    </div>
-  );
-}
-
 /** Dữ liệu có cấu trúc cho Google: ứng dụng web + câu hỏi thường gặp. */
 function jsonLd(FAQ, bonus) {
   const site = siteUrl();
@@ -312,7 +352,7 @@ function jsonLd(FAQ, bonus) {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: 'vi',
-      description: 'Dịch tài liệu PDF, Word, ảnh chụp bằng AI, giữ nguyên định dạng và công thức toán. Trả theo token thật.',
+      description: 'Dịch tài liệu PDF, Word, ảnh giữ nguyên định dạng; phiên dịch giọng nói trực tiếp; thuyết minh video YouTube có phụ đề và giọng đọc. Trả theo mức dùng.',
       // Chỉ khai báo giá 0 khi thật sự có credit dùng thử miễn phí; dịch vụ còn lại tính theo lượng dùng.
       ...(bonus > 0 ? { offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Đăng ký miễn phí, tặng credit dùng thử; sau đó trả theo lượng dùng, không thuê bao' } } : {}),
     },
