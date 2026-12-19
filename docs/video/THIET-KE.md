@@ -74,6 +74,25 @@ Máy chủ KHÔNG lưu lâu dài video, âm thanh, phụ đề hay bản chép l
    thuyết minh (sidechaincompress hoặc volume theo khoảng).
 5. mux (giọng AI): ghép mp4 = video gốc + âm thanh đã trộn + phụ đề mềm (mov_text). Lưu file tạm trong thư mục job; xoá khi trình duyệt ack hoặc quá hạn.
 
+## Xử lý cuốn chiếu theo đoạn (chủ sản phẩm yêu cầu, áp dụng cho cả máy chủ và giao diện)
+Video/âm thanh dài được chia thành **phần** dài `video_part_seconds` (mặc định 300 giây = 5 phút; cắt ở chỗ im lặng gần nhất
+trong ±20 giây nếu dễ). Mỗi phần đi trọn quy trình (chép lời → dịch → giọng AI → ghép) rồi mới tới phần sau (có thể chạy
+song song tối đa 2 phần, nhưng phần nhỏ hơn luôn ưu tiên), để người dùng **xem được ngay khi phần 1 xong** trong lúc máy
+chủ làm tiếp các phần sau.
+- `GET /api/video/:id` thêm: `job.part_seconds`, `job.parts: [{n, start, end, status:'pending'|'running'|'done'|'failed',
+  audio: bool, video: bool}]` (n bắt đầu từ 0), `job.ready_until` (giây: hết phần liên tục cuối cùng đã xong),
+  và nhận `?from_part=k`: chỉ trả `cues` của các phần đã xong có n ≥ k. Mỗi cue có thêm `part`.
+- `GET /api/video/:id/audio?part=n`, `GET /api/video/:id/media?part=n`: file của từng phần (mốc thời gian trong file
+  bắt đầu từ 0 của phần đó; trình duyệt cộng `start`). Khi mọi phần xong, `audio`/`media` không có `part` trả file trọn bộ
+  (máy chủ nối bằng ffmpeg concat) để tải về.
+- `POST /api/video/:id/ack` body `{part: n}`: trình duyệt đã lưu phần n → máy chủ xoá kết quả phần đó; `{}` (không part):
+  xoá tất cả. Tính tiền theo từng phần khi phần xong (dòng ledger cho mỗi phần), huỷ giữa chừng thì chỉ trả các phần đã xong.
+- Lỗi một phần: thử lại phần đó 2 lần; vẫn lỗi thì phần đó `failed`, các phần khác vẫn làm, job kết thúc `done` kèm cảnh báo.
+- Trình phát: phát được tới `ready_until`; tua/chạy quá thì hiện "Đang xử lý đoạn tiếp theo… (còn ~x phút)" và tạm dừng
+  (video file) hoặc tiếp tục phát YouTube nhưng không có phụ đề cho tới khi phần đó xong. Giọng AI trước khi có file trọn bộ:
+  phát nối tiếp các file phần (<video> đổi src khi hết phần, hoặc âm thanh m4a theo phần đồng bộ với YouTube).
+  Trình duyệt hỏi máy chủ định kỳ, tải mỗi phần mới xong về IndexedDB rồi ack phần đó.
+
 ## Tính tiền
 Như tài liệu: báo giá trước (ước tính theo độ dài), giữ chỗ, trừ theo usage thật vào `ledger` (micro-USD, trong `tx()`),
 nhân hệ số markup hiện có. Thành phần: chép lời (theo giây âm thanh, bỏ qua nếu dùng phụ đề sẵn có của YouTube) + token dịch
