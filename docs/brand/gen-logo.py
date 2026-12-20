@@ -59,9 +59,11 @@ def wordmark_shapes(ox, base, ink, dot):
     x, parts, dotc = 0.0, [], None
     for i, ch in enumerate(TEXT):
         gn = glyph(ch)
+        # Vẽ chữ i có chấm trên (đúng chữ "ị"); bề rộng thân lấy từ ı không chấm để đặt chấm teal dưới
+        draw_gn = glyph('i') if ch == 'ı' else gn
         if ch != ' ':
             pen = SVGPathPen(gs, ntos=f)
-            gs[gn].draw(TransformPen(pen, (k, 0, 0, -k, ox + x, base)))
+            gs[draw_gn].draw(TransformPen(pen, (k, 0, 0, -k, ox + x, base)))
             parts.append(pen.getCommands())
         if ch == 'ı':
             b = bounds(gn); stem_w = (b[2]-b[0])*k

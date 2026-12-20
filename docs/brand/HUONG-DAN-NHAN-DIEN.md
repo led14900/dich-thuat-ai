@@ -13,7 +13,7 @@ Sinh lại logo: `python3 docs/brand/gen-logo.py <thư-mục-ra> BeVietnamPro-Ex
 ## 2. Logo "D thoại"
 
 Chữ **D** có lòng là bong bóng thoại, đuôi thoại ở chân chữ: một hình cho cả chữ viết (tài liệu) lẫn lời nói (Cabin, thuyết minh, lồng tiếng).
-**Chấm teal** là dấu nặng của chữ "Dịch": dịch sang tiếng Việt, đúng từng dấu. Trong chữ "Dịch AI" của logo, dấu nặng cũng là chấm teal, cùng hàng với chấm của biểu tượng.
+**Chấm teal** là dấu nặng của chữ "Dịch": dịch sang tiếng Việt, đúng từng dấu. Trong chữ "Dịch AI" của logo, chữ i giữ chấm trên như chữ thường, còn dấu nặng là chấm teal, cùng hàng với chấm của biểu tượng.
 
 | File | Dùng khi |
 |---|---|
