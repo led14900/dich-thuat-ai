@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import ProductScene from '@/components/home/ProductScenes';
+import { PlatformChips, PlatformBase } from '@/components/home/Platforms';
 
 /**
  * Trang chủ: ba công cụ dịch trong một tài khoản (tài liệu, Cabin trực tiếp, lồng tiếng video).
@@ -53,19 +54,25 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
         <p className="reveal mx-auto mt-4 max-w-2xl text-center text-muted">
           Dùng chung số dư credit. Kết quả của bạn được lưu trên trình duyệt; máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá.
         </p>
-        <div className="mt-10 grid gap-5 lg:grid-cols-3">
+        {/* Điện thoại, máy tính bảng: vuốt ngang từng thẻ (trang ngắn hơn ~2/3); màn rộng: lưới 3 cột. */}
+        <p className="mt-6 text-center text-xs text-muted lg:hidden">Vuốt ngang để xem cả ba công cụ</p>
+        <div className="no-scrollbar -mx-3 mt-4 flex items-start snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-3 px-3 pb-3 pt-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:mt-10 lg:grid lg:grid-cols-3 lg:items-stretch lg:gap-5 lg:overflow-visible lg:px-0 lg:pb-0">
           {PRODUCTS.map((p, k) => {
             return (
               <article key={p.key} style={{ '--d': `${k * 110}ms` }}
-                className={`reveal card group relative flex flex-col p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 sm:p-6 ${p.fresh ? 'ring-2 ring-accent/40' : ''}`}>
+                className={`reveal card group relative flex w-[86%] shrink-0 snap-start flex-col p-5 transition duration-300 sm:w-[58%] lg:w-auto lg:hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 sm:p-6 ${p.fresh ? 'ring-2 ring-accent/40' : ''}`}>
                 {p.fresh && <span className="badge absolute right-4 top-4 bg-accent text-white">Mới</span>}
                 <ProductScene name={p.key} label={p.alt} />
-                <span className="mt-5 text-xs font-semibold uppercase tracking-wide text-accent-deep">{p.tag}</span>
+                <span className="eyebrow mt-5 self-start">{p.tag}</span>
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>
                 <p className="mt-2 text-sm text-muted">{p.desc}</p>
                 <ul className="mt-4 space-y-2 text-sm">
                   {(p.points || videoPoints({ separation, vieneu, clone })).map((t) => <li key={t} className="flex gap-2"><Check />{t}</li>)}
                 </ul>
+                <div className="mt-5 border-t border-line pt-4">
+                  <p className="mb-2 text-xs font-semibold text-muted">Dùng với</p>
+                  <PlatformChips k={p.key} />
+                </div>
                 <div className="mt-auto pt-6">
                   <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>
                   {p.more && <Link href={p.more} className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-accent-dark hover:underline">Tìm hiểu thêm</Link>}
@@ -74,6 +81,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
             );
           })}
         </div>
+        <PlatformBase />
       </div>
     </section>
   );

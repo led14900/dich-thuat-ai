@@ -9,7 +9,6 @@ import HeroShowcase from '@/components/home/HeroShowcase';
 import NetworkBg from '@/components/home/NetworkBg';
 import Reveal from '@/components/home/Reveal';
 import ProductSuite from '@/components/home/ProductSuite';
-import Platforms from '@/components/home/Platforms';
 import Illustration from '@/components/Illustration';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import Ecosystem from '@/components/home/Ecosystem';
@@ -40,13 +39,6 @@ const FEATURES = [
   ['clock', 'Không phải chờ hết', 'Tài liệu dịch từng trang, video xem ngay khi phần đầu xong, Cabin hiện phụ đề sau vài giây.'],
   ['token', 'Trả theo mức dùng', 'Một số dư credit cho cả ba công cụ. Không thuê bao, hết credit giữa chừng vẫn giữ phần đã xong.'],
   ['shield', 'Riêng tư', 'Kết quả lưu trên trình duyệt của bạn. Máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá, không lưu lời nói.'],
-];
-
-/** Ba công cụ ở phần đầu trang: lối tắt tới từng công cụ. */
-const TOOLS = [
-  { href: '/app', Icon: IconFile, title: 'Dịch tài liệu', desc: 'PDF, Word, ảnh scan' },
-  { href: '/app/cabin', Icon: IconMic, title: 'Dịch Cabin', desc: 'Họp, gọi video trực tiếp' },
-  { href: '/app/video', Icon: IconVideo, title: 'Lồng tiếng video', desc: 'YouTube, file video' },
 ];
 
 /** Câu hỏi thường gặp: giá nạp, khuyến mại và thời hạn lưu lấy từ cài đặt hiện hành để không hứa sai. */
@@ -116,25 +108,16 @@ export default async function Home() {
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               Dịch AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
             </h1>
-            <p className="mt-5 text-base text-muted sm:text-lg">
-              {BRAND} là website dịch bằng AI với ba công cụ trong một tài khoản: dịch file giữ nguyên định dạng,
-              phiên dịch trực tiếp khi họp, lồng tiếng video YouTube. Trả theo mức dùng, không thuê bao.
+            <p className="mt-5 max-w-xl text-base text-muted sm:text-lg">
+              Dịch file giữ nguyên định dạng, phiên dịch trực tiếp khi họp, lồng tiếng video YouTube.
+              Một tài khoản, trả theo mức dùng.
             </p>
-            <ul className="mt-6 grid gap-2 sm:grid-cols-3">
-              {TOOLS.map(({ href, Icon, title, desc }) => (
-                <li key={href}>
-                  <Link href={user ? href : `/login?callbackUrl=${encodeURIComponent(href)}`}
-                    className="group flex h-full items-center gap-3 rounded-xl border border-line bg-white/80 p-3 transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md hover:shadow-ink/5 sm:flex-col sm:items-start sm:gap-2">
-                    <span className="bubble grid h-9 w-9 shrink-0 place-items-center bg-accent/10 text-accent-deep transition group-hover:bg-accent group-hover:text-white"><Icon width={18} height={18} /></span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-ink">{title}</span>
-                      <span className="block text-xs text-muted">{desc}</span>
-                    </span>
-                  </Link>
-                </li>
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-ink/80">
+              {['18 ngôn ngữ', 'Không thuê bao', 'Kết quả lưu trên máy bạn'].map(t => (
+                <li key={t} className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />{t}</li>
               ))}
             </ul>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-wrap gap-3">
               <Link href={cta} className="btn-accent px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
@@ -171,31 +154,27 @@ export default async function Home() {
 
       <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
 
-      <Platforms />
-
-      <section className="wrap py-14 sm:py-20">
-        <h2 className="reveal text-center text-3xl font-bold">Bắt đầu trong 3 bước<span className="h-bar" /></h2>
-        <div className="relative mt-10 grid gap-6 md:grid-cols-3">
-          {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
-          <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
-            <span className="travel-track"><span className="absolute -top-[3px] -left-[3px] h-[7px] w-[7px] rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" /></span>
-          </div>
-          {STEPS.map(([n, t, d], k) => (
-            <div key={n} style={{ '--d': `${k * 120}ms` }} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
-              <span className="float-y bubble relative grid h-9 w-9 place-items-center bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
-              <h3 className="mt-4 font-semibold">{t}</h3>
-              <p className="mt-1 text-sm text-muted">{d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="relative overflow-hidden border-y border-line bg-white">
-        <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden />
-        <div className="blob pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-accent/10 blur-3xl" aria-hidden />
-        <div className="blob pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-ink/5 blur-3xl" style={{ animationDelay: '-8s' }} aria-hidden />
+      <section className="relative overflow-hidden bg-white">
         <div className="wrap relative py-14 sm:py-20">
-          <h2 className="reveal text-center text-3xl font-bold">Vì sao chọn {BRAND}<span className="h-bar" /></h2>
+          <h2 className="reveal text-center text-3xl font-bold">Bắt đầu trong 3 bước<span className="h-bar" /></h2>
+          <ol className="relative mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
+            {/* Đường nối giữa các bước, có chấm sáng chạy qua */}
+            <div className="pointer-events-none absolute left-[16%] right-[16%] top-[2.6rem] hidden h-px bg-gradient-to-r from-line via-accent/50 to-line md:block" aria-hidden>
+              <span className="travel-track"><span className="absolute -top-[3px] -left-[3px] h-[7px] w-[7px] rounded-full bg-accent shadow-[0_0_10px_2px_rgb(14_159_154/.6)]" /></span>
+            </div>
+            {STEPS.map(([n, t, d], k) => (
+              <li key={n} style={{ '--d': `${k * 120}ms` }} className="reveal card relative flex gap-4 p-5 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 md:block md:p-6">
+                <span className="float-y bubble relative grid h-9 w-9 shrink-0 place-items-center bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
+                <div>
+                  <h3 className="font-semibold md:mt-4">{t}</h3>
+                  <p className="mt-1 text-sm text-muted">{d}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {/* Ưu điểm chung: cùng mục với các bước để trang ngắn hơn. */}
+          <h2 className="reveal mt-16 text-center text-2xl font-bold sm:text-3xl">Vì sao chọn {BRAND}<span className="h-bar" /></h2>
           <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([icon, t, d], k) => (
               <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
@@ -222,22 +201,22 @@ export default async function Home() {
           1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Không thuê bao: dùng bao nhiêu trừ bấy nhiêu, luôn báo giá trước khi bắt đầu.
         </p>
         <div className="reveal mx-auto mt-6 max-w-xl"><PromoBanner {...promo} /></div>
-        <div className="mt-10 grid gap-4 md:grid-cols-3">
-          <div style={{ '--d': '0ms' }} className="reveal card flex flex-col p-5">
+        <div className="no-scrollbar -mx-3 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-3 px-3 pb-3 pt-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0">
+          <div style={{ '--d': '0ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
             <div className="flex items-center gap-2 font-semibold"><IconFile width={18} height={18} className="text-accent-deep" />Dịch tài liệu</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
             <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
             <p className="mt-3 text-sm text-muted">Trừ theo token thật của từng trang, tuỳ model bạn chọn.</p>
             <Link href="/dich-tai-lieu#gia" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Giá từng model →</Link>
           </div>
-          <div style={{ '--d': '100ms' }} className="reveal card flex flex-col p-5">
+          <div style={{ '--d': '100ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
             <div className="flex items-center gap-2 font-semibold"><IconMic width={18} height={18} className="text-accent-deep" />Dịch Cabin</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">theo phút</p>
             <p className="text-sm text-muted">{cabinOn ? 'đơn giá hiện ngay trước khi bấm Bắt đầu' : 'đang tạm dừng'}</p>
             <p className="mt-3 text-sm text-muted">Chỉ tính thời gian phiên đang chạy. Dừng lúc nào thì thôi tính lúc đó.</p>
             <Link href="/dich-cabin" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Tìm hiểu Dịch Cabin →</Link>
           </div>
-          <div style={{ '--d': '200ms' }} className="reveal card flex flex-col p-5">
+          <div style={{ '--d': '200ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
             <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Lồng tiếng video</div>
             {vp ? (
               <>
@@ -277,6 +256,28 @@ export default async function Home() {
               <Link href="/dich-tai-lieu#hoi-dap" className="btn-ghost min-h-10 px-4 text-sm">Dịch tài liệu</Link>
               <Link href="/long-tieng-video#hoi-dap" className="btn-ghost min-h-10 px-4 text-sm">Lồng tiếng video</Link>
               <Link href="/dich-cabin" className="btn-ghost min-h-10 px-4 text-sm">Dịch Cabin</Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Lời mời cuối trang: khối navy dáng bong bóng thoại (góc dưới trái nhỏ như đuôi chữ D của logo). */}
+      <section className="wrap pt-14 sm:pt-20">
+        <div className="reveal relative overflow-hidden rounded-[2rem] rounded-bl-lg bg-ink px-6 py-10 text-white sm:px-12 sm:py-14">
+          <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-accent/30 blur-3xl" aria-hidden />
+          <div className="relative grid items-center gap-8 md:grid-cols-[1fr_auto]">
+            <div className="min-w-0">
+              <h2 className="text-2xl font-bold leading-snug sm:text-4xl sm:leading-snug">Dịch tài liệu, cuộc họp, video.<br /><span className="text-[#2bbfb8]">Bắt đầu trong một phút.</span></h2>
+              <p className="mt-4 max-w-xl text-white/75">
+                {bonus > 0 && !user ? `Đăng nhập Gmail, nhận ${bonusText(bonus)} credit dùng thử cho cả ba công cụ.` : 'Một số dư credit cho cả ba công cụ, luôn báo giá trước khi bắt đầu.'}
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Link href={cta} className="btn bg-white px-6 py-3 text-base text-ink hover:bg-paper">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
+                <Link href="#bang-gia" className="btn border border-white/25 px-6 py-3 text-base text-white hover:bg-white/10">Xem bảng giá</Link>
+              </div>
+            </div>
+            <div className="pointer-events-none hidden w-40 md:block lg:w-48" aria-hidden>
+              <Illustration name="mascot" motion="bob" sizes="192px" className="h-auto w-full drop-shadow-xl" />
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = nu
       <div className="pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-accent/25 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#2bbfb8]/15 blur-3xl" aria-hidden />
       <div className="wrap relative flex flex-col gap-8 py-12 sm:py-16 md:flex-row md:items-center md:gap-12">
-        <DichCabinLogo size={150} className="shrink-0 rounded-[2rem] shadow-[0_20px_60px_rgba(4,16,32,.45)] ring-1 ring-white/10" />
+        <DichCabinLogo size={150} className="h-[72px] w-[72px] shrink-0 rounded-2xl sm:h-[150px] sm:w-[150px] sm:rounded-[2rem] shadow-[0_20px_60px_rgba(4,16,32,.45)] ring-1 ring-white/10" />
         <div className="min-w-0 flex-1">
           <span className="eyebrow bg-white/10 text-[#5fd6cf] before:bg-[#2bbfb8]">Ứng dụng Android mới</span>
           <Heading id="dich-cabin-banner" className="mt-3 text-3xl font-bold sm:text-4xl">

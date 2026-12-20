@@ -34,6 +34,8 @@ html, body { overflow-x: clip; }
 @utility bubble { border-radius: 0.75rem 0.75rem 0.75rem 0.2rem; }
 /* Nhãn nhỏ đầu mục có chấm teal (chấm dấu nặng của logo). */
 @utility eyebrow { @apply inline-flex items-center gap-2 rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent-deep; &::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: var(--color-accent); } }
+/* Dải vuốt ngang: ẩn thanh cuộn nhưng vẫn cuộn được bằng tay, bàn phím. */
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 @utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
 
 /* Xem trước bản dịch: định dạng gần với file Word xuất ra. */

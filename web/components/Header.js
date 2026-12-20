@@ -15,6 +15,7 @@ function Logo() {
 }
 
 const navLink = 'rounded-lg px-3 py-2 font-medium transition-colors hover:bg-paper';
+const TOOL_PAGES = [['/dich-tai-lieu', 'Dịch tài liệu'], ['/dich-cabin', 'Dịch Cabin'], ['/long-tieng-video', 'Lồng tiếng video']];
 
 export default async function Header() {
   const user = await currentUser();
@@ -36,6 +37,8 @@ export default async function Header() {
             </>
           ) : (
             <>
+              {/* Khách chưa đăng nhập: lối vào trang giới thiệu từng công cụ (màn rộng). */}
+              {TOOL_PAGES.map(([href, label]) => <Link key={href} href={href} className={`${navLink} hidden whitespace-nowrap lg:block`}>{label}</Link>)}
               <Link href="/#bang-gia" className={`${navLink} hidden sm:block`}>Bảng giá</Link>
               <Link href="/login" className="btn-primary ml-1 whitespace-nowrap">Đăng nhập</Link>
             </>

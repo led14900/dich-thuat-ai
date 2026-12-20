@@ -4,7 +4,7 @@ import UpdateNotice from '@/components/UpdateNotice';
 import InstallHint from '@/components/InstallHint';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
-import { BrandSymbol } from '@/components/BrandLogo';
+import { BrandLockup } from '@/components/BrandLogo';
 import CabinLeaveNotice from '@/components/cabin/leaveNotice';
 import { BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
@@ -64,15 +64,26 @@ export default function RootLayout({ children }) {
       <body className="min-h-screen font-sans">
         <Header />
         {children}
-        <footer className="mt-24 border-t border-line px-4 py-8 text-center text-sm text-muted">
-          <nav aria-label="Giới thiệu" className="mb-3 flex flex-wrap justify-center gap-x-1 sm:gap-x-3 [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center [&>a]:px-2">
-            <a href="/#cong-cu" className="hover:text-ink">Công cụ</a>
-            <a href="/dich-tai-lieu" className="hover:text-ink">Dịch tài liệu</a>
-            <a href="/long-tieng-video" className="hover:text-ink">Lồng tiếng video</a>
-            <a href="/dich-cabin" className="hover:text-ink">Dịch Cabin</a>
-            <a href="/#bang-gia" className="hover:text-ink">Bảng giá</a>
-          </nav>
-          <p className="inline-flex items-center gap-2"><BrandSymbol size={20} />© {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}</p>
+        <footer className="mt-24 border-t border-line bg-white">
+          <div className="wrap grid gap-8 py-10 text-sm sm:grid-cols-[1.4fr_1fr_1fr]">
+            <div>
+              <a href="/" aria-label={`${BRAND}, trang chủ`} className="inline-flex"><BrandLockup height={26} /></a>
+              <p className="mt-3 max-w-xs text-muted">Dịch tài liệu, phiên dịch trực tiếp và lồng tiếng video bằng AI. Trả theo mức dùng.</p>
+            </div>
+            <nav aria-label="Công cụ" className="[&>a]:flex [&>a]:min-h-10 [&>a]:items-center [&>a]:text-muted [&>a:hover]:text-ink">
+              <p className="mb-1 font-semibold text-ink">Công cụ</p>
+              <a href="/dich-tai-lieu">Dịch tài liệu</a>
+              <a href="/dich-cabin">Dịch Cabin</a>
+              <a href="/long-tieng-video">Lồng tiếng video</a>
+            </nav>
+            <nav aria-label="Thông tin" className="[&>a]:flex [&>a]:min-h-10 [&>a]:items-center [&>a]:text-muted [&>a:hover]:text-ink">
+              <p className="mb-1 font-semibold text-ink">Thông tin</p>
+              <a href="/#bang-gia">Bảng giá</a>
+              <a href="/#hoi-dap">Câu hỏi thường gặp</a>
+              <a href="/dich-cabin/chinh-sach-quyen-rieng-tu">Quyền riêng tư Dịch Cabin</a>
+            </nav>
+          </div>
+          <p className="border-t border-line px-4 py-4 text-center text-xs text-muted">© {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}</p>
         </footer>
         <MobileNav />
         <UpdateNotice />
