@@ -30,6 +30,10 @@ html, body { overflow-x: clip; }
 /* Chữ 16px trên điện thoại: iOS tự phóng to trang khi ô nhập nhỏ hơn 16px. */
 @utility input { @apply min-h-11 w-full min-w-0 max-w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:text-sm; }
 @utility label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted; }
+/* Góc bong bóng thoại: bo đều, riêng góc dưới trái gần vuông như đuôi chữ D trong logo. */
+@utility bubble { border-radius: 0.75rem 0.75rem 0.75rem 0.2rem; }
+/* Nhãn nhỏ đầu mục có chấm teal (chấm dấu nặng của logo). */
+@utility eyebrow { @apply inline-flex items-center gap-2 rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent-deep; &::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: var(--color-accent); } }
 @utility badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
 
 /* Xem trước bản dịch: định dạng gần với file Word xuất ra. */
@@ -132,8 +136,9 @@ html, body { overflow-x: clip; }
 .reveal-on .reveal:not(.in) { opacity: 0; transform: translateY(22px); }
 .reveal-on tr.reveal:not(.in) { transform: translateX(-14px); }
 
-/* Thanh dưới tiêu đề mục: dài ra khi hiện. */
-.h-bar { display: block; height: 3px; width: 56px; margin: 14px auto 0; border-radius: 9999px; background: linear-gradient(90deg, var(--color-accent), var(--color-ink-2)); transform-origin: center; transition: transform .9s .2s cubic-bezier(.2,.7,.2,1); }
+/* Dấu dưới tiêu đề mục: vạch navy + chấm teal, nhắc lại "D." của logo (chấm = dấu nặng). Vạch dài ra khi hiện. */
+.h-bar { display: block; position: relative; height: 4px; width: 40px; margin: 14px auto 0; left: -7px; border-radius: 9999px; background: var(--color-ink); transform-origin: right; transition: transform .9s .2s cubic-bezier(.2,.7,.2,1); }
+.h-bar::after { content: ""; position: absolute; left: calc(100% + 6px); top: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
 .reveal-on .reveal:not(.in) .h-bar { transform: scaleX(0); }
 
 /* Ô biểu tượng tính năng: "thở" nhẹ và có tia sáng quét qua định kỳ. */

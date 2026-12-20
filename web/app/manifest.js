@@ -2,12 +2,12 @@ import { BRAND } from '@/components/format';
 
 export default function manifest() {
   return {
-    name: `${BRAND}: dịch tài liệu bằng AI`,
+    name: `${BRAND}: dịch tài liệu, giọng nói, video`,
     short_name: BRAND,
     // id cố định: đổi start_url sau này trình duyệt vẫn coi là cùng một ứng dụng đã cài.
     id: '/app',
     scope: '/',
-    description: 'Dịch PDF, Word, ảnh chụp tài liệu bằng AI, giữ nguyên định dạng.',
+    description: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp khi họp, lồng tiếng video bằng AI.',
     start_url: '/app',
     display: 'standalone',
     background_color: '#f7f9fc',

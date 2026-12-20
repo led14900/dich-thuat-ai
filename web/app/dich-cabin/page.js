@@ -28,7 +28,7 @@ export default function DichCabinPage() {
       <section className="border-b border-line bg-white">
         <div className="wrap flex flex-col items-start justify-between gap-4 py-8 sm:flex-row sm:items-center sm:py-10">
           <div>
-            <span className="badge bg-accent/10 text-accent-deep">Không cần cài app</span>
+            <span className="eyebrow">Không cần cài app</span>
             <h2 className="mt-2 text-xl font-bold text-ink sm:text-2xl">Dịch Cabin trực tiếp ngay trên trình duyệt web</h2>
             <p className="mt-1 text-sm text-muted">
               Thu từ micro hoặc âm thanh tab Zoom, Google Meet, YouTube; xem song ngữ và nghe giọng đọc bản dịch theo thời gian thực.

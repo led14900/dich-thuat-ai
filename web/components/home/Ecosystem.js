@@ -7,7 +7,7 @@ import { DichCabinLogo } from '@/components/dich-cabin/dich-cabin-app-logo-featu
  * href ngoài trang mở tab mới; `apk` = nút tải APK Dịch Cabin (chưa có file thì sang trang /dich-cabin).
  */
 const PRODUCTS = [
-  { key: 'dich', name: 'Dịch AI', host: null /* tên miền thật của trang, lấy lúc chạy */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'doc', here: true },
+  { key: 'dich', name: 'Dịch AI', host: null /* tên miền thật của trang, lấy lúc chạy */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'dichai', here: true },
   { key: 'cabin', name: 'Dịch Cabin', host: 'App Android', desc: 'Phiên dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và biên bản cuộc họp, camera dịch chữ.', apk: true },
   { key: 'proxyai', name: 'ProxyAI', host: 'proxyai.mailpilot.vn', href: 'https://proxyai.mailpilot.vn', desc: 'API chuẩn OpenAI: một API key gọi được cả GPT lẫn Gemini để chat, tạo ảnh, video, nhạc, giọng đọc. Tính theo $, không thuê bao.', icon: 'api' },
   { key: 'cleanai', name: 'CleanAI', host: 'Google Play', href: 'https://play.google.com/store/apps/details?id=vn.airender.cleanai', img: '/apps/cleanai.png', desc: 'Kiểm tra văn bản, tệp và ảnh có dấu hiệu do AI tạo ra; đọc và gắn metadata cho ảnh ngay trên điện thoại.', play: true },
@@ -20,6 +20,8 @@ const PRODUCTS = [
 
 const PATHS = {
   doc: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4',
+  // Biểu tượng Dịch AI dạng nét: chữ D thoại + chấm dấu nặng.
+  dichai: 'M5 3.5h6.5a7.5 7.5 0 0 1 0 15H8.5L5 21zM17.5 20a.9.9 0 1 1 0 1.8a.9.9 0 1 1 0-1.8z',
   api: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12',
   spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
@@ -41,7 +43,7 @@ const Svg = ({ d, className = 'h-5 w-5' }) => (
    SVG + CSS có sẵn (net-flow, net-pulse, orbit): điện thoại tự tắt chuyển động, cuộn khỏi màn hình thì dừng (anim-off). */
 const HUB = [500, 150];
 const SIDE = [
-  ['Dịch AI', 'doc', 210, 45], ['Dịch Cabin', 'phone', 190, 115], ['ProxyAI', 'api', 190, 185], ['CleanAI', 'shield', 210, 255],
+  ['Dịch AI', 'dichai', 210, 45], ['Dịch Cabin', 'phone', 190, 115], ['ProxyAI', 'api', 190, 185], ['CleanAI', 'shield', 210, 255],
   ['Lịch Vạn Sự AI', 'calendar', 790, 30], ['Ebook Reader', 'book', 770, 90], ['Mailpilot', 'mail', 760, 150], ['Tập gõ 10 ngón', 'keyboard', 770, 210], ['airender.vn', 'spark', 790, 270],
 ];
 const wire = ([x, y]) => {

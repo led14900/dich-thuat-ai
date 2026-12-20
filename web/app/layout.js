@@ -4,6 +4,7 @@ import UpdateNotice from '@/components/UpdateNotice';
 import InstallHint from '@/components/InstallHint';
 import MobileNav from '@/components/MobileNav';
 import Header from '@/components/Header';
+import { BrandSymbol } from '@/components/BrandLogo';
 import CabinLeaveNotice from '@/components/cabin/leaveNotice';
 import { BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
@@ -71,7 +72,7 @@ export default function RootLayout({ children }) {
             <a href="/dich-cabin" className="hover:text-ink">Dịch Cabin</a>
             <a href="/#bang-gia" className="hover:text-ink">Bảng giá</a>
           </nav>
-          © {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}
+          <p className="inline-flex items-center gap-2"><BrandSymbol size={20} />© {new Date().getFullYear()} {BRAND} · {new URL(SITE).host}</p>
         </footer>
         <MobileNav />
         <UpdateNotice />

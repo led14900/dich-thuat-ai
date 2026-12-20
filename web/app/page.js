@@ -112,7 +112,7 @@ export default async function Home() {
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-accent/10 blur-3xl" aria-hidden />
         <div className="wrap relative grid items-center gap-10 py-10 sm:py-16 md:grid-cols-2 md:gap-12 md:py-20">
           <div className="min-w-0">
-            <span className="badge bg-accent/10 text-accent-deep">Tài liệu · Cuộc họp · Video</span>
+            <span className="eyebrow">Tài liệu · Cuộc họp · Video</span>
             <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl md:text-5xl">
               Dịch AI cho<br /><span className="text-shine">tài liệu, giọng nói, video.</span>
             </h1>
@@ -125,7 +125,7 @@ export default async function Home() {
                 <li key={href}>
                   <Link href={user ? href : `/login?callbackUrl=${encodeURIComponent(href)}`}
                     className="group flex h-full items-center gap-3 rounded-xl border border-line bg-white/80 p-3 transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md hover:shadow-ink/5 sm:flex-col sm:items-start sm:gap-2">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent-deep transition group-hover:bg-accent group-hover:text-white"><Icon width={18} height={18} /></span>
+                    <span className="bubble grid h-9 w-9 shrink-0 place-items-center bg-accent/10 text-accent-deep transition group-hover:bg-accent group-hover:text-white"><Icon width={18} height={18} /></span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-ink">{title}</span>
                       <span className="block text-xs text-muted">{desc}</span>
@@ -140,7 +140,7 @@ export default async function Home() {
             </div>
             {bonus > 0 && !user && (
               <p className="mt-4 text-sm text-muted">
-                🎁 Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dùng thử
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="-mt-0.5 mr-1.5 inline text-accent-dark" aria-hidden><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1zm0 0c1.5-3 5-3 5-1s-3 1-5 1z" /></svg>Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dùng thử
                 {promo.pageMicro > 0 && Math.floor(bonus / promo.pageMicro) >= 10 && <> (khoảng {(Math.floor(bonus / promo.pageMicro / 10) * 10).toLocaleString('vi-VN')} trang tài liệu với {promo.modelLabel})</>}.
               </p>
             )}
@@ -182,7 +182,7 @@ export default async function Home() {
           </div>
           {STEPS.map(([n, t, d], k) => (
             <div key={n} style={{ '--d': `${k * 120}ms` }} className="reveal card relative p-6 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5">
-              <span className="float-y relative grid h-9 w-9 place-items-center rounded-full bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
+              <span className="float-y bubble relative grid h-9 w-9 place-items-center bg-ink font-bold text-white ring-4 ring-white" style={{ animationDelay: `${k * 0.4}s` }}>{n}</span>
               <h3 className="mt-4 font-semibold">{t}</h3>
               <p className="mt-1 text-sm text-muted">{d}</p>
             </div>
@@ -199,7 +199,7 @@ export default async function Home() {
           <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(([icon, t, d], k) => (
               <div key={t} style={{ '--d': `${k * 90}ms` }} className="reveal group -m-3 flex gap-4 rounded-xl p-3 transition-colors duration-300 hover:bg-paper/80">
-                <span style={{ '--d': `${k * 600}ms` }} className="icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-deep transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
+                <span style={{ '--d': `${k * 600}ms` }} className="icon-tile bubble grid h-11 w-11 shrink-0 place-items-center bg-accent/10 text-accent-deep transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-accent group-hover:text-white">
                   <Ico name={icon} />
                 </span>
                 <div>

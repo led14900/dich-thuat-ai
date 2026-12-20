@@ -1,16 +1,15 @@
 import Link from 'next/link';
 import { currentUser } from '@/components/currentUser.server';
 import { BRAND, balance } from './format';
-import LogoMark from './LogoMark';
+import { BrandLockup } from './BrandLogo';
 import { IconWallet } from './Icons';
 import HeaderNavLinks from './HeaderNavLinks';
 import AccountMenu from './AccountMenu';
 
 function Logo() {
   return (
-    <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-bold text-ink" aria-label={`${BRAND}, trang chủ`}>
-      <LogoMark size={32} />
-      <span>{BRAND}</span>
+    <Link href="/" className="-my-1 flex shrink-0 items-center py-1" aria-label={`${BRAND}, trang chủ`}>
+      <BrandLockup height={28} />
     </Link>
   );
 }
