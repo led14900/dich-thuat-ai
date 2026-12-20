@@ -29,7 +29,8 @@ html, body { overflow-x: clip; }
 @utility card { @apply rounded-xl border border-line bg-white; }
 /* Chữ 16px trên điện thoại: iOS tự phóng to trang khi ô nhập nhỏ hơn 16px. */
 @utility input { @apply min-h-11 w-full min-w-0 max-w-full rounded-lg border border-line bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 sm:text-sm; }
-@utility label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted; }
+/* Nhãn ô nhập 13px: nhỏ hơn nữa thì khó đọc lướt trên biểu mẫu dày. */
+@utility label { @apply mb-1.5 block text-[0.8125rem] font-semibold uppercase tracking-wide text-muted; }
 /* Góc bong bóng thoại: bo đều, riêng góc dưới trái gần vuông như đuôi chữ D trong logo. */
 @utility bubble { border-radius: 0.75rem 0.75rem 0.75rem 0.2rem; }
 /* Nhãn nhỏ đầu mục có chấm teal (chấm dấu nặng của logo). */

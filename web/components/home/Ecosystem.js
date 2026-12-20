@@ -1,5 +1,4 @@
 import NetworkBg from '@/components/home/NetworkBg';
-import { siteUrl } from '@/components/site';
 import { DichCabinLogo } from '@/components/dich-cabin/dich-cabin-app-logo-features-and-store-link';
 
 /**
@@ -7,7 +6,7 @@ import { DichCabinLogo } from '@/components/dich-cabin/dich-cabin-app-logo-featu
  * href ngoài trang mở tab mới; `apk` = nút tải APK Dịch Cabin (chưa có file thì sang trang /dich-cabin).
  */
 const PRODUCTS = [
-  { key: 'dich', name: 'Dịch AI', host: null /* tên miền thật của trang, lấy lúc chạy */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'dichai', here: true },
+  { key: 'dich', name: 'Dịch AI', host: 'Website' /* không ghi tên miền: địa chỉ có thể đổi */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'dichai', here: true },
   { key: 'cabin', name: 'Dịch Cabin', host: 'App Android', desc: 'Phiên dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và biên bản cuộc họp, camera dịch chữ.', apk: true },
   { key: 'proxyai', name: 'ProxyAI', host: 'proxyai.mailpilot.vn', href: 'https://proxyai.mailpilot.vn', desc: 'API chuẩn OpenAI: một API key gọi được cả GPT lẫn Gemini để chat, tạo ảnh, video, nhạc, giọng đọc. Tính theo $, không thuê bao.', icon: 'api' },
   { key: 'cleanai', name: 'CleanAI', host: 'Google Play', href: 'https://play.google.com/store/apps/details?id=vn.airender.cleanai', img: '/apps/cleanai.png', desc: 'Kiểm tra văn bản, tệp và ảnh có dấu hiệu do AI tạo ra; đọc và gắn metadata cho ảnh ngay trên điện thoại.', play: true },
@@ -135,7 +134,7 @@ function Card({ p, k, apk, apkUrl, reveal }) {
           : <span style={{ '--d': `${k * 600}ms` }} className={`icon-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl ${p.here ? 'bg-accent text-white' : 'bg-accent/10 text-accent-deep group-hover:bg-accent group-hover:text-white'} transition-colors`}><Svg d={PATHS[p.icon]} /></span>}
         <div className="min-w-0">
           <h3 className="font-semibold">{p.name}</h3>
-          <div className={`flex items-center gap-1.5 truncate text-xs ${cabin ? 'text-slate-300' : 'text-muted'}`}><span aria-hidden className={`live-dot h-1.5 w-1.5 shrink-0 rounded-full ${cabin ? 'bg-[#2DD4BF]' : 'bg-accent'}`} />{p.play && <Svg d={PATHS.play} className="h-3 w-3" />}{p.here ? new URL(siteUrl()).host : p.host}</div>
+          <div className={`flex items-center gap-1.5 truncate text-xs ${cabin ? 'text-slate-300' : 'text-muted'}`}><span aria-hidden className={`live-dot h-1.5 w-1.5 shrink-0 rounded-full ${cabin ? 'bg-[#2bbfb8]' : 'bg-accent'}`} />{p.play && <Svg d={PATHS.play} className="h-3 w-3" />}{p.host}</div>
         </div>
         {cabin && <span className="badge ml-auto bg-white/10 text-[#7dd3fc]">Mới</span>}
       </div>

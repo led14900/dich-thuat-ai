@@ -6,6 +6,8 @@ import { Avatar } from '@/components/AccountMenu';
 import ReadingsEditor from '@/components/video/ReadingsEditor';
 import { loadLexicon, saveLexicon } from '@/components/video/lexicon';
 import { MIX_KEY, INSTALL_HINT_KEY } from '@/components/prefKeys';
+import PageTitle from '@/components/PageTitle';
+import { IconSettings } from '@/components/Icons';
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const drop = (k) => { try { localStorage.removeItem(k); } catch { /* trình duyệt chặn lưu trữ */ } };
@@ -35,8 +37,7 @@ export default function SettingsView({ userId, name, email }) {
 
   return (
     <main className="wrap max-w-3xl py-6 sm:py-10">
-      <h1 className="text-2xl font-bold">Cài đặt</h1>
-      <p className="mt-1 text-sm text-muted">Các tuỳ chọn dưới đây lưu trong trình duyệt này, không lưu trên máy chủ.</p>
+      <PageTitle Icon={IconSettings} title="Cài đặt" desc="Các tuỳ chọn dưới đây lưu trong trình duyệt này, không lưu trên máy chủ." />
       <p className="sr-only" role="status" aria-live="polite">{note}</p>
       {note && <p className="mt-4 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark" aria-hidden="true">{note}</p>}
 

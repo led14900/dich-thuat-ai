@@ -18,6 +18,8 @@ import { LevelMeter, SessionTimer } from './SessionMeters';
 import { resolveLeaving } from './leaveNotice';
 import { cabinSpeechLang } from './speechPlayer';
 import { useHasVoice } from '@/components/video/voices';
+import PageTitle from '@/components/PageTitle';
+import { IconMic } from '@/components/Icons';
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -185,12 +187,8 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
     <main className="wrap space-y-5 py-4 sm:space-y-6 sm:py-8">
       {/* Tiêu đề & trạng thái phiên */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-ink sm:text-3xl">Dịch Cabin trực tiếp</h1>
-          <p className="mt-1 text-sm text-muted">
-            AI phiên dịch lời nói ngay trên trình duyệt: micro dịch theo từng câu, âm thanh tab hiện phụ đề trực tiếp. Lời nói chỉ lưu trên máy bạn.
-          </p>
-        </div>
+        <PageTitle Icon={IconMic} title="Dịch Cabin trực tiếp"
+          desc="AI phiên dịch lời nói ngay trên trình duyệt: micro dịch theo từng câu, âm thanh tab hiện phụ đề trực tiếp. Lời nói chỉ lưu trên máy bạn." />
 
         <div
           role="status"

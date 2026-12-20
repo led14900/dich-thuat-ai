@@ -3,10 +3,11 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Illustration from '@/components/Illustration';
 import { listDocMeta, getDoc, deleteDoc, clearDocs, saveBlob } from '@/components/localDocs';
-import { Spinner } from '@/components/Icons';
+import { IconFile, Spinner } from '@/components/Icons';
 import Pager from '@/components/Pager';
 import { MODE_LABEL, sizeLabel } from '@/components/format';
 import VideoStorage from './VideoStorage';
+import PageTitle from '@/components/PageTitle';
 
 const SIZE = 20;
 const SORTS = { size: ['Nặng nhất', (a, b) => b.size - a.size], new: ['Mới lưu nhất', (a, b) => String(b.saved_at || '').localeCompare(String(a.saved_at || ''))] };
@@ -78,8 +79,7 @@ export default function StorageManager({ userId, langLabels = {} }) {
   const shown = [...(docs || [])].sort(SORTS[sort][1]).slice((cur - 1) * SIZE, cur * SIZE);
   return (
     <main className="wrap py-6 sm:py-10">
-      <h1 className="text-2xl font-bold">Bản dịch đã lưu</h1>
-      <p className="mt-1 text-sm text-muted">Bản dịch nằm trong trình duyệt này; máy chủ chỉ giữ tạm bản dở dang để dịch tiếp, dịch xong và lưu ở đây thì xoá. Xoá bớt cho nhẹ máy; file đã tải về máy vẫn còn.</p>
+      <PageTitle Icon={IconFile} title="Bản dịch đã lưu" desc="Bản dịch nằm trong trình duyệt này; máy chủ chỉ giữ tạm bản dở dang để dịch tiếp, dịch xong và lưu ở đây thì xoá. Xoá bớt cho nhẹ máy; file đã tải về máy vẫn còn." />
 
       <div className="card mt-6 flex flex-wrap items-center gap-x-8 gap-y-3 p-5">
         <div><div className="text-xs text-muted">Số bản dịch</div><div className="text-xl font-bold">{docs ? docs.length : '…'}</div></div>

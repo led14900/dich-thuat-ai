@@ -6,6 +6,7 @@ import { balance as fmtBalance, price, usd, MODE_LABEL, sizeLabel } from '@/comp
 import { IconFile, IconChevron, Spinner } from '@/components/Icons';
 import { JOBS_CHANGED } from './JobList';
 import Illustration from '@/components/Illustration';
+import PageTitle from '@/components/PageTitle';
 
 const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
@@ -158,10 +159,8 @@ export default function TranslateForm({ models, languages, templates, balance, m
 
   return (
     <form onSubmit={submit} className="card p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Dịch tài liệu</h1>
-        <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
-      </div>
+      <PageTitle Icon={IconFile} title="Dịch tài liệu" desc="PDF, Word, ảnh chụp: nhận file Word đã dịch, giữ nguyên bảng và tiêu đề."
+        aside={<span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>} />
 
       <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Cách nhập tài liệu">
         {[['file', 'Tải file lên'], ['text', 'Dán văn bản']].map(([k, l]) => (

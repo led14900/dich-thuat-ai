@@ -7,6 +7,8 @@ import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
 import Pager from '@/components/Pager';
 import Illustration from '@/components/Illustration';
+import PageTitle from '@/components/PageTitle';
+import { IconWallet } from '@/components/Icons';
 
 const SIZE = 15;
 
@@ -62,7 +64,7 @@ export default function Billing({ vndPerCredit, promo }) {
 
   return (
     <main className="wrap py-6 sm:py-10">
-      <h1 className="sr-only">Credit và nạp tiền</h1>
+      <PageTitle Icon={IconWallet} title="Credit và nạp tiền" desc="Một số dư dùng chung cho dịch tài liệu, Dịch Cabin và lồng tiếng video." className="mb-6" />
       <PromoBanner {...promo} className="mb-6" />
       <div className="grid gap-6 md:grid-cols-2">
         <div className="card relative overflow-hidden p-6">

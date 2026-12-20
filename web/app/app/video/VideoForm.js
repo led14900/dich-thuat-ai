@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { balance as fmtBalance, price } from '@/components/format';
-import { IconFile, Spinner } from '@/components/Icons';
+import { IconFile, IconVideo, Spinner } from '@/components/Icons';
 import { estimateVideo, createVideoJob, newRequestId } from '@/components/video/videoApi';
 import { parseYouTubeId, isDrmUrl, clock, speechLang } from '@/components/video/subtitles';
 import { useHasVoice, NO_VOICE_HINT } from '@/components/video/voices';
@@ -14,6 +14,7 @@ import { AI_VOICES, VIENEU_VOICES, SOURCE_LANGS, sizeLabel } from '@/components/
 import { putBlob, roomFor, stashFile } from '@/components/localVideos';
 import { VIDEOS_CHANGED } from './VideoList';
 import Illustration from '@/components/Illustration';
+import PageTitle from '@/components/PageTitle';
 
 const ACCEPT = 'video/*,audio/*,.mp4,.m4v,.mkv,.mov,.webm,.avi,.mp3,.m4a,.wav,.ogg,.oga,.flac,.aac,.opus';
 const MEDIA_RE = /\.(mp4|m4v|mkv|mov|webm|avi|mp3|m4a|wav|ogg|oga|flac|aac|opus)$/i;
@@ -187,11 +188,9 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
 
   return (
     <form onSubmit={submit} className="card p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Lồng tiếng video</h1>
-        <span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>
-      </div>
-      <p className="mt-1 text-sm text-muted">Chép lời, dịch phụ đề và lồng tiếng cho video YouTube hoặc video của bạn. Video dài được làm từng phần {String(partMinutes).replace('.', ',')} phút, xem được ngay khi phần đầu xong.</p>
+      <PageTitle Icon={IconVideo} title="Lồng tiếng video"
+        desc={`Chép lời, dịch phụ đề và lồng tiếng cho video YouTube hoặc video của bạn. Video dài được làm từng phần ${String(partMinutes).replace('.', ',')} phút, xem được ngay khi phần đầu xong.`}
+        aside={<span className="text-sm text-muted">Số dư: <b className={balance > 0 ? 'text-accent-dark' : 'text-red-600'}>{fmtBalance(balance)}</b></span>} />
 
       <div className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-paper p-1 text-sm sm:inline-grid" role="group" aria-label="Nguồn video">
         {[['youtube', 'Link YouTube'], ['file', 'Tải file lên']].map(([k, l]) => (

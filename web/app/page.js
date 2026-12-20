@@ -201,22 +201,22 @@ export default async function Home() {
           1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Không thuê bao: dùng bao nhiêu trừ bấy nhiêu, luôn báo giá trước khi bắt đầu.
         </p>
         <div className="reveal mx-auto mt-6 max-w-xl"><PromoBanner {...promo} /></div>
-        <div className="no-scrollbar -mx-3 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-3 px-3 pb-3 pt-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0">
-          <div style={{ '--d': '0ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
+          <div style={{ '--d': '0ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconFile width={18} height={18} className="text-accent-deep" />Dịch tài liệu</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
             <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
             <p className="mt-3 text-sm text-muted">Trừ theo token thật của từng trang, tuỳ model bạn chọn.</p>
             <Link href="/dich-tai-lieu#gia" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Giá từng model →</Link>
           </div>
-          <div style={{ '--d': '100ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
+          <div style={{ '--d': '100ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconMic width={18} height={18} className="text-accent-deep" />Dịch Cabin</div>
             <p className="mt-3 text-2xl font-bold text-accent-dark">theo phút</p>
             <p className="text-sm text-muted">{cabinOn ? 'đơn giá hiện ngay trước khi bấm Bắt đầu' : 'đang tạm dừng'}</p>
             <p className="mt-3 text-sm text-muted">Chỉ tính thời gian phiên đang chạy. Dừng lúc nào thì thôi tính lúc đó.</p>
             <Link href="/dich-cabin" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Tìm hiểu Dịch Cabin →</Link>
           </div>
-          <div style={{ '--d': '200ms' }} className="reveal card flex w-[80%] shrink-0 snap-start flex-col p-5 sm:w-[55%] md:w-auto">
+          <div style={{ '--d': '200ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconVideo width={18} height={18} className="text-accent-deep" />Lồng tiếng video</div>
             {vp ? (
               <>
