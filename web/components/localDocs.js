@@ -32,7 +32,8 @@ async function run(userId, mode, fn) {
   const db = await open(userId);
   try {
     return await new Promise((resolve, reject) => {
-      const t = db.transaction(STORE, mode);
+      // readwrite: 'strict' để bản lưu đã xuống đĩa trước khi báo máy chủ xoá (trình duyệt cũ bỏ qua tuỳ chọn).
+      const t = mode === 'readwrite' ? db.transaction(STORE, mode, { durability: 'strict' }) : db.transaction(STORE, mode);
       const req = fn(t.objectStore(STORE));
       t.oncomplete = () => resolve(req?.result);
       // Lúc lỗi của request nổi lên transaction, t.error có thể vẫn là null: lấy lỗi của request,
@@ -47,7 +48,6 @@ async function run(userId, mode, fn) {
 }
 
 export const getDoc = (userId, id) => run(userId, 'readonly', s => s.get(Number(id)));
-export const putDoc = (userId, doc) => run(userId, 'readwrite', s => s.put({ ...doc, id: Number(doc.id) }));
 export const deleteDoc = (userId, id) => run(userId, 'readwrite', s => s.delete(Number(id)));
 export const listDocIds = (userId) => run(userId, 'readonly', s => s.getAllKeys()).then(k => new Set(k || []));
 
@@ -118,8 +118,6 @@ export async function listDocMeta(userId) {
   });
   return out;
 }
-/** Xoá sạch bản dịch đã lưu của tài khoản trên trình duyệt này. */
-export const clearDocs = (userId) => run(userId, 'readwrite', s => s.clear());
 
 /** Dung lượng ước tính của một bản ghi: file Word + Markdown + chữ từng trang. */
 export function docSize(doc) {

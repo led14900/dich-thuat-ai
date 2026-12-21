@@ -100,7 +100,7 @@ export default function VideoList({ userId }) {
       for (const id of r.ids || []) await deleteVideo(userId, id).catch(() => { failed++; });
       setPage(1);
       setTick((t) => t + 1);
-      if (failed) alert(`Chưa xoá được ${failed} bản lưu trên trình duyệt. Hãy xoá trong mục Bộ nhớ trình duyệt.`);
+      if (failed) alert(`Chưa xoá được ${failed} bản lưu trên trình duyệt. Hãy xoá trong mục "Bản dịch đã lưu".`);
     } catch (e) {
       if (e.status === 409) { window.location.reload(); return; } // phiên đã đổi tài khoản ở tab khác
       alert(e.message);

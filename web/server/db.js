@@ -394,6 +394,8 @@ function getDb() {
     // lower() của SQLite chỉ đổi chữ ASCII ('ĐẶNG' → 'ĐẶng'): tìm kiếm trong trang quản trị dùng ulower().
     conn.function('ulower', { deterministic: true }, v => (v == null ? null : String(v).normalize('NFC').toLowerCase()));
     conn.exec('PRAGMA busy_timeout = 5000;');
+    // Ghi đè 0 lên chỗ vừa xoá: không có thì bản dịch đã xoá vẫn đọc được trong file database và bản sao lưu.
+    conn.exec('PRAGMA secure_delete = ON;');
     conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     // Web và worker cùng khởi động trên database mới: khoá ghi trước khi đọc schema rồi nâng cấp,
     // để hai tiến trình không cùng ALTER TABLE.

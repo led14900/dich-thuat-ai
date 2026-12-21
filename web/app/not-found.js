@@ -12,7 +12,7 @@ export default function NotFound() {
       <p className="mx-auto mt-3 max-w-md text-muted">Đường dẫn có thể đã sai hoặc trang đã bị xoá.</p>
       <p className="mx-auto mt-2 max-w-md text-muted">
         Tài liệu có thể đã bị xoá khỏi máy chủ, xem mục{' '}
-        <Link href="/app/storage" className="font-medium text-accent-dark underline">Bản dịch</Link>.
+        <Link href="/app/storage" className="font-medium text-accent-dark underline">Bản dịch đã lưu</Link>.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Link href="/" className="btn-ghost">Về trang chủ</Link>

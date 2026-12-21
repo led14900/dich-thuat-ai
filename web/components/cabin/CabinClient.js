@@ -274,11 +274,10 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
           {/* Nguồn âm thanh */}
           <div className={`xl:col-span-3 ${hideOnPhone}`}>
             <span className="label">Nguồn âm thanh</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-paper p-1" role="radiogroup" aria-label="Chọn nguồn âm thanh">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-paper p-1" role="group" aria-label="Chọn nguồn âm thanh">
               <button
                 type="button"
-                role="radio"
-                aria-checked={source === 'mic'}
+                aria-pressed={source === 'mic'}
                 disabled={cabin.isActive}
                 onClick={() => setSource('mic')}
                 className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-60 ${source === 'mic' ? 'bg-ink text-white' : 'text-ink hover:bg-white'}`}
@@ -288,8 +287,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
               {canUseTab ? (
                 <button
                   type="button"
-                  role="radio"
-                  aria-checked={source === 'tab'}
+                  aria-pressed={source === 'tab'}
                   disabled={cabin.isActive}
                   onClick={() => setSource('tab')}
                   className={`min-h-10 rounded-md px-3 text-sm font-medium transition-colors disabled:opacity-60 ${source === 'tab' ? 'bg-ink text-white' : 'text-ink hover:bg-white'}`}

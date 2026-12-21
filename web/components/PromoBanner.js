@@ -22,10 +22,10 @@ export default function PromoBanner({ vndPerCredit, marketVnd, pageMicro, modelL
         <div className="text-sm leading-relaxed text-amber-950">
           <p className="text-base font-bold">
             Nạp {example} credit chỉ <span className="text-orange-700">{short(example * vndPerCredit)}</span>
-            {' '}<del className="text-sm font-normal text-amber-800/70" aria-label={`thay vì ${vnd(example * marketVnd)} theo giá USD thị trường`}>{vnd(example * marketVnd)}</del>
+            {' '}<del className="text-sm font-normal text-amber-800" aria-label={`thay vì ${vnd(example * marketVnd)} theo giá USD thị trường`}>{vnd(example * marketVnd)}</del>
           </p>
           {/* Giá gạch ngang là quy đổi theo tỷ giá USD, không phải giá bán cũ của dịch vụ: ghi rõ căn cứ. */}
-          <p className="text-xs text-amber-800/70">Giá gạch ngang: {example} USD quy đổi theo giá USD thị trường.</p>
+          <p className="text-xs text-amber-800">Giá gạch ngang: {example} USD quy đổi theo giá USD thị trường.</p>
           {/* Chỉ nói "hàng nghìn" khi ước tính thật sự tới mức đó; không có ước tính thì không hứa số trang. */}
           {roundPages > 0 && (
             <p className="mt-0.5">

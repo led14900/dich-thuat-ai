@@ -689,18 +689,6 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     [sourceSegs, translatedSegs]
   );
 
-  const clearTranscript = useCallback(() => {
-    if (isActive) return;
-    setSourceSegs([]);
-    setTranslatedSegs([]);
-    sourceRef.current = [];
-    translatedRef.current = [];
-    setError('');
-    setInfoNotice('');
-    setOutOfCredit(false);
-    setLowBalance(false);
-  }, [isActive]);
-
   return {
     status,
     isActive,
@@ -728,6 +716,5 @@ export function useCabinSocket({ initialBalanceMicro = 0, languages = [], onSess
     start,
     stop,
     toggleMicMuted,
-    clearTranscript,
   };
 }

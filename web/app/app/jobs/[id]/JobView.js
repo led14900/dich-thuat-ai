@@ -46,7 +46,7 @@ async function checkDownload(r, f) {
   return b;
 }
 
-export default function JobView({ id, modelLabels = {} }) {
+export default function JobView({ id, modelLabels = {}, langLabels = {} }) {
   const [data, setData] = useState(null);     // job + units đầy đủ
   const [live, setLive] = useState(null);     // tiến độ + chữ đang trả về (hỏi liên tục)
   const [err, setErr] = useState('');
@@ -362,7 +362,7 @@ export default function JobView({ id, modelLabels = {} }) {
           <div className="min-w-0">
             <h1 className="line-clamp-2 text-lg font-bold [overflow-wrap:anywhere] sm:text-xl" title={job.file_name}>{job.file_name}</h1>
             <p className="mt-1 text-sm text-muted">
-              {KIND[job.kind]} · {job.source_lang === 'auto' ? 'Tự nhận diện' : job.source_lang} → {job.target_lang} · {MODE_LABEL[job.mode]}
+              {KIND[job.kind]} · {job.source_lang === 'auto' ? 'Tự nhận diện' : langLabels[job.source_lang] || job.source_lang} → {langLabels[job.target_lang] || job.target_lang} · {MODE_LABEL[job.mode]}
               <span className="hidden sm:inline"> · {modelLabels[job.model_id] || job.model_id}</span>
             </p>
           </div>
@@ -465,7 +465,7 @@ export default function JobView({ id, modelLabels = {} }) {
             return (
               <li key={u.idx} className="shrink-0">
                 <button onClick={() => pickUnit(u.idx)} aria-current={on ? 'true' : undefined}
-                  className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors ${on ? 'bg-accent/10 font-semibold text-accent-dark' : 'hover:bg-paper'}`}>
+                  className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm transition-colors ${on ? 'bg-accent/10 font-semibold text-accent-deep' : 'hover:bg-paper'}`}>
                   <span className="whitespace-nowrap">{unitName} {u.idx + 1}</span>
                   <UnitIcon status={u.status} />
                 </button>
@@ -488,9 +488,9 @@ export default function JobView({ id, modelLabels = {} }) {
                 ? <SkeletonLines n={4} faint />
                 : purged && !local
                 ? <p className="text-sm text-muted">Nội dung không còn trên máy chủ.</p>
-                : <div className="fade-up"><UnitPreview unit={shown} mode={job.mode} target={job.target_lang} /></div>)}
+                : <div className="fade-up"><UnitPreview unit={shown} mode={job.mode} target={langLabels[job.target_lang] || job.target_lang} /></div>)}
               {shown.status === 'failed' && <p className="text-sm text-red-700">Lỗi: {shown.error} (không tính tiền)</p>}
-              {shown.status === 'running' && <LivePreview unit={shown} mode={job.mode} target={job.target_lang} />}
+              {shown.status === 'running' && <LivePreview unit={shown} mode={job.mode} target={langLabels[job.target_lang] || job.target_lang} />}
               {shown.status === 'pending' && (
                 <div>
                   <p className="mb-3 text-sm text-muted">{active ? 'Đang chờ tới lượt…' : 'Chưa dịch.'}</p>

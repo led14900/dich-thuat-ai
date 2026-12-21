@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Illustration from '@/components/Illustration';
-import { listDocMeta, getDoc, deleteDoc, clearDocs, saveBlob } from '@/components/localDocs';
+import { listDocMeta, getDoc, deleteDoc, saveBlob } from '@/components/localDocs';
 import { IconFile, Spinner } from '@/components/Icons';
 import Pager from '@/components/Pager';
 import { MODE_LABEL, sizeLabel } from '@/components/format';
@@ -47,10 +47,16 @@ export default function StorageManager({ userId, langLabels = {} }) {
     } catch (e) { setErr(e?.message || 'Không đọc được bản lưu.'); }
   }
 
-  // Job dừng giữa chừng (huỷ, hết credit, lỗi) còn bản trên máy chủ: xoá luôn. Job đã xoá thì bỏ qua lỗi.
-  const purgeServer = (id) => fetch(`/api/jobs/${id}/purge`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }),
-  }).catch(() => {});
+  // Bản tạm trên máy chủ phải xoá được trước, như trang tài liệu: báo "đã xoá" trong khi máy chủ còn giữ là sai.
+  // 404: job không còn trên máy chủ, chỉ còn bản trong trình duyệt.
+  async function purgeServer(id) {
+    const r = await fetch(`/api/jobs/${id}/purge`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'delete' }),
+    });
+    const res = (await r.json().catch(() => null)) || {};
+    if (r.status === 404 && res.error) return;
+    if (!r.ok || !res.purged) throw new Error(res.error || 'Không xoá được bản trên máy chủ, vui lòng thử lại.');
+  }
 
   async function removeOne(d) {
     if (!confirm(`Xoá bản dịch "${d.file_name}" khỏi trình duyệt này? Bản tạm trên máy chủ (nếu còn) cũng bị xoá nên sẽ không mở lại được.`)) return;
@@ -66,9 +72,14 @@ export default function StorageManager({ userId, langLabels = {} }) {
     if (!confirm(`Xoá toàn bộ ${docs.length} bản dịch đã lưu trên trình duyệt này? Bản tạm trên máy chủ (nếu còn) cũng bị xoá nên sẽ không mở lại được. Hãy tải về những file cần giữ trước.`)) return;
     setBusy(true); setErr('');
     try {
-      for (const d of docs) await purgeServer(d.id);
-      await clearDocs(userId);
-      setDocs([]);
+      // Xoá đúng những bản đang liệt kê: tab khác có thể vừa lưu thêm bản mới.
+      const gone = new Set();
+      let failed = '';
+      for (const d of docs) {
+        try { await purgeServer(d.id); await deleteDoc(userId, d.id); gone.add(d.id); } catch (e) { failed = e?.message || 'Không xoá được'; }
+      }
+      setDocs(prev => (prev || []).filter(x => !gone.has(x.id)));
+      if (gone.size < docs.length) setErr(`Còn ${docs.length - gone.size} bản chưa xoá được: ${failed}`);
       refreshUsage();
     } catch (e) { setErr(e?.message || 'Không xoá được'); } finally { setBusy(false); }
   }
@@ -105,7 +116,7 @@ export default function StorageManager({ userId, langLabels = {} }) {
             Sắp xếp:
             {Object.entries(SORTS).map(([k, [label]]) => (
               <button key={k} type="button" onClick={() => { setSort(k); setPage(1); }} aria-pressed={sort === k}
-                className={`min-h-9 rounded-full px-3 ${sort === k ? 'bg-accent/10 font-semibold text-accent-dark' : 'hover:bg-paper'}`}>{label}</button>
+                className={`min-h-11 rounded-full px-3 ${sort === k ? 'bg-accent/10 font-semibold text-accent-deep' : 'hover:bg-paper'}`}>{label}</button>
             ))}
           </div>
         )}

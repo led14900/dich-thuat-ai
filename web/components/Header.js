@@ -28,7 +28,7 @@ export default async function Header() {
             <>
               {/* Trên điện thoại các mục này nằm ở thanh tab dưới cùng (MobileNav). */}
               <HeaderNavLinks />
-              <Link href="/app/billing" className="ml-1 inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-dark"
+              <Link href="/app/billing" className="ml-1 inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold text-accent-deep"
                 title="Số dư, bấm để nạp thêm" aria-label={`Số dư ${balance(user.balance_micro)}, bấm để nạp thêm`}>
                 <IconWallet width={16} height={16} />
                 {balance(user.balance_micro)}

@@ -161,7 +161,7 @@ export default function Topup({ onPaid, email }) {
           <div className="mt-4 flex flex-wrap gap-2">
             {PRESETS.filter(v => v >= minVnd).map(v => (
               <button key={v} type="button" onClick={() => setAmount(v)}
-                className={`min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm font-medium transition-colors ${amount === v ? 'border-accent bg-accent/10 text-accent-dark' : 'border-line hover:border-accent/50'}`}>
+                className={`min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm font-medium transition-colors ${amount === v ? 'border-accent bg-accent/10 text-accent-deep' : 'border-line hover:border-accent/50'}`}>
                 <span className="block">{v.toLocaleString('vi-VN')}đ</span>
                 <span className="block text-xs font-normal text-muted">{toCredit(v, 1)} credit</span>
               </button>

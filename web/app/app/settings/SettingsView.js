@@ -39,7 +39,7 @@ export default function SettingsView({ userId, name, email }) {
     <main className="wrap max-w-3xl py-6 sm:py-10">
       <PageTitle Icon={IconSettings} title="Cài đặt" desc="Các tuỳ chọn dưới đây lưu trong trình duyệt này, không lưu trên máy chủ." />
       <p className="sr-only" role="status" aria-live="polite">{note}</p>
-      {note && <p className="mt-4 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-dark" aria-hidden="true">{note}</p>}
+      {note && <p className="mt-4 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent-deep" aria-hidden="true">{note}</p>}
 
       <section className="card mt-6 p-5" aria-labelledby="st-acc">
         <h2 id="st-acc" className="font-semibold">Tài khoản</h2>

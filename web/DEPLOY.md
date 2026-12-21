@@ -5,10 +5,9 @@ Tái sử dụng phần dịch của app desktop trong `../lib` (đọc trang PD
 
 ```
 web/
-  app/            Next.js: trang chủ, /app (dịch), /app/jobs/[id], /app/billing, /admin, /api/*
-  server/         db (SQLite), billing (credit, sổ cái, giá), ingest (nhận file), markdown-export
+  app/            Next.js: trang công khai, /app (dịch), /app/jobs/[id], /app/cabin, /app/video, /app/billing, /admin, /api/*
+  server/         db (SQLite), billing (credit, sổ cái, giá), ingest (nhận file), retention (xoá tài liệu), payments (SePay), video; cabin/ (relay giọng nói)
   worker/         tiến trình nền xử lý hàng đợi dịch (tài liệu: index.js; lồng tiếng video: video.js)
-
 ```
 
 ## Cách tính tiền
@@ -112,7 +111,7 @@ Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010
   - **Micro**: model hội thoại `cabin_model` (mặc định `google/gemini-live-1`), phiên dịch theo câu như ứng dụng Android. Model dịch đồng thời `*-live-translate` không dùng vì ra từng cụm 2–3 giây. Chọn model song công (`*duplex*`) thì máy chủ không gửi cài đặt VAD (Google từ chối).
   - **Âm thanh tab**: mặc định chạy **phụ đề** (`cabin_tab_pipeline = subtitle`): `google/gemini-transcribe-live-1` chép lời, rồi model chữ `google/gemini-3.5-flash-lite` dịch từng đoạn. Giá mỗi phút = giá phút chép lời + phí token dịch ước tính (16k token vào, 3k token ra mỗi phút), nhân hệ số giá. Chuyển sang **giọng đọc** (dùng model hội thoại như micro) ở mục "Âm thanh tab" trong Quản trị → Cabin.
 - Giá lấy từ `/v1/live/models` (cache 10 phút trong RAM). Nếu lỗi, dùng bảng giá gần nhất; chưa có giá thì không mở phiên. Thu trước từng phút từ `setup_complete`, kể cả thời gian nối lại. Chốt theo khối 10 giây, hoàn phần dư. Máy chủ chỉ lưu thông tin phiên và sổ credit, không lưu âm thanh hay nội dung lời nói.
-- Khi cập nhật, nên đợi hết phiên. `SIGTERM` chốt và hoàn tiền trước khi thoát (giới hạn 10 giây). Nếu web bị tắt đột ngột, lần khởi động sau đánh dấu phiên treo là `disconnect`, không hoàn phút đã trả.
+- Khi cập nhật, nên đợi hết phiên. `SIGTERM` chốt và hoàn tiền trước khi thoát (giới hạn 10 giây). Nếu web bị tắt đột ngột, lần khởi động sau đánh dấu phiên treo là `server_restart`, không hoàn phút đã trả.
 
 **Dò ProxyAI trên Airender** (tốn khoảng 0,04 USD): chạy ngay trong container web, không cần cài Node hay ffmpeg trên Windows. Không truyền file thì script nhờ TTS của ProxyAI đọc một câu tiếng Việt mẫu:
 
@@ -138,7 +137,7 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
     `docker compose build --build-arg YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/<phiên bản>/yt-dlp_linux` (máy ARM64: `yt-dlp_linux_aarch64`)
     rồi `docker compose up -d`; lần build sau phải truyền lại tham số này, và đừng bật `YTDLP_AUTO_UPDATE` khi đã ghim.
   - `YTDLP_EXTRA_ARGS` (mặc định trong image `--js-runtimes node`: YouTube cần chạy JavaScript, image có Node): tham số thêm
-    cho mọi lần gọi yt-dlp, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ (file cookie là phiên đăng nhập:
+    cho mọi lần gọi yt-dlp; đặt trong `.env` là thay hẳn mặc định, nên giữ lại `--js-runtimes node`, VD thêm `--proxy …` hay `--cookies /data/yt-cookies.txt` khi YouTube chặn máy chủ (file cookie là phiên đăng nhập:
     dùng tài khoản phụ, và nhớ nó nằm trong bản sao lưu `/data`; yt-dlp ghi lại file này sau mỗi lần gọi).
     `YTDLP_BIN`: đường dẫn yt-dlp khác (test dùng `test/fake-yt-dlp.js`). Chạy ngoài Docker thì tự cài ffmpeg và yt-dlp vào PATH.
 - **Quản trị → Cài đặt → Lồng tiếng video**: độ dài tối đa (`video_max_minutes`, 120 phút), dung lượng tải lên

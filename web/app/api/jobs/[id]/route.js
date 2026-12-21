@@ -16,12 +16,14 @@ export const GET = handler(async (req, { params }) => {
   // nên chỉ gửi lại phần đổi: tránh tải lại toàn bộ Markdown mỗi khi xong thêm một trang ở tài liệu dài.
   // Trang bỏ qua có same: 1 (không có markdown/sections_json). Không có known thì trả đầy đủ như trước.
   const known = job.content_purged_at ? new Set() : parseIdxRanges(new URL(req.url).searchParams.get('known'), job.units_total);
+  // Chữ của trang đã có ở trình duyệt thì không đọc khỏi SQLite: tài liệu vài trăm trang đọc hết mỗi lượt là chặn cả tiến trình web.
+  const text = getDb().prepare('SELECT markdown, sections_json FROM job_units WHERE job_id = ? AND idx = ?');
   const units = getDb().prepare(
-    `SELECT idx, status, markdown, sections_json, input_tokens, output_tokens, cost_micro, error
+    `SELECT idx, status, input_tokens, output_tokens, cost_micro, error
      FROM job_units WHERE job_id = ? ORDER BY idx`
-  ).all(job.id).map(({ markdown, sections_json, ...x }) => (x.status === 'done' && known.has(x.idx)
+  ).all(job.id).map(x => (x.status === 'done' && known.has(x.idx)
     ? { ...x, same: 1 }
-    : { ...x, markdown, sections_json }));
+    : { ...x, markdown: null, sections_json: null, ...text.get(job.id, x.idx) }));
   // now: giờ máy chủ, để trình duyệt tính thời gian đã chạy mà không lệ thuộc đồng hồ máy người dùng.
   return json({ job, units, now: new Date().toISOString(), viewer_id: u.id, is_owner: job.user_id === u.id });
 });

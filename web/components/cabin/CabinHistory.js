@@ -140,22 +140,20 @@ function CabinHistory({ userId, refreshKey = 0, languages = [] }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-line bg-paper p-0.5 text-xs" role="tablist">
+          <div className="inline-flex rounded-lg border border-line bg-paper p-0.5 text-xs" role="group" aria-label="Nơi lưu">
             <button
               type="button"
-              role="tab"
-              aria-selected={tab === 'local'}
+              aria-pressed={tab === 'local'}
               onClick={() => setTab('local')}
-              className={`min-h-9 rounded-md px-3 font-medium ${tab === 'local' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink'}`}
+              className={`min-h-11 rounded-md px-3 font-medium ${tab === 'local' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink'}`}
             >
               Trên máy này ({totalLocal})
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={tab === 'server'}
+              aria-pressed={tab === 'server'}
               onClick={() => setTab('server')}
-              className={`min-h-9 rounded-md px-3 font-medium ${tab === 'server' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink'}`}
+              className={`min-h-11 rounded-md px-3 font-medium ${tab === 'server' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink'}`}
             >
               Đối soát phí
             </button>
@@ -166,7 +164,7 @@ function CabinHistory({ userId, refreshKey = 0, languages = [] }) {
               type="button"
               onClick={handleClearAll}
               disabled={busy}
-              className="min-h-9 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              className="min-h-11 rounded-lg border border-line bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               Xoá hết
             </button>

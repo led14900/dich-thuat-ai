@@ -178,7 +178,11 @@ function pieces(text) {
 }
 
 function tidy(text) {
-  return String(text ?? '').replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').slice(0, 600);
+  let t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  // Chỉ bỏ cặp nháy bọc cả câu; nháy của phần trích trong câu (nói "xin chào") giữ nguyên.
+  const m = t.match(/^(["“'])([^"“”]*)(["”'])$/);
+  if (m && (m[1] === '“' ? '”' : m[1]) === m[3]) t = m[2].trim();
+  return t.slice(0, 600);
 }
 
 /**

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { balance, price, dt, LEDGER_KIND } from '@/components/format';
+import { balance, price, dt, LEDGER_KIND, jobHref } from '@/components/format';
 import Topup from './Topup';
 import PromoBanner from '@/components/PromoBanner';
 import Pager from '@/components/Pager';
@@ -59,7 +59,7 @@ export default function Billing({ vndPerCredit, promo }) {
   }
 
   const rows = (hist?.rows || []).map(r => r.kind === 'charge'
-    ? { ...r, label: `Phí dịch: ${r.file_name || 'job #' + r.job_id}`, note: `${r.units_charged} ${r.job_kind === 'pdf' ? 'trang' : 'phần'} đã dịch` }
+    ? { ...r, label: `${r.job_kind === 'video' ? 'Phí lồng tiếng' : 'Phí dịch'}: ${r.file_name || 'job #' + r.job_id}`, note: `${r.units_charged} ${r.job_kind === 'pdf' ? 'trang' : 'phần'} đã ${r.job_kind === 'video' ? 'xong' : 'dịch'}` }
     : { ...r, label: LEDGER_KIND[r.kind] || r.kind });
 
   return (
@@ -101,7 +101,7 @@ export default function Billing({ vndPerCredit, promo }) {
               <tr key={`${r.kind}:${r.sort_id}:${i}`} className="border-t border-line">
                 <td className="hidden whitespace-nowrap px-5 py-3 text-muted sm:table-cell">{dt(r.created_at)}</td>
                 <td className="px-4 py-3 sm:px-5">
-                  {r.job_id ? <Link href={`/app/jobs/${r.job_id}`} className="font-medium hover:underline">{r.label}</Link> : <span className="font-medium">{r.label}</span>}
+                  {r.job_id ? <Link href={jobHref(r.job_id, r.job_kind)} className="font-medium hover:underline">{r.label}</Link> : <span className="font-medium">{r.label}</span>}
                   {r.note && <div className="text-xs text-muted">{r.note}</div>}
                   <div className="text-xs text-muted sm:hidden">{dt(r.created_at)}</div>
                 </td>

@@ -11,7 +11,7 @@ export function Avatar({ name, email, size = 32 }) {
   const ch = (String(name || email || '?').trim()[0] || '?').toUpperCase();
   return (
     <span aria-hidden="true" style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-semibold text-accent-dark">{ch}</span>
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-semibold text-accent-deep">{ch}</span>
   );
 }
 
@@ -48,7 +48,7 @@ export function AccountPanel({ name, email, balance, isAdmin, onPick, big = fals
           return (
             <li key={href}>
               <Link href={href} onClick={onPick} aria-current={on ? 'page' : undefined}
-                className={`${row} ${on ? 'bg-accent/10 text-accent-dark' : 'text-ink'}`}>
+                className={`${row} ${on ? 'bg-accent/10 text-accent-deep' : 'text-ink'}`}>
                 <Icon width={18} height={18} />{label}
               </Link>
             </li>

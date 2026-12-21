@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { credit, balance, num, dt, LEDGER_KIND } from '@/components/format';
+import { credit, balance, num, dt, LEDGER_KIND, jobHref } from '@/components/format';
 import Pager from '@/components/Pager';
 import { api, KpiRow, Chips, Panel, Avatar, ErrorBox, ago } from './ui';
 
@@ -235,8 +235,8 @@ function UserDetail({ user, onChange, onClose }) {
             <li key={l.id} className="flex justify-between gap-2 py-2">
               {l.kind === 'charge' ? (
                 <span className="min-w-0">
-                  <span className="font-medium">Phí dịch</span> <span className="text-muted">{dt(l.created_at)}</span>
-                  <Link href={`/app/jobs/${l.job_id}`} className="block truncate text-accent-dark underline">{l.file_name || `Job #${l.job_id}`}</Link>
+                  <span className="font-medium">{l.job_kind === 'video' ? 'Phí lồng tiếng' : 'Phí dịch'}</span> <span className="text-muted">{dt(l.created_at)}</span>
+                  <Link href={jobHref(l.job_id, l.job_kind)} className="block truncate text-accent-dark underline">{l.file_name || `Job #${l.job_id}`}</Link>
                   <div className="text-muted">
                     {l.units_charged}{l.units_total ? `/${l.units_total}` : ''} {l.job_kind === 'pdf' ? 'trang' : 'phần'} · {num(l.input_tokens)} token vào, {num(l.output_tokens)} token ra
                   </div>

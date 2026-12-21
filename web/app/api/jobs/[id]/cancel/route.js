@@ -1,6 +1,7 @@
 import { handler, requireUser, json } from '@/server/session';
 import { getJobForUser } from '@/server/ingest';
 import { tx } from '@/server/db';
+import { deleteSource } from '@/server/retention';
 
 export const POST = handler(async (req, { params }) => {
   const u = await requireUser();
@@ -19,5 +20,9 @@ export const POST = handler(async (req, { params }) => {
     d.prepare("UPDATE jobs SET cancel_requested = 1 WHERE id = ? AND status IN ('queued', 'running')").run(job.id);
     return d.prepare('SELECT status FROM jobs WHERE id = ?').get(job.id).status;
   });
+  // Video không "Dịch tiếp" được nên file tải lên hết tác dụng ngay (tài liệu thì giữ để dịch tiếp).
+  if (job.kind === 'video' && status === 'cancelled') {
+    try { deleteSource(job.id); } catch (e) { console.warn(`[jobs] job #${job.id} chưa xoá được file gốc:`, e.message); }
+  }
   return json({ ok: true, status });
 });

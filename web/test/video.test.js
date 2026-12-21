@@ -92,7 +92,7 @@ test('cắt câu phụ đề: hết câu, nghỉ dài, quá 84 ký tự, quá 7 
   const cues = V.buildCues([w('Hello', 0, 0.3), w('world.', 0.35, 0.7), w('Next', 0.8, 1), w('one', 1.05, 1.3),
     w('after', 2.5, 2.8), w('pause', 2.85, 3.1)]);
   assert.deepStrictEqual(cues.map(c => c.text), ['Hello world.', 'Next one', 'after pause']);
-  assert.deepStrictEqual([cues[0].start, cues[0].end], [0, 0.7]);
+  assert.deepStrictEqual([cues[0].start, cues[0].end], [0, 0.8]);
   const long = Array.from({ length: 40 }, (_, i) => w('word', i * 0.3, i * 0.3 + 0.25));
   for (const c of V.buildCues(long)) {
     assert.ok(c.text.length <= 84, c.text);
@@ -649,4 +649,55 @@ test('dọn: phần xong quá hạn mà chưa lưu thì xoá ngay cả khi video
   const parts = V.partsOf(jobId);
   assert.ok(parts[0].acked_at && parts[0].cues_json === null && !fs.existsSync(V.partPath(jobId, 0, 'audio')));
   assert.ok(!parts[1].acked_at && parts[1].cues_json === '[]' && fs.existsSync(V.partPath(jobId, 1, 'audio')));
+});
+
+test('bảo mật: manifest DASH đổi đuôi .mp4 không mở được file khác trên máy chủ', media, async () => {
+  const dir = fs.mkdtempSync(path.join(scratch, 'dash-'));
+  // File "của khách khác" và manifest trỏ tới nó: ffmpeg không có danh sách định dạng thì đọc được.
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-c:a', 'aac', '-f', 'dash', path.join(dir, 'm.mpd')]);
+  const evil = path.join(dir, 'evil.mp4');
+  fs.copyFileSync(path.join(dir, 'm.mpd'), evil);
+  execFileSync('ffprobe', ['-v', 'error', evil]); // bản thân file là manifest hợp lệ
+  assert.strictEqual(await V.probeMedia(evil), null);
+  await assert.rejects(V.createVideoJob(user('vid-evil@gmail.com'), upload(evil), { targetLang: 'Vietnamese' }), /không có tiếng hoặc bị hỏng/);
+  for (const a of ['ok.m4a', 'ok.mp3', 'ok.wav', 'ok.ogg', 'ok.flac', 'ok.aac', 'ok.opus', 'ok.mkv', 'ok.webm', 'ok.avi', 'ok.mov']) {
+    const f = path.join(scratch, a);
+    const codec = /webm|ogg|opus/.test(a) ? ['-c:a', 'libopus'] : [];
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=f=300:d=2', ...codec, f]);
+    assert.ok((await V.probeMedia(f))?.hasAudio, a);
+  }
+});
+
+test('dịch phụ đề: phản hồi bị cắt thì dòng cuối dịch lại, không giữ câu đứt', async () => {
+  const real = globalThis.fetch;
+  const replies = [['1. Xin chào\n2. Hôm nay tr', 'length'], ['1. Hôm nay trời đẹp', 'stop']];
+  let calls = 0;
+  globalThis.fetch = async () => {
+    const [content, finish_reason] = replies[calls++];
+    return new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 5, completion_tokens: 5 } }));
+  };
+  try {
+    const cues = [{ text: 'Hello' }, { text: 'Nice day' }];
+    const u = await W.translateCues(cues, { model: 'google/x', sourceLang: 'en', targetLang: 'Vietnamese' });
+    assert.deepStrictEqual(cues.map(c => c.translated), ['Xin chào', 'Hôm nay trời đẹp']);
+    assert.strictEqual(u.fallback, 0);
+    assert.strictEqual(calls, 2);
+  } finally { globalThis.fetch = real; }
+});
+
+test('worker: database lỗi lúc ghi trạng thái cuối thì thử lại, job không kẹt "đang chạy"', media, async () => {
+  const u = user('vid-finish@gmail.com', 50);
+  const r = await V.createVideoJob(u, upload(makeAudio('fin.m4a', 10)), { targetLang: 'Vietnamese', sourceLang: 'en' });
+  const job = claim(r.jobId);
+  const d = getDb();
+  // Lần ghi trạng thái cuối đầu tiên bị từ chối, sau 200 ms thì được.
+  d.exec("CREATE TRIGGER tq_busy BEFORE UPDATE OF status ON jobs WHEN NEW.status = 'done' BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+  const t = setInterval(() => {
+    if (d.prepare("SELECT 1 FROM video_parts WHERE job_id = ? AND status = 'done'").get(r.jobId)) {
+      clearInterval(t);
+      setTimeout(() => d.exec('DROP TRIGGER tq_busy'), 200);
+    }
+  }, 20);
+  await W.runVideoJob(job, { log: quiet });
+  assert.strictEqual(V.getVideoJob(r.jobId).status, 'done');
 });

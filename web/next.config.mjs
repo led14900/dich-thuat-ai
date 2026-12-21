@@ -27,7 +27,6 @@ const nextConfig = {
     }];
   },
   experimental: {
-    serverActions: { bodySizeLimit: '60mb' },
     // CSS (~13 KB) nhúng thẳng vào HTML: bỏ một lượt tải chặn hiển thị, chữ trang chủ hiện sớm hơn trên 4G.
     inlineCss: true,
   },

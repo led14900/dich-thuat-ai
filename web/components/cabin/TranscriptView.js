@@ -88,7 +88,7 @@ function TranscriptView({
               onClick={onStop}
               disabled={stopping}
               data-testid="cabin-transcript-stop"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
             >
               <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />
               {stopping ? 'Đang dừng…' : <><span className="sm:hidden">Dừng</span><span className="hidden sm:inline">Dừng phiên</span></>}
@@ -99,7 +99,7 @@ function TranscriptView({
             <button
               type="button"
               onClick={onOpenFullscreen}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition-colors hover:bg-paper"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition-colors hover:bg-paper"
               title="Mở chế độ phụ đề cỡ lớn toàn màn hình"
               aria-label="Phụ đề toàn màn hình"
             >
@@ -115,7 +115,7 @@ function TranscriptView({
         </div>
 
         {/* Điện thoại: chuyển nhanh giữa Xếp chồng / Bản dịch / Câu gốc */}
-        <div className="order-last grid w-full grid-cols-3 rounded-lg border border-line bg-white p-0.5 text-xs md:hidden" role="tablist" aria-label="Chế độ xem trên điện thoại">
+        <div className="order-last grid w-full grid-cols-3 rounded-lg border border-line bg-white p-0.5 text-xs md:hidden" role="group" aria-label="Chế độ xem trên điện thoại">
           {[
             ['both', 'Cả hai'],
             ['translated', 'Bản dịch'],
@@ -124,10 +124,9 @@ function TranscriptView({
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={mobileTab === key}
+              aria-pressed={mobileTab === key}
               onClick={() => setMobileTab(key)}
-              className={`min-h-9 rounded-md px-2.5 font-medium transition-colors ${mobileTab === key ? 'bg-ink text-white' : 'text-muted'}`}
+              className={`min-h-11 rounded-md px-2.5 font-medium transition-colors ${mobileTab === key ? 'bg-ink text-white' : 'text-muted'}`}
             >
               {label}
             </button>

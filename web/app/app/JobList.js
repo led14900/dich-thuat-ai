@@ -108,7 +108,7 @@ export default function JobList({ userId }) {
       const localOk = await deleteDoc(userId, j.id).then(() => true, () => false);
       setJobs(list => (list || []).filter(x => x.id !== j.id));
       setTick(t => t + 1);
-      if (!localOk) alert('Đã xoá trên máy chủ nhưng chưa xoá được bản lưu trên trình duyệt này. Vào mục "Bản dịch" để xoá.');
+      if (!localOk) alert('Đã xoá trên máy chủ nhưng chưa xoá được bản lưu trên trình duyệt này. Vào mục "Bản dịch đã lưu" để xoá.');
     } catch (e) { alert(e.message); }
     finally { setBusyIds(s => { const n = new Set(s); n.delete(j.id); return n; }); }
   }
@@ -131,7 +131,7 @@ export default function JobList({ userId }) {
       for (const id of before) if (!keep.has(String(id))) await deleteDoc(userId, id).catch(() => { failed++; });
       setPage(1);
       setTick(t => t + 1);
-      if (failed) alert(`Đã xoá trên máy chủ nhưng chưa xoá được ${failed} bản dịch trên trình duyệt này. Vào mục "Bản dịch" để xoá.`);
+      if (failed) alert(`Đã xoá trên máy chủ nhưng chưa xoá được ${failed} bản dịch trên trình duyệt này. Vào mục "Bản dịch đã lưu" để xoá.`);
     } catch (e) { alert(e.message); }
     finally { setClearing(false); }
   }

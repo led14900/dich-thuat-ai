@@ -109,7 +109,6 @@ export const deleteVideo = (userId, id) => run(userId, [VIDEOS, BLOBS], 'readwri
   return c;
 });
 
-export const clearVideos = (userId) => run(userId, [VIDEOS, BLOBS], 'readwrite', (s) => { pendingFiles.clear(); s[VIDEOS].clear(); return s[BLOBS].clear(); });
 
 /** Thông tin gọn của mọi video đã lưu (không kèm cues/Blob); size = tổng dung lượng file + ước lượng phụ đề. */
 export async function listVideoMeta(userId) {

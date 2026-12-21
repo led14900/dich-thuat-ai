@@ -74,15 +74,6 @@ function stmt(sql) {
   return st;
 }
 
-/** Nhận dạng ảnh theo byte đầu file: lib mặc định ghi image/png cho mọi ảnh khi không chạy trong Electron. */
-function sniffImageMime(buf) {
-  if (!buf || buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
-  if (buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG') return 'image/png';
-  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  return null;
-}
-
 /**
  * Model Gemini 3/4 luôn suy nghĩ và token suy nghĩ tính vào token ra — tức
  * là vào tiền của khách. Dịch không cần suy luận sâu nên hạ xuống "low".
@@ -94,13 +85,6 @@ class ProxyProvider extends OpenAICompatibleProvider {
     const body = super._buildBaseChatBody(messages);
     if (REASONING_EFFORT && REASONING_EFFORT !== 'omit') body.reasoning_effort = REASONING_EFFORT;
     return body;
-  }
-
-  // Trang PDF render ra JPEG, ảnh khách tải có thể là JPEG/PNG/WEBP: gửi đúng MIME thay vì luôn image/png.
-  async _prepareImage(buf) {
-    const r = await super._prepareImage(buf);
-    if (r && r.buffer === buf) return { ...r, mimeType: sniffImageMime(buf) || r.mimeType };
-    return r;
   }
 }
 
@@ -124,8 +108,12 @@ function unitError(message, code) {
 function customerError(err) {
   const m = String(err?.message || err || '');
   if (err?.safe) return m.slice(0, 500);
-  // Lỗi "dừng sớm" của lib đã là câu tiếng Việt do lib tự viết (trừ khi kèm lỗi thô giữa luồng).
-  if (/dừng sớm khi/.test(m) && !/máy chủ báo lỗi giữa luồng/.test(m)) return m.replace(/^.*?dừng sớm khi/, 'AI dừng sớm khi').slice(0, 500);
+  // Lỗi "dừng sớm" của lib viết cho người dùng app desktop (nhắc finish_reason, đổi endpoint): khách web nhận câu ngắn.
+  if (/dừng sớm khi/.test(m) && !/máy chủ báo lỗi giữa luồng/.test(m)) {
+    return /bộ lọc an toàn/.test(m)
+      ? 'Bộ lọc an toàn của AI chặn phần này, có thể là chặn nhầm. Bấm "Dịch tiếp" để thử lại hoặc chọn model khác.'
+      : 'AI dừng giữa chừng khi xử lý phần này. Bấm "Dịch tiếp" để thử lại hoặc chọn model khác.';
+  }
   const status = (m.match(/(?:stream error|HTTP)\s+(\d{3})/) || [])[1];
   if (status === '429') return 'AI đang quá tải nên chưa dịch được phần này. Bấm "Dịch tiếp" để thử lại.';
   if (!status && /timeout|timed out|aborted|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket|network/i.test(m)) {
@@ -438,6 +426,14 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
     todo.forEach((bi, k) => { if (got[k] && got[k].original === blocks[bi]) sections[bi].translation = got[k].translation || ''; });
   } else {
     sections = got.map(x => ({ original: x.original || '', translation: x.translation || '' }));
+    // Model bỏ thẻ khối và trả nhiều đoạn hơn bản gốc: ghép theo thứ tự thì bản dịch nằm lệch hàng.
+    const extra = sections.filter(x => !x.original.trim() && x.translation.trim());
+    if (extra.length && blocks.length === 1) {
+      // Chỉ có một khối nguồn: mọi đoạn đều là bản dịch của khối đó.
+      sections = [{ original: blocks[0], translation: sections.map(x => x.translation).filter(t => t.trim()).join('\n\n') }];
+    } else if (extra.length) {
+      throw incompleteError(`AI chia đoạn khác bản gốc nên không ghép được song ngữ. ${INCOMPLETE_TAIL}`, usage);
+    }
   }
   // Phản hồi bị cắt: khối dịch cuối cùng có thể dở dang, coi như chưa dịch.
   // Chỉ xét các khối dịch ở lượt này (khối đã xong từ lần trước giữ nguyên).
@@ -517,6 +513,9 @@ async function buildOutputs(job) {
     // Mỗi unit của DOCX/TXT/văn bản dán là một khối ~4000 ký tự chứ không phải trang gốc:
     // nhãn "Phần", các phần nối liền (không ngắt trang, không chân trang "Phần gốc N").
     unitLabel: paged ? labels.page : labels.part,
+    targetLabel: labels.target,
+    documentTitle: path.parse(job.file_name || '').name || labels.target,
+    documentCreator: 'Dịch AI',
     continuous: !paged,
   };
   // Ghi ra tên tạm rồi đổi tên: người tải về không bao giờ nhận file đang ghi dở.
@@ -707,7 +706,15 @@ async function runJob(job) {
 
 // async: lỗi khi nạp module cũng thành Promise bị từ chối, .finally() vẫn trả lượt.
 async function runVideo(job) {
-  return require('./video').runVideoJob(job, { isStopping: () => stopping, log });
+  try {
+    return await require('./video').runVideoJob(job, { isStopping: () => stopping, log });
+  } catch (e) {
+    if (!e?.finishFailed) throw e;
+    // Như runJob: không ghi được trạng thái thì khởi động lại worker để job quay về hàng đợi.
+    log(`job #${job.id} không ghi được trạng thái, dừng worker để khôi phục:`, e.message);
+    stopping = true;
+    fatalExit = true;
+  }
 }
 
 /**

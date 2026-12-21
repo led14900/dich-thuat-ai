@@ -555,3 +555,28 @@ test('bảng 2 cột: bảng GFM không có | ở mép được tách khỏi b�
   assert.ok(!md.includes('A \\| B'));
   assert.ok(md.includes('| \\|x\\| + \\|y\\| = 5 |') || md.includes('|x| + |y| = 5 |'));
 });
+
+test('file Word: bản dịch tiếng Ả Rập viết từ phải sang trái; bảng căn cột theo Markdown', async () => {
+  const DocxGenerator = require(path.join(LIB, 'docx-generator'));
+  const JSZip = require('jszip');
+  const dir = tmpDir();
+  const xmlOf = async (lang, markdown) => {
+    const out = path.join(dir, 'x.docx');
+    await new DocxGenerator({ translateMode: 'clean', translateLanguage: lang }).generate([{ markdown }], out);
+    return (await JSZip.loadAsync(fs.readFileSync(out))).file('word/document.xml').async('string');
+  };
+  const ar = await xmlOf('Arabic', 'مرحبا بالعالم');
+  assert.match(ar, /<w:bidi\/>/);
+  assert.match(ar, /<w:rtl\/>/);
+  const vi = await xmlOf('Vietnamese', '| A | B |\n|:--|--:|\n| 1 | 2 |');
+  assert.doesNotMatch(vi, /<w:bidi\/>|<w:rtl\/>/);
+  assert.match(vi, /<w:jc w:val="(right|end)"\/>/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('markdown: tab là một cấp danh sách; khối code thụt sâu có rào đóng vẫn là code', () => {
+  const { parseMarkdown } = require(path.join(LIB, 'markdown-parser'));
+  assert.deepStrictEqual(parseMarkdown('- a\n\t- b\n  - c').map(e => e.indent), [0, 1, 1]);
+  const els = parseMarkdown('1. Bước\n\n    ```\n    npm ci\n    ```\nsau');
+  assert.deepStrictEqual(els.filter(e => e.type !== 'blank').map(e => [e.type, e.text]), [['listItem', undefined], ['code', 'npm ci'], ['paragraph', undefined]]);
+});

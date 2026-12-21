@@ -188,7 +188,7 @@ export default function HeroShowcase() {
         {SCENES.map((s, j) => (
           <button key={s.key} type="button" aria-pressed={j === scene}
             onClick={() => { setAuto(false); setScene(j); }}
-            className={`min-h-9 rounded-full px-3 text-xs sm:px-3.5 font-semibold transition-colors ${j === scene ? 'bg-ink text-white' : 'bg-white/80 text-muted ring-1 ring-line hover:text-ink'}`}>
+            className={`min-h-11 rounded-full px-3 text-xs sm:px-3.5 font-semibold transition-colors ${j === scene ? 'bg-ink text-white' : 'bg-white/80 text-muted ring-1 ring-line hover:text-ink'}`}>
             {s.short ? <><span className="sm:hidden">{s.short}</span><span className="hidden sm:inline">{s.label}</span></> : s.label}
           </button>
         ))}

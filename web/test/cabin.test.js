@@ -242,7 +242,7 @@ test('Cabin: trừ mỗi phút đúng một lần, giá chốt, 61 giây tính 7
   const rows = credits.rows.filter(r => r.kind === 'cabin' || String(r.note).includes('Cabin'));
   assert.equal(rows.length, 1);
   assert.equal(rows[0].amount_micro, -42933);
-  assert.match(rows[0].note, /^Thời lượng 61 giây · dịch sang /);
+  assert.match(rows[0].note, /^Thời lượng 1 phút 1 giây · dịch sang tiếng /);
   assert.equal(credits.total, credits.rows.length);
 });
 
@@ -791,13 +791,14 @@ test('Tab: model chữ lỗi thì thử lại một lần, ghi chú đoạn chư
   mock.chatStatus = entry => entry.request.reasoning_effort ? 400 : 200;
   send(final('Câu thứ nhất.'));
   assert.equal((await c.next('translated')).text, 'EN[Câu thứ nhất.]');
-  assert.equal(mock.chats.length, 2);
+  // Gemini: minimal bị từ chối → low bị từ chối → bỏ hẳn tham số, các câu sau không thử lại nữa.
+  assert.deepEqual(mock.chats.map(x => x.request.reasoning_effort), ['minimal', 'low', undefined]);
   mock.chatError = null;
-  mock.chatStatus = () => mock.chats.length === 3 ? 503 : 200;
+  mock.chatStatus = () => mock.chats.length === 4 ? 503 : 200;
   send(final('Câu thứ hai.'));
   assert.equal((await c.next('translated')).text, 'EN[Câu thứ hai.]');
-  assert.equal(mock.chats.length, 4);
-  assert.equal('reasoning_effort' in mock.chats[3].request, false);
+  assert.equal(mock.chats.length, 5);
+  assert.equal('reasoning_effort' in mock.chats[4].request, false);
   mock.chatStatus = 500;
   for (const text of ['Ba.', 'Bốn.', 'Năm.']) send(final(text));
   for (const seg of [3, 4, 5]) {
@@ -809,7 +810,7 @@ test('Tab: model chữ lỗi thì thử lại một lần, ghi chú đoạn chư
   assert.equal(failure.code, 'upstream');
   assert.doesNotMatch(failure.message, /ProxyAI/);
   assert.equal((await c.next('ended')).reason, 'upstream');
-  assert.equal(mock.chats.length, 10);
+  assert.equal(mock.chats.length, 11);
 });
 
 test('Tab: token chữ vượt phần đã trả thì ngừng dịch nháp rồi ngừng dịch, phút mới mở lại', async () => {

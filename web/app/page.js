@@ -46,7 +46,7 @@ function buildFaq({ vnd, market, ttl }) {
   const promo = vnd > 0 && market > vnd ? ` Đang khuyến mại: 100 credit chỉ ${(100 * vnd).toLocaleString('vi-VN')}đ.` : '';
   return [
     ['Credit tính thế nào?', '1 credit = 1 USD chi phí AI, dùng chung cho cả ba công cụ. Tài liệu trừ theo trang đã dịch, Dịch Cabin theo phút phiên chạy, Lồng tiếng theo từng phần video đã xong. Luôn báo giá trước khi bắt đầu, không thuê bao.'],
-    ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Nạp thêm rồi bấm "Dịch tiếp", phần đã làm không bị tính lại.'],
+    ['Hết credit giữa chừng thì sao?', 'Việc dịch tạm dừng, phần đã xong vẫn tải được. Với tài liệu, nạp thêm rồi bấm "Dịch tiếp", trang đã xong không bị tính lại. Video và phiên Cabin thì tạo lượt mới.'],
     ['Nạp credit thế nào?', `Quét mã VietQR ở trang Credit. Tiền về khoảng 1 phút là credit được cộng.${promo}`],
     ['Tài liệu, video có bị lưu trên máy chủ không?', `Không lâu. Máy chủ chỉ giữ tạm trong lúc xử lý rồi xoá; lời nói ở Dịch Cabin không lưu. Kết quả lưu trong trình duyệt của bạn. Nếu bạn đóng trang trước khi xong, bản dịch tài liệu được giữ tối đa ${ttl} giờ để chờ bạn mở lại.`],
     ['Dùng trên điện thoại được không?', 'Được. Mở Dịch AI bằng trình duyệt điện thoại và thêm vào màn hình chính để dùng như ứng dụng. Dịch Cabin còn có ứng dụng Android riêng.'],
@@ -204,8 +204,12 @@ export default async function Home() {
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           <div style={{ '--d': '0ms' }} className="reveal card flex flex-col p-5">
             <div className="flex items-center gap-2 font-semibold"><IconFile width={18} height={18} className="text-accent-deep" />Dịch tài liệu</div>
-            <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
-            <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
+            {minPage > 0 ? (
+              <>
+                <p className="mt-3 text-2xl font-bold text-accent-dark">từ ~{price(minPage)}</p>
+                <p className="text-sm text-muted">mỗi trang A4 {vndOf(minPage, vnd) && <>({vndOf(minPage, vnd)})</>}</p>
+              </>
+            ) : <p className="mt-3 text-2xl font-bold text-accent-dark">Theo token</p>}
             <p className="mt-3 text-sm text-muted">Trừ theo token thật của từng trang, tuỳ model bạn chọn.</p>
             <Link href="/dich-tai-lieu#gia" className="mt-auto flex min-h-11 items-end pt-3 text-sm font-semibold text-accent-dark hover:underline">Giá từng model →</Link>
           </div>

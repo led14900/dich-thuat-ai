@@ -41,7 +41,7 @@ const FEATURES = [
 
 function faq(ttl, maxMb) {
   return [
-    ['Dịch tài liệu nhận file gì?', `PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, Markdown, hoặc văn bản dán vào. File tối đa ${maxMb} MB. Bạn nhận về file Word và Markdown.`],
+    ['Dịch tài liệu nhận file gì?', `PDF (cả bản scan), Word .docx, ảnh JPG/PNG/WEBP, TXT, Markdown, hoặc văn bản dán vào. File tối đa ${maxMb} MB, riêng ảnh tối đa 4 MB. Bạn nhận về file Word và Markdown.`],
     ['Dịch PDF scan có giữ định dạng không?', 'Có. AI đọc từng trang như ảnh nên giữ được tiêu đề, bảng, danh sách. Mỗi trang gốc thành một trang Word, chân trang ghi số trang gốc để đối chiếu.'],
     ['Tài liệu có công thức toán thì sao?', 'Công thức được đọc thành LaTeX, chỉ phần chữ được dịch. Trong file Word, công thức là phương trình thật; file Markdown giữ nguyên LaTeX.'],
     ['Dịch song ngữ 2 cột là gì?', 'Bản gốc bên trái, bản dịch bên phải, khớp từng đoạn. Bạn cũng có thể chọn song ngữ xen kẽ (đoạn gốc rồi đoạn dịch) hoặc chỉ bản dịch.'],

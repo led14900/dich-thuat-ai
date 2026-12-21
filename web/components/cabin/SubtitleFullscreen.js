@@ -53,7 +53,11 @@ function SubtitleFullscreen({
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFsChange);
+    // Bàn phím và trình đọc màn hình vào hẳn lớp phủ; đóng thì trả về nút đã mở.
+    const opener = document.activeElement;
+    el?.focus({ preventScroll: true });
     return () => {
+      opener?.focus?.({ preventScroll: true });
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFsChange);
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -134,9 +138,10 @@ function SubtitleFullscreen({
       ref={containerRef}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       aria-label="Phụ đề toàn màn hình"
       data-testid="cabin-fullscreen"
-      className="fixed inset-0 z-50 flex flex-col bg-[#071426] text-white"
+      className="fixed inset-0 z-50 flex flex-col bg-[#071426] text-white outline-none"
     >
       {/* Thanh điều khiển phía trên */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 sm:px-6">
@@ -161,7 +166,8 @@ function SubtitleFullscreen({
                 key={k}
                 type="button"
                 onClick={() => setFontSize(k)}
-                className={`min-h-10 rounded-md px-3 font-semibold ${fontSize === k ? 'bg-[#0e9f9a] text-white' : 'text-slate-300 hover:text-white'}`}
+                aria-pressed={fontSize === k}
+                className={`min-h-11 rounded-md px-3 font-semibold ${fontSize === k ? 'bg-accent-dark text-white' : 'text-slate-300 hover:text-white'}`}
               >
                 {lbl}
               </button>
@@ -172,7 +178,7 @@ function SubtitleFullscreen({
             type="button"
             onClick={() => setShowSource((v) => !v)}
             aria-pressed={showSource}
-            className={`min-h-9 rounded-lg border px-3 text-xs font-medium ${showSource ? 'border-[#0e9f9a] bg-[#0e9f9a]/20 text-[#5eead4]' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+            className={`min-h-11 rounded-lg border px-3 text-xs font-medium ${showSource ? 'border-[#0e9f9a] bg-[#0e9f9a]/20 text-[#5eead4]' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
           >
             Câu gốc
           </button>
@@ -181,7 +187,7 @@ function SubtitleFullscreen({
             <button
               type="button"
               onClick={togglePip}
-              className="min-h-9 rounded-lg border border-white/15 px-3 text-xs font-medium text-slate-200 hover:bg-white/10"
+              className="min-h-11 rounded-lg border border-white/15 px-3 text-xs font-medium text-slate-200 hover:bg-white/10"
             >
               {pipOpen ? 'Đóng cửa sổ nổi' : 'Cửa sổ nổi (PiP)'}
             </button>
@@ -191,7 +197,7 @@ function SubtitleFullscreen({
             <button
               type="button"
               onClick={onStop}
-              className="min-h-9 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+              className="min-h-11 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
             >
               Dừng phiên
             </button>
@@ -200,7 +206,7 @@ function SubtitleFullscreen({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-9 rounded-lg border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
+            className="min-h-11 rounded-lg border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/20"
           >
             Đóng
           </button>

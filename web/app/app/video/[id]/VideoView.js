@@ -52,7 +52,7 @@ function mergeParts(local, server) {
   return out.sort((a, b) => a.n - b.n);
 }
 
-export default function VideoView({ id, userId, langLabels }) {
+export default function VideoView({ id, userId, langLabels, ttlHours = 2 }) {
   const [rec, setRec] = useState(undefined);      // bản trong IndexedDB: undefined = đang đọc, null = chưa có
   const [job, setJob] = useState(null);           // job trên máy chủ
   const [fatal, setFatal] = useState('');         // không mở được (không có trên máy chủ, cũng không có ở máy này)
@@ -112,7 +112,7 @@ export default function VideoView({ id, userId, langLabels }) {
             if (!room.ok) {
               res.cancel();
               flags[kind] = 'remote';
-              setWarn(`Trình duyệt không đủ chỗ lưu file ${KIND_LABEL[kind]}${room.free != null ? ` (còn ${sizeLabel(room.free)})` : ''}. File đang phát từ máy chủ và sẽ bị xoá sau 2 giờ: hãy tải về máy.`);
+              setWarn(`Trình duyệt không đủ chỗ lưu file ${KIND_LABEL[kind]}${room.free != null ? ` (còn ${sizeLabel(room.free)})` : ''}. File đang phát từ máy chủ và sẽ bị xoá sau ${ttlHours} giờ: hãy tải về máy.`);
               continue;
             }
             try {
@@ -121,7 +121,7 @@ export default function VideoView({ id, userId, langLabels }) {
               if (e?.name !== 'QuotaExceededError') throw e;
               // Kiểm tra chỗ trống báo đủ nhưng ghi thật thì đầy: phát từ máy chủ như trường hợp thiếu chỗ.
               flags[kind] = 'remote';
-              setWarn(`Bộ nhớ trình duyệt đã đầy, chưa lưu được file ${KIND_LABEL[kind]}. File đang phát từ máy chủ và sẽ bị xoá sau 2 giờ: hãy tải về máy hoặc xoá bớt video đã lưu.`);
+              setWarn(`Bộ nhớ trình duyệt đã đầy, chưa lưu được file ${KIND_LABEL[kind]}. File đang phát từ máy chủ và sẽ bị xoá sau ${ttlHours} giờ: hãy tải về máy hoặc xoá bớt video đã lưu.`);
               continue;
             }
             flags[kind] = 'local';

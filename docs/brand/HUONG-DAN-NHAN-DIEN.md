@@ -5,14 +5,14 @@ Sinh lại logo: `python3 docs/brand/gen-logo.py <thư-mục-ra> BeVietnamPro-Ex
 
 ## 1. Thương hiệu nói gì
 
-- **Định vị:** website dịch bằng AI cho người Việt, một tài khoản cho tài liệu, Dịch Cabin (dịch trực tiếp khi họp), thuyết minh và lồng tiếng video. Trả theo mức dùng.
+- **Định vị:** website dịch bằng AI cho người Việt, một tài khoản cho tài liệu, Dịch Cabin (dịch trực tiếp khi họp), lồng tiếng video. Trả theo mức dùng.
 - **Tính cách:** rõ ràng, nhanh, đáng tin, thân thiện. *Là* trợ lý gọn gàng; *không là* công cụ kỹ thuật khô khan, cũng không màu mè.
 - **Lời:** tiếng Việt có dấu, xưng "bạn", câu ngắn, trung tính. Không nói dịch bằng Claude (model trên web là GPT và Gemini).
 - **Không ghi địa chỉ web** lên logo, banner, ảnh, video: địa chỉ còn có thể đổi.
 
 ## 2. Logo "D thoại"
 
-Chữ **D** có lòng là bong bóng thoại, đuôi thoại ở chân chữ: một hình cho cả chữ viết (tài liệu) lẫn lời nói (Cabin, thuyết minh, lồng tiếng).
+Chữ **D** có lòng là bong bóng thoại, đuôi thoại ở chân chữ: một hình cho cả chữ viết (tài liệu) lẫn lời nói (Cabin, lồng tiếng).
 **Chấm teal** là dấu nặng của chữ "Dịch": dịch sang tiếng Việt, đúng từng dấu. Trong chữ "Dịch AI" của logo, chữ i giữ chấm trên như chữ thường, còn dấu nặng là chấm teal, cùng hàng với chấm của biểu tượng.
 
 | File | Dùng khi |
@@ -53,7 +53,7 @@ Be Vietnam Pro (OFL, đủ dấu tiếng Việt), dự phòng `system-ui`. Tiêu
 
 - **Chấm dấu nặng:** chấm teal 6–8 px. Đầu nhãn nhỏ (`eyebrow`), sau vạch navy dưới tiêu đề mục (`h-bar`), chip trong ảnh chia sẻ.
 - **Góc bong bóng:** bo 12 px, riêng góc dưới trái 3 px như đuôi chữ D (`bubble`). Dùng cho ô biểu tượng, số bước, chip. Không áp cho thẻ lớn.
-- **Mạng nút và sóng âm** ở nền hero, banner: nét mảnh, độ đậm thấp, không lấn chữ.
+- **Mạng nút và sóng âm** ở nền hero, banner: nét mảnh, độ đậm thấp, không lấn chữ. Không dùng hoạ tiết chìm lặp lại ở nền trang (đã thử và bỏ vì rối).
 
 ## 6. Hình ảnh
 

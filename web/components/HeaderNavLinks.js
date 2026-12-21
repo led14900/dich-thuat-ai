@@ -12,7 +12,7 @@ export default function HeaderNavLinks() {
     const on = match(path);
     return (
       <Link key={href} href={href} aria-current={on ? 'page' : undefined}
-        className={`${navLink} hidden whitespace-nowrap md:block ${on ? 'bg-accent/10 text-accent-dark' : ''}`}>{label}</Link>
+        className={`${navLink} hidden whitespace-nowrap md:block ${on ? 'bg-accent/10 text-accent-deep' : ''}`}>{label}</Link>
     );
   });
 }

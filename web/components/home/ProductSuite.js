@@ -61,7 +61,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
             return (
               <article key={p.key} style={{ '--d': `${k * 110}ms` }}
                 className={`reveal card group relative flex w-[86%] shrink-0 snap-start flex-col p-5 transition duration-300 sm:w-[58%] lg:w-auto lg:hover:-translate-y-1 hover:shadow-lg hover:shadow-ink/5 sm:p-6 ${p.fresh ? 'ring-2 ring-accent/40' : ''}`}>
-                {p.fresh && <span className="badge absolute right-4 top-4 bg-accent text-white">Mới</span>}
+                {p.fresh && <span className="badge absolute right-4 top-4 bg-accent-dark text-white">Mới</span>}
                 <ProductScene name={p.key} label={p.alt} />
                 <span className="eyebrow mt-5 self-start">{p.tag}</span>
                 <h3 className="mt-1 text-xl font-bold">{p.title}</h3>

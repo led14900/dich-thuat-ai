@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { credit, num, dt, STATUS, KIND, MODE_LABEL } from '@/components/format';
+import { credit, num, dt, STATUS, KIND, MODE_LABEL, jobHref } from '@/components/format';
 import Pager from '@/components/Pager';
 import { api, KpiRow, Chips, Panel, Bar, ErrorBox, ago } from './ui';
 
@@ -70,7 +70,7 @@ export default function JobsTab() {
                       <td className="max-w-[13rem] px-4 py-2.5 sm:max-w-[22rem]">
                         <div className="flex items-center gap-2">
                           <span className="badge shrink-0 bg-paper text-muted">{KIND[j.kind] || j.kind}</span>
-                          <Link href={`/app/jobs/${j.id}`} className="truncate font-medium hover:text-accent-dark hover:underline">{j.file_name || `Job #${j.id}`}</Link>
+                          <Link href={jobHref(j.id, j.kind)} className="truncate font-medium hover:text-accent-dark hover:underline">{j.file_name || `Job #${j.id}`}</Link>
                         </div>
                         <div className="mt-0.5 truncate text-xs text-muted">#{j.id} · {j.email} · {ago(j.created_at)}</div>
                         {/* Điện thoại: cột Credit ẩn, hiện số credit ngay dưới tên file. */}

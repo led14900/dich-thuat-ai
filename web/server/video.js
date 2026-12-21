@@ -156,10 +156,17 @@ function pickCaptionLang(info, sourceCode) {
   return keys.find(k => k.toLowerCase() === want) || keys.find(k => k.toLowerCase().split('-')[0] === base) || null;
 }
 
+/**
+ * Đặt ngay trước -i khi mở file khách gửi (hoặc tải từ YouTube). Chỉ nhận định dạng chứa dữ liệu của chính nó:
+ * manifest (DASH, HLS, concat…) đổi đuôi thành .mp4 sẽ bắt ffmpeg mở file khác trên máy chủ hay địa chỉ mạng.
+ */
+const SAFE_INPUT = ['-protocol_whitelist', 'file', '-format_whitelist',
+  'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mp3,wav,ogg,flac,aac'];
+
 /** ffprobe: độ dài (giây), có hình / có tiếng không. File hỏng hoặc không phải media thì null. */
 async function probeMedia(file, { signal } = {}) {
   try {
-    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type:stream_disposition=attached_pic',
+    const { stdout } = await run('ffprobe', [...SAFE_INPUT, '-v', 'error', '-show_entries', 'format=duration:stream=codec_type:stream_disposition=attached_pic',
       '-of', 'json', file], { timeout: 60_000, signal });
     const j = JSON.parse(stdout);
     // Ảnh bìa trong MP3/M4A/FLAC là stream video "attached_pic": không tính là có hình.
@@ -338,6 +345,9 @@ function validateOptions(o) {
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u0e00-\u0e7f\u0e80-\u0eff\u1780-\u17ff]/;
 const SENT_END = /[.!?。！？…]["'”’)\]]*$/;
+// Dấu chấm của chữ viết tắt không phải hết câu: "Dr.", "No.", "TP.", "U.S.", "J.".
+const ABBR_END = /(?:^|[\s("“'])(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|No|Nos|vs|Fig|Vol|TP|TS|ThS|GS|PGS|BS|KS|(?:\p{L}\.)*\p{Lu})\.$/u;
+const MIN_CUE_SEC = 0.8; // câu quá ngắn chớp mất trước khi đọc kịp: kéo dài tới đây nếu câu sau chưa bắt đầu
 const CUE = { maxChars: 84, maxSec: 7, pauseSec: 0.8, commaChars: 50 };
 
 /** Nối từ thành câu: thêm dấu cách trừ giữa hai chữ không dùng dấu cách (Hán, Nhật, Thái…) và trước dấu câu. */
@@ -375,9 +385,13 @@ function buildCues(words, opts = {}) {
     if (!cur) cur = { start, end: e, text: '' };
     cur.text = joinWord(cur.text, word);
     cur.end = Math.max(cur.end, e);
-    if (SENT_END.test(cur.text) || (cur.text.length >= o.commaChars && /[,，、;；]$/.test(cur.text))) push();
+    if ((SENT_END.test(cur.text) && !ABBR_END.test(cur.text)) || (cur.text.length >= o.commaChars && /[,，、;；]$/.test(cur.text))) push();
   }
   push();
+  for (let i = 0; i < out.length - 1; i++) {
+    const c = out[i];
+    if (c.end - c.start < MIN_CUE_SEC) c.end = Math.max(c.end, Math.min(c.start + MIN_CUE_SEC, out[i + 1].start));
+  }
   return out;
 }
 
@@ -395,7 +409,7 @@ function cuesFromSegments(segments, opts = {}) {
     const pieces = text.split(/(?<=[.!?…]["'”’)]*)\s+|(?<=[。！？])/);
     const chunks = [];
     for (const p of pieces.map(x => x.trim()).filter(Boolean)) {
-      if (chunks.length && (chunks.at(-1) + ' ' + p).length <= o.maxChars && !SENT_END.test(chunks.at(-1))) chunks[chunks.length - 1] += ' ' + p;
+      if (chunks.length && (chunks.at(-1) + ' ' + p).length <= o.maxChars && (!SENT_END.test(chunks.at(-1)) || ABBR_END.test(chunks.at(-1)))) chunks[chunks.length - 1] += ' ' + p;
       else if (p.length > o.maxChars) {
         let rest = p;
         while (rest.length > o.maxChars) {
@@ -786,7 +800,7 @@ async function prepareVoiceClip(clip) {
     // Chỉ nhận bản ghi âm, không nhận đoạn video (tránh lấy giọng người trong video).
     if (info.hasVideo) throw new VideoError('Giọng mẫu phải là file ghi âm, không phải video.');
     if (info.duration < 3) throw new VideoError('Đoạn ghi âm giọng quá ngắn: cần ít nhất 3 giây nói rõ.');
-    await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-i', raw, '-t', '8', '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', out], { timeout: 60_000 });
+    await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', ...SAFE_INPUT, '-i', raw, '-t', '8', '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', out], { timeout: 60_000 });
     fs.rmSync(raw, { force: true });
     return out;
   } catch (e) {
@@ -844,7 +858,6 @@ function partFraction(p, voice) {
 
 function jobSummary(row, parts) {
   const active = row.status === 'queued' || row.status === 'running';
-  const allDone = parts.length > 0 && parts.every(p => p.status === 'done');
   // Phát được tới hết dãy phần liên tục đã xong; job đã kết thúc thì cả video (phần lỗi không có phụ đề).
   let readyUntil = 0;
   for (const p of parts) { if (p.status !== 'done') break; readyUntil = p.end_sec; }
@@ -1082,6 +1095,7 @@ function uploadTmpDir() {
 }
 
 module.exports = {
+  SAFE_INPUT,
   VideoError, LANG_CODES, VOICES,
   demucsBin, separationAvailable, vieneuUrl, vieneuAvailable, cloneAvailable, voiceRefPath, CLONE, VIENEU_VOICES,
   parseVideoUrl, ytdlpBin, ytdlpExtra, run, youtubeError, probeYouTube, pickCaptionLang, probeMedia,

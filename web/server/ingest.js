@@ -262,7 +262,9 @@ function htmlToMarkdown(html) {
   const { tables } = require('turndown-plugin-gfm');
   html = expandTableSpans(html);
   // Plugin chỉ đổi bảng có hàng tiêu đề; Word thường không đánh dấu nên coi hàng đầu là tiêu đề.
-  html = html.replace(/<table>\s*(?:<tbody>\s*)?<tr>([\s\S]*?)<\/tr>/g, (m, row) => m.replace(row, row.replace(/<td\b/g, '<th').replace(/<\/td>/g, '</th>')));
+  html = html.replace(/<table>\s*(?:<tbody>\s*)?<tr>([\s\S]*?)<\/tr>/g, (m, row) =>
+    // Hàm thay vì chuỗi: chuỗi thay thế có "$'", "$&" (tiêu đề "US$'000") bị hiểu là mẫu, làm hỏng bảng.
+    m.replace(row, () => row.replace(/<td\b/g, '<th').replace(/<\/td>/g, '</th>')));
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*' });
   td.use(tables);
   // Không thoát ký tự Markdown (\*, \_, 1\.): bản dịch sẽ đầy dấu chéo ngược. Chữ trong Word hiếm khi trùng cú pháp.

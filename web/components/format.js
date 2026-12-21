@@ -66,7 +66,10 @@ export const STATUS = {
   out_of_credit: ['Hết credit', 'bg-amber-50 text-amber-800'],
 };
 
-export const KIND = { pdf: 'PDF', image: 'Ảnh', docx: 'Word', text: 'Văn bản' };
+export const KIND = { pdf: 'PDF', image: 'Ảnh', docx: 'Word', text: 'Văn bản', video: 'Video' };
+
+/** Trang xem của một job: video và tài liệu dùng hai trang khác nhau. */
+export const jobHref = (id, kind) => (kind === 'video' ? `/app/video/${id}` : `/app/jobs/${id}`);
 
 export const MODE_LABEL = {
   'two-column': 'Song ngữ 2 cột',

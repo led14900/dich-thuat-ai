@@ -1,3 +1,5 @@
+const { CABIN_LANGUAGES } = require('./cabin/protocol');
+
 /**
  * Phân trang cho các API danh sách: ?page=1&size=20 → { page, size, offset }.
  * Trả kèm total để giao diện biết có bao nhiêu trang (components/Pager.js).
@@ -16,6 +18,8 @@ function pageArgs(req, { size: def = 20, max = 100 } = {}) {
  * để tài liệu cũ vẫn xem được (trước đây cắt cứng 100/200 dòng).
  */
 // Dòng sổ cái của Dịch Cabin: phí từng phút (kind cabin) và tiền hoàn cuối phiên, ref đều là cabin:<id phiên>:…
+// Tên ngôn ngữ ngay trong SQL (danh sách cố định trong code, không phải dữ liệu người dùng).
+const LANG_NAME = `CASE s.target_lang ${CABIN_LANGUAGES.map(([c, n]) => `WHEN '${c}' THEN '${n.replace('Tiếng', 'tiếng')}'`).join(' ')} ELSE s.target_lang END`;
 const CABIN = "(kind = 'cabin' OR (kind = 'refund' AND ref LIKE 'cabin:%'))";
 const HISTORY_SQL = `
   WITH rows AS (
@@ -27,8 +31,9 @@ const HISTORY_SQL = `
     SELECT c.sort_id, 'cabin', NULL,
            CASE WHEN s.id IS NOT NULL AND s.ended_at IS NULL THEN 'Đang chạy (trả trước theo phút)'
                 WHEN s.end_reason = 'server_restart' THEN 'Kết thúc bất thường (máy chủ khởi động lại)'
+                WHEN s.seconds >= 60 THEN 'Thời lượng ' || (s.seconds / 60) || ' phút' || CASE WHEN s.seconds % 60 > 0 THEN ' ' || (s.seconds % 60) || ' giây' ELSE '' END
                 ELSE 'Thời lượng ' || COALESCE(s.seconds, 0) || ' giây' END
-             || COALESCE(' · dịch sang ' || s.target_lang, ''),
+             || COALESCE(' · dịch sang ' || ${LANG_NAME}, ''),
            NULL, c.created_at, c.amount_micro, NULL, NULL, NULL, NULL, NULL, NULL, NULL
     FROM (SELECT substr(ref, 7, 36) AS sid, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro
           FROM ledger WHERE user_id = :uid AND ${CABIN} GROUP BY sid) c

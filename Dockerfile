@@ -3,12 +3,12 @@ FROM node:22-bookworm-slim
 
 # poppler-utils: pdfinfo đếm trang, pdftoppm render trang PDF thành ảnh cho AI đọc.
 # Thu nhỏ ảnh khách tải lên dùng gói npm sharp (mang sẵn libvips cho Linux), không cần cài thêm gói hệ thống.
-# ffmpeg/ffprobe: Thuyết minh video (tách âm thanh, chia phần, trộn giọng AI, ghép mp4).
+# ffmpeg/ffprobe: Lồng tiếng video (tách âm thanh, chia phần, trộn giọng AI, ghép mp4).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils ca-certificates ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
-# Demucs: tách giọng / nhạc nền cho Thuyết minh video ("Tách nhạc nền"). Chạy bằng CPU (PyTorch bản CPU, không cần GPU).
+# Demucs: tách giọng / nhạc nền cho Lồng tiếng video ("Tách nhạc nền"). Chạy bằng CPU (PyTorch bản CPU, không cần GPU).
 # Image nặng thêm khoảng 1 GB, build lâu hơn lần đầu. Không muốn cài: --build-arg WITH_DEMUCS=0
 # (hoặc WITH_DEMUCS=0 trong .env, docker-compose.yml chuyển vào) — ô chọn tự ẩn khi máy chủ không có demucs.
 # Model htdemucs (~80 MB) tải sẵn lúc build để lúc chạy không cần mạng.

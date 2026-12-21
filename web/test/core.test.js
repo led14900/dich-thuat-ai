@@ -428,3 +428,15 @@ test('worker: mỗi tài khoản chỉ chạy một job một lúc', () => {
   assert.strictEqual(st(a), 'running');
   assert.strictEqual(st(b), 'queued');
 });
+
+test('database ghi đè nội dung đã xoá (secure_delete)', () => {
+  assert.strictEqual(Number(Object.values(getDb().prepare('PRAGMA secure_delete').get())[0]), 1);
+});
+
+test('DOCX: tiêu đề bảng có "$\'" không làm lặp hay mất chữ', () => {
+  const { htmlToMarkdown } = require('../server/ingest');
+  const md = htmlToMarkdown("<table><tr><td>US$'000</td><td>A$&amp;B</td></tr><tr><td>1</td><td>2</td></tr></table>");
+  assert.strictEqual(md.match(/US\$'000/g).length, 1);
+  assert.match(md, /A\$&B/);
+  assert.match(md, /\| 1 \| 2 \|/);
+});

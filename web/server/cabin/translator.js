@@ -64,8 +64,8 @@ function tokens(usage, sent, received) {
 
 function createTranslator({ model, language }) {
   const url = `${process.env.AI_BASE_URL.replace(/\/+$/, '')}/chat/completions`;
-  // Dịch phụ đề không cần suy luận; token suy nghĩ tính vào token ra.
-  let effort = (process.env.CABIN_TEXT_REASONING ?? 'minimal').trim().toLowerCase();
+  // Dịch phụ đề không cần suy luận; token suy nghĩ tính vào token ra. GPT không nhận "minimal", thấp nhất là "low".
+  let effort = (process.env.CABIN_TEXT_REASONING ?? (/^google\//.test(model) ? 'minimal' : 'low')).trim().toLowerCase();
   if (effort === 'omit') effort = '';
 
   return async function translate({ text, context = [], draft = false, signal }) {
@@ -85,8 +85,9 @@ function createTranslator({ model, language }) {
       });
       const raw = await res.text();
       if (attempt < 2 && res.status === 400 && effort && /reasoning|effort/i.test(raw)) {
-        // Model không nhận mức suy nghĩ này: thôi gửi cho cả phiên.
-        effort = '';
+        // Model không nhận mức này: thử "low" rồi mới bỏ hẳn cho cả phiên. Bỏ ngay thì model suy nghĩ ở mức
+        // mặc định, có thể tiêu hết trần token và trả về phụ đề rỗng.
+        effort = effort === 'minimal' ? 'low' : '';
         continue;
       }
       if (attempt < 1 && RETRY.includes(res.status)) {
