@@ -76,6 +76,39 @@ docker compose start
 
 Bản sao lưu có thể còn tài liệu, video và phụ đề của khách chưa tới hạn xoá (kể cả trong SQLite), cookie YouTube nếu đặt trong `/data`, và khoá ký phiên đăng nhập: giữ ở nơi chỉ bạn truy cập được, xoá bản cũ định kỳ (VD giữ 7 bản gần nhất).
 
+**Dọn dữ liệu cũ còn sót** (chạy một lần). Bản hiện tại ghi đè ngay nội dung đã xoá, nhưng nội dung xoá trước đó có thể còn dấu vết trong file database và trong các bản sao lưu cũ. Cập nhật web lên bản mới rồi làm lần lượt; web ngừng vài phút. Bước nào báo lỗi thì dừng ở đó, chạy `docker compose start`, chưa xoá bản sao lưu nào.
+
+```powershell
+# 1. Dừng web, sao lưu phòng khi hỏng
+mkdir C:\backup-dich -Force; cd C:\dich-thuat-ai; docker compose stop
+docker run --rm -v dich-thuat-ai_dich-data:/data -v C:\backup-dich:/backup alpine tar czf /backup/dich-truoc-don.tgz -C / data
+```
+
+```powershell
+# 2. Dọn database (phải thấy "Đã dọn xong ... Kiểm tra: ok.")
+docker compose run --rm --no-deps worker node scripts/vacuum.js
+```
+
+```powershell
+# 3. Sao lưu bản đã dọn, chạy lại web
+docker run --rm -v dich-thuat-ai_dich-data:/data -v C:\backup-dich:/backup alpine tar czf /backup/dich-sau-don.tgz -C / data
+docker compose start
+```
+
+Mở web, đăng nhập, xem số dư và một tài liệu cũ. Ổn thì mới xoá các bản sao lưu cũ. Xem danh sách sẽ xoá trước:
+
+```powershell
+# 4a. Chỉ xem, chưa xoá
+Get-ChildItem C:\backup-dich\dich-*.tgz | Where-Object Name -ne 'dich-sau-don.tgz'
+```
+
+```powershell
+# 4b. Xoá thật (không lấy lại được)
+Get-ChildItem C:\backup-dich\dich-*.tgz | Where-Object Name -ne 'dich-sau-don.tgz' | Remove-Item
+```
+
+Bản sao lưu đã chép sang ổ khác hoặc lên đám mây thì xoá riêng ở đó.
+
 ## Việc cần làm lần đầu sau khi chạy
 
 1. Lần chạy đầu, web tự nạp 15 model chat với giá của ProxyAI (lấy ngày 16/12/2026). 12 model bật sẵn; tắt sẵn `gemini-4-argon` (Google đã chuyển sang Carbon) và 2 model deep research (không dùng để dịch). Danh sách nằm ở `MODEL_CATALOG` trong `server/db.js`. Web chỉ ghi vào model còn giá 0 và đang tắt, nên giá admin đã nhập được giữ nguyên.
