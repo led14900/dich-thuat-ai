@@ -35,8 +35,9 @@
   .plat.android { color: #166534; background: #dcfce7; }
   .plat.api { color: #1e40af; background: #dbeafe; }
   .desc { font-size: 18px; line-height: 1.35; color: #44546b; }
-  .card.dark { background: #0b1220; color: #fff; border: 1px solid rgb(96 165 250 / .35); }
+  .card.dark { background: #13315c; color: #fff; border: 1px solid rgb(94 234 212 / .35); }
   .card.dark .desc { color: #cbd5e1; }
+  .card.dark .plat { color: #7fe3cf; background: rgb(127 227 207 / .16); }
 
   .hub { position: relative; display: grid; place-items: center; }
   .hub .ring { position: absolute; width: 250px; height: 250px; border-radius: 50%; border: 2px dashed rgb(94 234 212 / .45); }
@@ -109,7 +110,8 @@ const LINE = {
 };
 const line = (k) => `<svg class="line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${LINE[k]}"/></svg>`;
 const DICH_AI = `<img src="../../web/public/brand/dich-ai-app-icon.svg" alt="">`;
-const CABIN = `<svg class="full" viewBox="0 0 108 108"><defs><linearGradient id="dcg" x1="24" y1="37" x2="70" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="108" height="108" rx="24" fill="#0B1220"/><g transform="translate(54 54) scale(0.82) translate(-54 -54)"><path d="M49,23 H75 A9,9 0 0 1 84,32 V66 L74,59 H49 A9,9 0 0 1 40,50 V32 A9,9 0 0 1 49,23 Z" fill="none" stroke="#60A5FA" stroke-width="4" stroke-linejoin="round"/><path d="M34,37 H60 A10,10 0 0 1 70,47 V67 A10,10 0 0 1 60,77 H36 L24,85 V47 A10,10 0 0 1 34,37 Z" fill="url(#dcg)"/><path d="M37,52 V62 M47,46 V68 M57,50 V64" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/></g></svg>`;
+// Cùng hình với DichCabinLogo (web/components/dich-cabin).
+const CABIN = `<svg class="full" viewBox="0 0 64 64"><rect width="64" height="64" rx="14.4" fill="#0C1B1A" /><path fill="#7FE3CF" d="M14.84 34.34V28.1A14.04 14.04 0 0 1 28.88 14.06H35.12A14.04 14.04 0 0 1 49.16 28.1V34.34H43.7V28.1A8.58 8.58 0 0 0 35.12 19.52H28.88A8.58 8.58 0 0 0 20.3 28.1V34.34ZM16.4 32H17.18A4.68 4.68 0 0 1 21.86 36.68V45.26A4.68 4.68 0 0 1 17.18 49.94H16.4A4.68 4.68 0 0 1 11.72 45.26V36.68A4.68 4.68 0 0 1 16.4 32ZM46.82 32H47.6A4.68 4.68 0 0 1 52.28 36.68V45.26A4.68 4.68 0 0 1 47.6 49.94H46.82A4.68 4.68 0 0 1 42.14 45.26V36.68A4.68 4.68 0 0 1 46.82 32Z" /><path fill="#FFB23E" d="M32 28.88A7.8 7.8 0 0 1 32 44.48H24.2V36.68A7.8 7.8 0 0 1 32 28.88Z" /></svg>`;
 const img = (f) => `<img src="../../web/public/apps/${f}" alt="">`;
 
 // [tên, nền tảng, lớp nền tảng, mô tả ngắn, icon, thẻ tối]
