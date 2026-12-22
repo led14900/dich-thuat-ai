@@ -4,7 +4,7 @@ Repo gồm hai sản phẩm dùng chung thư viện dịch `lib/`:
 
 | | Website **Dịch AI** | App desktop **AI Translate** |
 |---|---|---|
-| Ở đâu | https://dich.airender.vn, mã nguồn trong `web/` | Ứng dụng Windows (Electron), mã nguồn ở thư mục gốc |
+| Ở đâu | Trình duyệt, mã nguồn trong `web/` | Ứng dụng Windows (Electron), mã nguồn ở thư mục gốc |
 | Dùng thế nào | Đăng nhập Gmail, tải PDF / Word / ảnh hoặc dán văn bản, trả bằng credit. **Dịch Cabin** (`/app/cabin`): phiên dịch giọng nói trực tiếp từ micro hoặc âm thanh tab, tính theo phút | Tự nhập API key của bạn (Gemini, Vertex AI, OpenAI-compatible) |
 | Triển khai | Docker + Cloudflare Tunnel, xem [`web/DEPLOY.md`](web/DEPLOY.md) | Tải file `.exe` ở phần dưới |
 

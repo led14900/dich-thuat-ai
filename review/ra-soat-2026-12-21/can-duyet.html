@@ -52,7 +52,7 @@ details{margin-top:.6em}summary{cursor:pointer;min-height:36px;color:var(--accen
 <div class="box"><p>Lỗi đã chắc chắn thì tôi sửa luôn, xem <a href="#da-sua">phần Đã sửa</a>. Các mục dưới đây cần bạn quyết vì chúng đổi prompt, giá, dữ liệu, nội dung hoặc cách làm việc của bạn.</p>
 <p>Tích “Duyệt” ở mục bạn đồng ý, bấm “Sao chép danh sách đã chọn” rồi gửi lại cho tôi. Lựa chọn được nhớ trên máy này.</p></div>
 </header>
-<section class="box"><h2>Cập nhật 22/12/2026</h2><p>Các mục "Nên làm" đã xử lý. S1 cần bạn chạy lệnh trong web/DEPLOY.md; W1 chờ bạn điền thông tin trước khi công bố. Các mục "Tuỳ bạn" chưa động tới.</p></section><section class="box"><h2>Nên quyết trước</h2><ol><li><a href="#S1"><b>S1</b></a>: Dọn dấu vết dữ liệu cũ trong database</li><li><a href="#G1"><b>G1</b></a>: Giá báo trước đang cao hơn tiền trừ thật</li><li><a href="#S2"><b>S2</b></a>: Video dài không còn chặn tài liệu</li><li><a href="#W1"><b>W1</b></a>: Thiếu điều khoản và chính sách riêng tư</li><li><a href="#P1"><b>P1</b></a>: Rút gọn prompt, làm cùng P2, P3, P4</li><li><a href="#K1"><b>K1</b></a>: Banner còn logo và địa chỉ cũ</li><li><a href="#B1"><b>B1</b></a>: Đưa bản skill mới vào dùng</li></ol>
+<section class="box"><h2>Cập nhật 22/12/2026</h2><p>Các mục "Nên làm" đã xử lý. S1 cần bạn chạy lệnh trong web/DEPLOY.md; W1 chờ bạn điền thông tin trước khi công bố. Các mục "Tuỳ bạn" đã xử lý theo đề xuất. Còn chờ bạn: giấy phép bộ skill (B6), xác nhận app Android có biên bản họp (M23), một phiên Cabin dài bằng micro (S6).</p></section><section class="box"><h2>Nên quyết trước</h2><ol><li><a href="#S1"><b>S1</b></a>: Dọn dấu vết dữ liệu cũ trong database</li><li><a href="#G1"><b>G1</b></a>: Giá báo trước đang cao hơn tiền trừ thật</li><li><a href="#S2"><b>S2</b></a>: Video dài không còn chặn tài liệu</li><li><a href="#W1"><b>W1</b></a>: Thiếu điều khoản và chính sách riêng tư</li><li><a href="#P1"><b>P1</b></a>: Rút gọn prompt, làm cùng P2, P3, P4</li><li><a href="#K1"><b>K1</b></a>: Banner còn logo và địa chỉ cũ</li><li><a href="#B1"><b>B1</b></a>: Đưa bản skill mới vào dùng</li></ol>
 <h2 style="margin-top:1em">Tóm tắt</h2><div class="scroll"><table><thead><tr><th>Nhóm</th><th>Số mục</th><th>Nên làm</th><th>Tuỳ bạn</th><th>Không nên</th></tr></thead><tbody><tr><td><a href="#g-prompt">Prompt và token</a></td><td>10</td><td>7</td><td>3</td><td>0</td></tr><tr><td><a href="#g-gia">Giá và tiền</a></td><td>6</td><td>2</td><td>4</td><td>0</td></tr><tr><td><a href="#g-may-chu">Máy chủ và dữ liệu</a></td><td>13</td><td>4</td><td>8</td><td>1</td></tr><tr><td><a href="#g-giao-dien">Giao diện và nội dung web</a></td><td>12</td><td>4</td><td>8</td><td>0</td></tr><tr><td><a href="#g-marketing">Marketing</a></td><td>4</td><td>2</td><td>2</td><td>0</td></tr><tr><td><a href="#g-skill">Bộ skill TUPN</a></td><td>6</td><td>4</td><td>2</td><td>0</td></tr><tr class="tot"><td>Tổng</td><td>51</td><td>23</td><td>27</td><td>1</td></tr></tbody></table></div></section>
 <section id="g-prompt"><h2>Prompt và token <small>(10 mục)</small></h2><article class="card" id="P1">
 <label class="pick"><input type="checkbox" data-id="P1" aria-label="Duyệt P1: Rút gọn prompt dịch và đọc trang"><span>Duyệt</span></label>
@@ -132,19 +132,19 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>Khối code, khối công thức vẫn gửi tới model rồi nhận lại y nguyên.</dd><dt>Đề xuất</dt><dd>Bỏ qua các khối này, chép thẳng từ bản gốc.</dd><dt>Đánh đổi</dt><dd>Chú thích trong code sẽ không được dịch (prompt hiện tại cũng yêu cầu giữ nguyên code).</dd></dl>
 </article><article class="card" id="M07">
 <label class="pick"><input type="checkbox" data-id="M07" aria-label="Duyệt M07: Bỏ tiêu đề chạy, chân trang lặp lại"><span>Duyệt</span></label>
-<div class="hd"><span class="id">M07</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">M07</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Bỏ tiêu đề chạy, chân trang lặp lại</h3>
-<dl><dt>Vấn đề</dt><dd>Phần lặp ở mọi trang vẫn được chép, dịch, tính tiền và lặp trong file Word.</dd><dt>Đề xuất</dt><dd>Thêm một lựa chọn trong form, mặc định giữ như hiện nay.</dd><dt>Đánh đổi</dt><dd>Mỗi trang bớt ít token. Bỏ mặc định thì tài liệu pháp lý có thể mất số hiệu trang.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Phần lặp ở mọi trang vẫn được chép, dịch, tính tiền và lặp trong file Word.</dd><dt>Đề xuất</dt><dd>Thêm một lựa chọn trong form, mặc định giữ như hiện nay.</dd><dt>Đánh đổi</dt><dd>Mỗi trang bớt ít token. Bỏ mặc định thì tài liệu pháp lý có thể mất số hiệu trang.</dd><dt>Kết quả</dt><dd>Đã thêm vào “Tuỳ chọn thêm” của form, mặc định tắt. Thử thật với 2 model trên trang hợp đồng và bài báo: bỏ đúng tiêu đề chạy và số trang.</dd></dl>
 </article><article class="card" id="P8">
 <label class="pick"><input type="checkbox" data-id="P8" aria-label="Duyệt P8: Bảng thuật ngữ của khách"><span>Duyệt</span></label>
-<div class="hd"><span class="id">P8</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">P8</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Bảng thuật ngữ của khách</h3>
-<dl><dt>Vấn đề</dt><dd>Tài liệu nhiều trang dịch từng trang độc lập, một thuật ngữ có thể dịch khác nhau giữa các trang.</dd><dt>Đề xuất</dt><dd>Cho khách nhập vài cặp “từ gốc = từ dịch”, chỉ gửi khi có nhập.</dd><dt>Đánh đổi</dt><dd>Thêm khoảng 50–150 token/trang khi dùng, thêm một ô trong form. Là tính năng mới, không phải sửa lỗi.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Tài liệu nhiều trang dịch từng trang độc lập, một thuật ngữ có thể dịch khác nhau giữa các trang.</dd><dt>Đề xuất</dt><dd>Cho khách nhập vài cặp “từ gốc = từ dịch”, chỉ gửi khi có nhập.</dd><dt>Đánh đổi</dt><dd>Thêm khoảng 50–150 token/trang khi dùng, thêm một ô trong form. Là tính năng mới, không phải sửa lỗi.</dd><dt>Kết quả</dt><dd>Tối đa 30 cặp, chỉ gửi khi có nhập. Thử thật với 2 model trên một trang hợp đồng: thuật ngữ nhập vào được dùng ở mọi chỗ, thêm khoảng 40 token.</dd></dl>
 </article><article class="card" id="M06">
 <label class="pick"><input type="checkbox" data-id="M06" aria-label="Duyệt M06: Một lượt gọi cho chế độ “Chỉ bản dịch”"><span>Duyệt</span></label>
-<div class="hd"><span class="id">M06</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">M06</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã thử, không áp dụng</span></div>
 <h3>Một lượt gọi cho chế độ “Chỉ bản dịch”</h3>
-<dl><dt>Vấn đề</dt><dd>PDF/ảnh đang đọc ra bản gốc rồi mới dịch: hai lượt gọi.</dd><dt>Đề xuất</dt><dd>Thử so sánh sau khi xong P1. Lần rà trước ước tính bớt 30–40% chi phí mỗi trang, chưa đo thật.</dd><dt>Đánh đổi</dt><dd>Mất bản gốc trung gian nên khó kiểm lỗi và khó “Dịch tiếp”; chất lượng chưa kiểm.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>PDF/ảnh đang đọc ra bản gốc rồi mới dịch: hai lượt gọi.</dd><dt>Đề xuất</dt><dd>Thử so sánh sau khi xong P1. Lần rà trước ước tính bớt 30–40% chi phí mỗi trang, chưa đo thật.</dd><dt>Đánh đổi</dt><dd>Mất bản gốc trung gian nên khó kiểm lỗi và khó “Dịch tiếp”; chất lượng chưa kiểm.</dd><dt>Kết quả</dt><dd>Thử 4 trang mẫu, 2 model: rẻ hơn 38% (Gemini 3.8 Flash) và 27% (GPT-6 Luna), số liệu không thiếu. Nhưng GPT trả công thức sai kiểu và mất chữ đậm ở một trang, lại mất bản gốc để “Dịch tiếp”. Giữ hai lượt.</dd></dl>
 </article></section><section id="g-gia"><h2>Giá và tiền <small>(6 mục)</small></h2><article class="card" id="G1">
 <label class="pick"><input type="checkbox" data-id="G1" aria-label="Duyệt G1: Ước tính giá song ngữ cao hơn thực tế"><span>Duyệt</span></label>
 <div class="hd"><span class="id">G1</span><span class="sev s-cao">Mức cao</span><span class="rec r-nen">Nên làm</span><span class="rec r-nen">Đã làm 22/12</span></div>
@@ -157,22 +157,22 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>Mỗi video được kiểm đủ tiền riêng. Tạo nhiều video, hoặc chạy cùng Cabin và tài liệu, thì tất cả dựa vào một số dư nên có thể âm.</dd><dt>Đề xuất</dt><dd>Khi tạo việc mới, trừ đi phần ước tính của các việc đang chờ và đang chạy.</dd><dt>Đánh đổi</dt><dd>Khách có số dư sát mức sẽ bị báo thiếu sớm hơn. Nên làm sau G1, vì ước tính cao sẽ chặn oan.</dd></dl>
 </article><article class="card" id="A01">
 <label class="pick"><input type="checkbox" data-id="A01" aria-label="Duyệt A01: Mã riêng cho từng QR nạp tiền"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A01</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A01</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Mã riêng cho từng QR nạp tiền</h3>
 <dl><dt>Vấn đề</dt><dd>Hai QR cùng số tiền, khác tỷ giá không phân biệt được. Hiện hệ thống chọn tỷ giá có lợi cho khách.</dd><dt>Đề xuất</dt><dd>Thêm mã ngắn vào nội dung chuyển khoản, khớp mã trước rồi mới tới số tiền.</dd><dt>Đánh đổi</dt><dd>Rủi ro cho khách đã được chặn; phần còn lại là bạn có thể cộng dư khi đổi tỷ giá trong 7 ngày.</dd></dl>
 </article><article class="card" id="A16">
 <label class="pick"><input type="checkbox" data-id="A16" aria-label="Duyệt A16: Đánh dấu dòng phí là “ước tính”"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A16</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A16</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Đánh dấu dòng phí là “ước tính”</h3>
 <dl><dt>Vấn đề</dt><dd>Khi ProxyAI không trả số token, hệ thống tự ước tính; lịch sử gộp không cho khách thấy điều đó.</dd><dt>Đề xuất</dt><dd>Thêm ghi chú ở dòng phí liên quan.</dd><dt>Đánh đổi</dt><dd>Hiếm gặp.</dd></dl>
 </article><article class="card" id="A23">
 <label class="pick"><input type="checkbox" data-id="A23" aria-label="Duyệt A23: Hoàn phần phút Cabin khi máy chủ tắt đột ngột"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A23</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A23</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Hoàn phần phút Cabin khi máy chủ tắt đột ngột</h3>
 <dl><dt>Vấn đề</dt><dd>Phiên bị cắt vì sự cố không được hoàn phần phút đã trả trước, tối đa khoảng một phút.</dd><dt>Đề xuất</dt><dd>Lưu mốc giây định kỳ để hoàn khi khởi động lại.</dd><dt>Đánh đổi</dt><dd>Khoản tiền nhỏ, thêm ghi database liên tục.</dd></dl>
 </article><article class="card" id="A06">
 <label class="pick"><input type="checkbox" data-id="A06" aria-label="Duyệt A06: Tách API tạo QR và xem trạng thái"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A06</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A06</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Tách API tạo QR và xem trạng thái</h3>
 <dl><dt>Vấn đề</dt><dd>Một địa chỉ GET vừa xem vừa tạo yêu cầu nạp.</dd><dt>Đề xuất</dt><dd>Tách thành hai khi có dịp sửa khu vực nạp tiền.</dd><dt>Đánh đổi</dt><dd>Khách không thấy khác biệt.</dd></dl>
 </article></section><section id="g-may-chu"><h2>Máy chủ và dữ liệu <small>(13 mục)</small></h2><article class="card" id="S1">
@@ -197,42 +197,42 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>Bấm “Đồng bộ” thêm lại model bạn đã xoá, ở trạng thái tắt.</dd><dt>Đề xuất</dt><dd>Bỏ qua các model trong danh sách đã xoá, và báo số lượng bỏ qua.</dd><dt>Đánh đổi</dt><dd>Muốn dùng lại thì phải thêm tay.</dd></dl>
 </article><article class="card" id="A35">
 <label class="pick"><input type="checkbox" data-id="A35" aria-label="Duyệt A35: Xếp hàng theo lúc vào hàng"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A35</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A35</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Xếp hàng theo lúc vào hàng</h3>
 <dl><dt>Vấn đề</dt><dd>Việc cũ bấm “Dịch tiếp” chen trước việc mới của người khác.</dd><dt>Đề xuất</dt><dd>Thêm mốc “vào hàng lúc” và sắp theo mốc đó.</dd><dt>Đánh đổi</dt><dd>Đổi cấu trúc database (tự chuyển). Đáng làm khi đông khách.</dd></dl>
 </article><article class="card" id="A18">
 <label class="pick"><input type="checkbox" data-id="A18" aria-label="Duyệt A18: Bấm Huỷ thì ngắt ngay lượt AI đang chạy"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A18</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A18</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Bấm Huỷ thì ngắt ngay lượt AI đang chạy</h3>
 <dl><dt>Vấn đề</dt><dd>Trang đang dịch vẫn chạy tới hết rồi mới dừng, và vẫn tính tiền.</dd><dt>Đề xuất</dt><dd>Ngắt lượt gọi; phần bị ngắt không thu tiền.</dd><dt>Đánh đổi</dt><dd>ProxyAI có thể vẫn tính phần đã chạy, khi đó bạn chịu. Vì vậy cần bạn quyết.</dd></dl>
 </article><article class="card" id="S5">
 <label class="pick"><input type="checkbox" data-id="S5" aria-label="Duyệt S5: Cabin dịch lời nháp thưa hơn"><span>Duyệt</span></label>
-<div class="hd"><span class="id">S5</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">S5</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Cabin dịch lời nháp thưa hơn</h3>
 <dl><dt>Vấn đề</dt><dd>Khi đang nói, bản nháp được dịch lại nhanh nhất mỗi 1,5 giây, rồi bị thay bằng bản chốt.</dd><dt>Đề xuất</dt><dd>Giãn thành 2,5 giây để giảm số lượt gọi.</dd><dt>Đánh đổi</dt><dd>Phụ đề nháp hiện chậm hơn một chút. Nên xem thử trước khi quyết.</dd></dl>
 </article><article class="card" id="S6">
 <label class="pick"><input type="checkbox" data-id="S6" aria-label="Duyệt S6: Phiên Cabin bằng micro kéo dài"><span>Duyệt</span></label>
-<div class="hd"><span class="id">S6</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">S6</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã bật, chưa thử phiên thật</span></div>
 <h3>Phiên Cabin bằng micro kéo dài</h3>
-<dl><dt>Vấn đề</dt><dd>Chế độ âm thanh tab đã nén ngữ cảnh khi phiên dài; chế độ micro thì chưa.</dd><dt>Đề xuất</dt><dd>Bật cùng cơ chế cho micro.</dd><dt>Đánh đổi</dt><dd>Chưa kiểm: phải chạy phiên thật dài với ProxyAI để biết model có nhận không.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Chế độ âm thanh tab đã nén ngữ cảnh khi phiên dài; chế độ micro thì chưa.</dd><dt>Đề xuất</dt><dd>Bật cùng cơ chế cho micro.</dd><dt>Đánh đổi</dt><dd>Chưa kiểm: phải chạy phiên thật dài với ProxyAI để biết model có nhận không.</dd><dt>Kết quả</dt><dd>Nếu model từ chối thì phiên tự mở lại không nén. Môi trường làm việc này không mở được WebSocket tới ProxyAI, nên cần một phiên micro dài trên máy Airender để xác nhận.</dd></dl>
 </article><article class="card" id="S4">
 <label class="pick"><input type="checkbox" data-id="S4" aria-label="Duyệt S4: Thống kê theo model gộp cả video"><span>Duyệt</span></label>
-<div class="hd"><span class="id">S4</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">S4</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Thống kê theo model gộp cả video</h3>
 <dl><dt>Vấn đề</dt><dd>Chi phí video gồm cả chép lời, giọng đọc nhưng được tính vào model dịch chữ.</dd><dt>Đề xuất</dt><dd>Tách video thành một dòng riêng trong trang quản trị.</dd><dt>Đánh đổi</dt><dd>Chỉ admin thấy.</dd></dl>
 </article><article class="card" id="S7">
 <label class="pick"><input type="checkbox" data-id="S7" aria-label="Duyệt S7: Độ dài câu phụ đề cho tiếng Trung, Nhật, Hàn"><span>Duyệt</span></label>
-<div class="hd"><span class="id">S7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">S7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Độ dài câu phụ đề cho tiếng Trung, Nhật, Hàn</h3>
 <dl><dt>Vấn đề</dt><dd>Video cắt câu tối đa 84 ký tự cho mọi ngôn ngữ; chữ Hán, Kana rộng gấp đôi nên dòng quá dài.</dd><dt>Đề xuất</dt><dd>Giảm xuống khoảng 40 ký tự cho ba thứ tiếng này.</dd><dt>Đánh đổi</dt><dd>Nhiều câu ngắn hơn, tăng nhẹ số lượt đọc giọng.</dd></dl>
 </article><article class="card" id="A12">
 <label class="pick"><input type="checkbox" data-id="A12" aria-label="Duyệt A12: Tách “phần đã xong” và “phần bị lỗi”"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A12</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A12</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Tách “phần đã xong” và “phần bị lỗi”</h3>
 <dl><dt>Vấn đề</dt><dd>Số tiến độ gộp cả phần lỗi. Trình duyệt đã được chặn việc bản lỗi đè bản tốt.</dd><dt>Đề xuất</dt><dd>Tách hai cột trong database.</dd><dt>Đánh đổi</dt><dd>Đổi cấu trúc dữ liệu mà lợi ích còn lại ít.</dd></dl>
 </article><article class="card" id="A57">
 <label class="pick"><input type="checkbox" data-id="A57" aria-label="Duyệt A57: Test Cabin dùng cổng tự chọn"><span>Duyệt</span></label>
-<div class="hd"><span class="id">A57</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">A57</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Test Cabin dùng cổng tự chọn</h3>
 <dl><dt>Vấn đề</dt><dd>Test dùng cổng cố định nên không chạy hai lần song song.</dd><dt>Đề xuất</dt><dd>Đổi sang cổng động.</dd><dt>Đánh đổi</dt><dd>Chỉ lợi cho người lập trình.</dd></dl>
 </article><article class="card" id="A37">
@@ -262,42 +262,42 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>File Word đã đổi nhãn theo ngôn ngữ đích; file .md vẫn ghi nhãn tiếng Việt khi dịch sang tiếng khác.</dd><dt>Đề xuất</dt><dd>Dùng chung bảng nhãn với file Word.</dd><dt>Đánh đổi</dt><dd>Không.</dd></dl>
 </article><article class="card" id="W5">
 <label class="pick"><input type="checkbox" data-id="W5" aria-label="Duyệt W5: Địa chỉ web còn ghi cứng trong mã nguồn"><span>Duyệt</span></label>
-<div class="hd"><span class="id">W5</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">W5</span><span class="sev s-vua">Mức vừa</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Địa chỉ web còn ghi cứng trong mã nguồn</h3>
 <dl><dt>Vấn đề</dt><dd>Khi cấu hình NEXTAUTH_URL trống hoặc sai, trang tự dùng địa chỉ cũ.</dd><dt>Đề xuất</dt><dd>Dùng localhost làm dự phòng và ghi cảnh báo vào log.</dd><dt>Đánh đổi</dt><dd>Nếu cấu hình sai, sitemap và ảnh chia sẻ sẽ sai rõ ràng thay vì trỏ nhầm địa chỉ cũ.</dd></dl>
 </article><article class="card" id="W4">
 <label class="pick"><input type="checkbox" data-id="W4" aria-label="Duyệt W4: Màu lạc khỏi bộ nhận diện"><span>Duyệt</span></label>
-<div class="hd"><span class="id">W4</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">W4</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Màu lạc khỏi bộ nhận diện</h3>
 <dl><dt>Vấn đề</dt><dd>Thẻ Dịch Cabin ở mục hệ sinh thái và màn phụ đề toàn màn hình dùng vài màu riêng.</dd><dt>Đề xuất</dt><dd>Đưa về navy và teal của bộ nhận diện.</dd><dt>Đánh đổi</dt><dd>Phụ đề toàn màn hình cần giữ độ tương phản cao, tôi sẽ đo lại.</dd></dl>
 </article><article class="card" id="W6">
 <label class="pick"><input type="checkbox" data-id="W6" aria-label="Duyệt W6: Giá gạch ngang ở khung khuyến mại"><span>Duyệt</span></label>
-<div class="hd"><span class="id">W6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">W6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Giá gạch ngang ở khung khuyến mại</h3>
 <dl><dt>Vấn đề</dt><dd>Giá gạch là quy đổi theo tỷ giá USD thị trường, không phải giá cũ của bạn. Đã có chú thích, nhưng dễ bị hiểu là giảm giá.</dd><dt>Đề xuất</dt><dd>Bỏ gạch ngang, viết “1 USD phí AI chỉ …đ”.</dd><dt>Đánh đổi</dt><dd>Khung khuyến mại bớt nổi.</dd></dl>
 </article><article class="card" id="W7">
 <label class="pick"><input type="checkbox" data-id="W7" aria-label="Duyệt W7: Giá token trong ô chọn model"><span>Duyệt</span></label>
-<div class="hd"><span class="id">W7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">W7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Giá token trong ô chọn model</h3>
 <dl><dt>Vấn đề</dt><dd>Khách phổ thông khó hiểu giá theo 1 triệu token.</dd><dt>Đề xuất</dt><dd>Hiện giá ước tính cho chính tài liệu đó, giá token để trong phần mở rộng.</dd><dt>Đánh đổi</dt><dd>Nên làm sau G1.</dd></dl>
 </article><article class="card" id="U22">
 <label class="pick"><input type="checkbox" data-id="U22" aria-label="Duyệt U22: Trang tài liệu hỏi tiến độ mỗi 0,7 giây"><span>Duyệt</span></label>
-<div class="hd"><span class="id">U22</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">U22</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Trang tài liệu hỏi tiến độ mỗi 0,7 giây</h3>
 <dl><dt>Vấn đề</dt><dd>Tài liệu vài trăm trang phải vẽ lại cả danh sách mỗi nhịp.</dd><dt>Đề xuất</dt><dd>Giãn nhịp thành 1,5 giây và chỉ vẽ trang thay đổi.</dd><dt>Đánh đổi</dt><dd>Tiến độ nhảy chậm hơn một chút.</dd></dl>
 </article><article class="card" id="U25">
 <label class="pick"><input type="checkbox" data-id="U25" aria-label="Duyệt U25: Trang giới thiệu luôn dựng lại trên máy chủ"><span>Duyệt</span></label>
-<div class="hd"><span class="id">U25</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">U25</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Trang giới thiệu luôn dựng lại trên máy chủ</h3>
 <dl><dt>Vấn đề</dt><dd>Thanh đầu trang đọc phiên đăng nhập nên không trang nào lưu sẵn được.</dd><dt>Đề xuất</dt><dd>Để trình duyệt tự lấy phần tài khoản.</dd><dt>Đánh đổi</dt><dd>Sửa cấu trúc khá nhiều; chỉ đáng khi lượt xem lớn.</dd></dl>
 </article><article class="card" id="X6">
 <label class="pick"><input type="checkbox" data-id="X6" aria-label="Duyệt X6: Thanh điều khiển Cabin dính đáy trên điện thoại"><span>Duyệt</span></label>
-<div class="hd"><span class="id">X6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">X6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Thanh điều khiển Cabin dính đáy trên điện thoại</h3>
 <dl><dt>Vấn đề</dt><dd>Khi lời thoại dài, nút Dừng và Tắt mic có thể trôi khỏi màn hình.</dd><dt>Đề xuất</dt><dd>Ghim một thanh mỏng gồm đồng hồ, Tắt mic và Dừng ngay trên thanh tab.</dd><dt>Đánh đổi</dt><dd>Đổi bố cục trang Cabin trên điện thoại; mất một ít chiều cao cho lời thoại.</dd></dl>
 </article><article class="card" id="X7">
 <label class="pick"><input type="checkbox" data-id="X7" aria-label="Duyệt X7: Bảng quản trị trên điện thoại"><span>Duyệt</span></label>
-<div class="hd"><span class="id">X7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">X7</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Bảng quản trị trên điện thoại</h3>
 <dl><dt>Vấn đề</dt><dd>Bảng người dùng và công việc trong trang quản trị khó đọc trên màn hình nhỏ.</dd><dt>Đề xuất</dt><dd>Đổi thành danh sách thẻ khi màn hình hẹp.</dd><dt>Đánh đổi</dt><dd>Chỉ admin dùng; thêm một bố cục phải bảo trì.</dd></dl>
 </article></section><section id="g-marketing"><h2>Marketing <small>(4 mục)</small></h2><article class="card" id="K1">
@@ -312,14 +312,14 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>noi-dung-bai-dang.md ghi địa chỉ ở hầu hết bài.</dd><dt>Đề xuất</dt><dd>Thay bằng “[link]” để bạn dán địa chỉ đúng lúc đăng.</dd><dt>Đánh đổi</dt><dd>Thêm một bước khi đăng.</dd></dl>
 </article><article class="card" id="M23">
 <label class="pick"><input type="checkbox" data-id="M23" aria-label="Duyệt M23: “Biên bản cuộc họp” của Dịch Cabin"><span>Duyệt</span></label>
-<div class="hd"><span class="id">M23</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">M23</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã sửa, chờ bạn xác nhận</span></div>
 <h3>“Biên bản cuộc họp” của Dịch Cabin</h3>
-<dl><dt>Vấn đề</dt><dd>Banner và web nói app Android làm được biên bản họp; bản web thì không.</dd><dt>Đề xuất</dt><dd>Giữ nếu app có thật và ghi rõ “trên app Android”.</dd><dt>Đánh đổi</dt><dd>Cần bạn xác nhận.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Banner và web nói app Android làm được biên bản họp; bản web thì không.</dd><dt>Đề xuất</dt><dd>Giữ nếu app có thật và ghi rõ “trên app Android”.</dd><dt>Đánh đổi</dt><dd>Cần bạn xác nhận.</dd><dt>Kết quả</dt><dd>Trang chủ nay ghi “Trên app Android có thêm biên bản cuộc họp”. Banner hiện tại không nhắc tính năng này.</dd></dl>
 </article><article class="card" id="K3">
 <label class="pick"><input type="checkbox" data-id="K3" aria-label="Duyệt K3: Nơi lưu banner trong kho mã"><span>Duyệt</span></label>
-<div class="hd"><span class="id">K3</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">K3</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Nơi lưu banner trong kho mã</h3>
-<dl><dt>Vấn đề</dt><dd>Ảnh banner nặng, mỗi lần sửa lại tăng dung lượng tải về. Lịch sử kho hiện khoảng 204 MB.</dd><dt>Đề xuất</dt><dd>Chỉ giữ file nguồn, ảnh xuất gửi riêng cho bạn.</dd><dt>Đánh đổi</dt><dd>Không nên viết lại lịch sử git để giảm dung lượng: rủi ro cao, lợi ích ít.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Ảnh banner nặng, mỗi lần sửa lại tăng dung lượng tải về. Lịch sử kho hiện khoảng 204 MB.</dd><dt>Đề xuất</dt><dd>Chỉ giữ file nguồn, ảnh xuất gửi riêng cho bạn.</dd><dt>Đánh đổi</dt><dd>Không nên viết lại lịch sử git để giảm dung lượng: rủi ro cao, lợi ích ít.</dd><dt>Kết quả</dt><dd>Ảnh xuất vốn đã nằm ngoài git và được gửi riêng. Sáu ảnh trong ket-qua/ là nguồn để dựng banner nên giữ lại.</dd></dl>
 </article></section><section id="g-skill"><h2>Bộ skill TUPN <small>(6 mục)</small></h2><article class="card" id="B1">
 <label class="pick"><input type="checkbox" data-id="B1" aria-label="Duyệt B1: Gộp bản sửa skill vào nhánh chính và cài lại"><span>Duyệt</span></label>
 <div class="hd"><span class="id">B1</span><span class="sev s-cao">Mức cao</span><span class="rec r-nen">Nên làm</span><span class="rec r-nen">Đã làm 22/12</span></div>
@@ -342,14 +342,14 @@ Text to translate:
 <dl><dt>Vấn đề</dt><dd>Các số “17 lần”, “80%”, “84,7%”, “105.000 từ”, “70%” trong tài liệu tham khảo không kèm nguồn.</dd><dt>Đề xuất</dt><dd>Bạn có nguồn thì bổ sung; không thì bỏ con số, giữ ý.</dd><dt>Đánh đổi</dt><dd>Không.</dd></dl>
 </article><article class="card" id="B5">
 <label class="pick"><input type="checkbox" data-id="B5" aria-label="Duyệt B5: Số điện thoại và email trong từng skill"><span>Duyệt</span></label>
-<div class="hd"><span class="id">B5</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">B5</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Đã làm 22/12</span></div>
 <h3>Số điện thoại và email trong từng skill</h3>
 <dl><dt>Vấn đề</dt><dd>Thông tin liên hệ nằm ở cuối mỗi SKILL.md, ai cài cũng thấy và tốn token mỗi lần gọi.</dd><dt>Đề xuất</dt><dd>Chỉ để trong README.</dd><dt>Đánh đổi</dt><dd>Bớt chỗ quảng bá tên tác giả.</dd></dl>
 </article><article class="card" id="B6">
 <label class="pick"><input type="checkbox" data-id="B6" aria-label="Duyệt B6: Giấy phép và file cài nhanh"><span>Duyệt</span></label>
-<div class="hd"><span class="id">B6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span></div>
+<div class="hd"><span class="id">B6</span><span class="sev s-thap">Mức thấp</span><span class="rec r-tuy">Tuỳ bạn</span><span class="rec r-nen">Xong một nửa, chờ giấy phép</span></div>
 <h3>Giấy phép và file cài nhanh</h3>
-<dl><dt>Vấn đề</dt><dd>Repo chưa nói rõ người khác được dùng thế nào. Cũng chưa cài được bằng lệnh plugin của Claude Code.</dd><dt>Đề xuất</dt><dd>Thêm giấy phép bạn chọn và file marketplace.json.</dd><dt>Đánh đổi</dt><dd>Cần bạn chọn giấy phép.</dd></dl>
+<dl><dt>Vấn đề</dt><dd>Repo chưa nói rõ người khác được dùng thế nào. Cũng chưa cài được bằng lệnh plugin của Claude Code.</dd><dt>Đề xuất</dt><dd>Thêm giấy phép bạn chọn và file marketplace.json.</dd><dt>Đánh đổi</dt><dd>Cần bạn chọn giấy phép.</dd><dt>Kết quả</dt><dd>Đã có marketplace.json, cài thử được đủ 5 skill. Giấy phép chờ bạn chọn.</dd></dl>
 </article></section>
 <section class="box" id="da-sua"><h2>Đã sửa trong đợt này</h2><p class="meta">Đã chạy đủ 187 test, build được, xem lại các trang chính trên máy tính và điện thoại với AI giả lập. Chưa chạy với ProxyAI thật.</p><h3>Bảo mật và dữ liệu</h3><ul class="fixed"><li>File “video” giả (thật ra là file chỉ đường) từng có thể khiến máy chủ đọc file của khách khác. Đã chặn mọi định dạng kiểu này và có test tái hiện.</li><li>Nội dung đã xoá được ghi đè trong database, không còn đọc lại được từ file.</li><li>Trang “Bản dịch đã lưu” chỉ báo đã xoá khi máy chủ xác nhận; xoá hàng loạt chỉ xoá đúng các bản đang hiện.</li><li>Bản dịch được ghi chắc xuống ổ đĩa trước khi máy chủ xoá bản tạm.</li><li>Huỷ tài liệu video thì xoá luôn file gốc.</li></ul><h3>Lồng tiếng video</h3><ul class="fixed"><li>Database bận đúng lúc kết thúc từng làm video kẹt “đang chạy”, khách không tạo được việc mới. Nay tự thử lại và khôi phục.</li><li>Hết hạn mức hoặc khoá AI hỏng thì dừng ngay, không gọi lặp.</li><li>Câu dịch bị cắt giữa chừng được dịch lại. Lỗi mạng mơ hồ chỉ gọi lại một lần để tránh trả tiền hai lần.</li><li>Ngữ cảnh giữa các phần không còn mất khi trình duyệt đã nhận phần trước.</li><li>Không cắt câu sau “TS.”, “Mr.”…; phụ đề quá ngắn được giữ tối thiểu 0,8 giây khi còn chỗ.</li></ul><h3>Dịch tài liệu và Word</h3><ul class="fixed"><li>Tiếng Ả Rập viết đúng từ phải sang trái. Mới xem bằng LibreOffice, chưa kiểm bằng Microsoft Word.</li><li>Cột số căn phải, cột giữa căn giữa như bản gốc; code nằm trong danh sách không còn vỡ.</li><li>Tiêu đề bảng có “US$&#x27;000” không còn làm hỏng bảng.</li><li>Bản dịch lệch số đoạn được đánh dấu chưa xong thay vì ghép sai.</li><li>Model không nhận mức suy nghĩ thì tự bỏ tham số thay vì báo lỗi.</li><li>Tiến độ tài liệu dài không còn đọc lại toàn bộ chữ mỗi lượt hỏi.</li></ul><h3>Dịch Cabin</h3><ul class="fixed"><li>Dùng mức suy nghĩ thấp nhất với Gemini, tự hạ khi model không nhận.</li><li>Không còn cắt mất dấu ngoặc kép thật trong phụ đề.</li><li>Lịch sử phí ghi “12 phút 22 giây · dịch sang tiếng Việt” thay vì “742 giây · vi”.</li></ul><h3>Giao diện</h3><ul class="fixed"><li>Dòng phí video mở đúng trang video, ghi “Phí lồng tiếng”.</li><li>Tên ngôn ngữ hiện tiếng Việt; tên mục “Bản dịch đã lưu” thống nhất.</li><li>Hỏi đáp nói đúng: chỉ tài liệu mới “Dịch tiếp” được.</li><li>Tăng tương phản chữ, nút bấm tối thiểu 44px, trình đọc màn hình hiểu đúng các nút chuyển.</li><li>Bỏ CSS và mã không dùng.</li></ul><h3>AGENTS.md, tài liệu, skill</h3><ul class="fixed"><li>AGENTS.md viết lại gọn và đúng hiện trạng, thêm quy tắc thương hiệu và marketing.</li><li>DEPLOY.md, .env.example bổ sung biến còn thiếu; báo cáo Cabin cũ chuyển vào lưu trữ.</li><li>Bộ skill TUPN 1.2.1: sửa quy định sai màu in, giữ dấu chấm chữ i, công cụ kiểm SVG, kích thước ảnh bìa Facebook, thêm lệnh đóng gói tự động.</li></ul></section>
 <section class="box"><h2>Danh sách 59 mục lần trước</h2><p>Đã xong: A14, A15, A24, A25, A27, A28, A29, A30, A36, A43, A44, A47, A53, A56, M01, M02, M03, M04, M05, M17, M18, M19, M20, M22, M24, U02, U14, U15, U19, U20, U21, U23, U28, U29, X1, X2, X4, X5.</p><p>Các mục còn lại nằm ở trên với mã cũ, riêng M08 gộp vào P1, X3 gộp vào U25. M04 giữ mức “low” cho dịch tài liệu vì đo lần trước không thấy “minimal” rẻ hơn.</p></section>
