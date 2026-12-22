@@ -28,7 +28,7 @@ const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-com
 const { DEFAULT_EXTRACT_PROMPT, isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
-const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt, formatBilingualOutput, splitSourceBlocks } = require(path.join(LIB, 'providers', 'translate-utils'));
+const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt, formatBilingualOutput, splitSourceBlocks, isVerbatimBlock } = require(path.join(LIB, 'providers', 'translate-utils'));
 const { buildMarkdown } = require('../server/markdown-export');
 
 const execFileP = promisify(execFile);
@@ -47,6 +47,8 @@ function intEnv(name, def, min, max) {
   return n;
 }
 const JOB_CONCURRENCY = intEnv('WORKER_JOB_CONCURRENCY', 2, 1, 32);
+// Video chạy lâu (có khi hàng giờ): mỗi lúc chỉ một video, luôn còn chỗ cho tài liệu khi worker chạy từ 2 việc trở lên.
+const MAX_RUNNING_VIDEOS = 1;
 const UNIT_CONCURRENCY = intEnv('WORKER_UNIT_CONCURRENCY', 3, 1, 32);
 // Trần token ra cho mỗi lượt gọi AI. Mặc định 16384: đo thực tế trang A4 dày nhất (bảng, công thức) chỉ tới
 // ~1,6–3,6k token kể cả suy nghĩ, nên trần này chỉ chặn model chạy lặp tốn tiền. 0 = dùng mặc định của lib (65535).
@@ -391,6 +393,11 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
     const again = splitSourceBlocks(sub.join('\n\n'));
     if (miss.length && again.length === sub.length && again.every((b, k) => b === sub[k])) todo = miss;
   }
+  // Cả phần chỉ có code / công thức: dịch xong vẫn y nguyên, không gọi AI.
+  if (bilingual && !partial && blocks.length && blocks.every(isVerbatimBlock)) {
+    const sections = blocks.map(b => ({ original: b, translation: b }));
+    return { markdown: formatBilingualOutput(sections), sections, usage };
+  }
   const sendText = todo ? todo.map(i => blocks[i]).join('\n\n') : sourceMd;
 
   const r = await withLive(job.id, unit.idx, 'translate',
@@ -728,8 +735,9 @@ function claimJob() {
     const job = d.prepare(
       `SELECT * FROM jobs j WHERE j.status = 'queued'
          AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.user_id = j.user_id AND r.status = 'running')
+         AND (j.kind <> 'video' OR ? > (SELECT COUNT(*) FROM jobs v WHERE v.kind = 'video' AND v.status = 'running'))
        ORDER BY j.id LIMIT 1`
-    ).get();
+    ).get(MAX_RUNNING_VIDEOS);
     if (!job) return null;
     d.prepare("UPDATE jobs SET status = 'running', started_at = COALESCE(started_at, datetime('now')) WHERE id = ? AND status = 'queued'").run(job.id);
     return { ...job, status: 'running' };

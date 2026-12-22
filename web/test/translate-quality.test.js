@@ -40,19 +40,20 @@ test('prompt dịch: mặc định giữ nguyên bản cũ (desktop); bản web 
   const p = tu.buildTranslatePrompt('Hello', 'Vietnamese', 'auto', { domainHint: hint, conventions: true });
   const lines = p.split('\n');
   assert.strictEqual(lines[1], hint, 'dòng chuyên ngành ngay sau câu mở đầu');
-  assert.match(p, /- Output only the translation inside the tags: no notes, explanations or preamble, and not the original text\./);
+  assert.match(p, /Output only <translation>\.\.\.<\/translation> containing the translation: no notes, no original text\./);
   assert.doesNotMatch(p, /Do NOT add phrases|Output ONLY the pure|Do NOT include the original/);
-  assert.match(p, /Keep all numbers, amounts, dates, codes, units and reference numbers exactly as in the source/);
-  assert.match(p, /write natural, formal Vietnamese, not word-for-word/);
-  assert.match(p, /Translate the description inside \[IMAGE: …\] and keep the bracket format\./);
+  assert.match(p, /digits, codes and units exactly as in the source .*; translate month names and spelled-out numbers\./);
+  assert.match(p, /write natural Vietnamese in the source's register, not word-for-word/);
+  assert.match(p, /In \[IMAGE: …\] translate only the description\./);
   assert.ok(p.endsWith('Text to translate:\nHello'));
   // Bản web ngắn hơn bản cũ cộng phần quy ước: gộp dòng lặp bù một phần.
   assert.ok(p.length - hint.length - 1 < old.length + 420);
 
   const bi = tu.buildBilingualTranslatePrompt('A\n\nB', 'English', 'auto', { conventions: true });
-  assert.match(bi, /- Output only the XML elements: no notes, explanations or preamble\./);
+  assert.match(bi, /<t id="N">translation of block N<\/t>/);
+  assert.doesNotMatch(bi, /<section>|<original>/);
   assert.doesNotMatch(bi, /Do NOT add any explanation/);
-  assert.match(bi, /write natural, formal English/);
+  assert.match(bi, /write natural English in the source's register/);
   assert.match(bi, /<block id="2">\nB\n<\/block>$/);
 });
 
@@ -261,4 +262,41 @@ test('worker: trang trắng hiện theo ngôn ngữ đích', async () => {
   const { id } = mkJob('pdf', 'clean', ['[BLANK PAGE]'], { target: 'English' });
   const r = await translateUnit(d.prepare('SELECT * FROM jobs WHERE id = ?').get(id), { idx: 0, source_text: '[BLANK PAGE]' }, {}, null, os.tmpdir());
   assert.strictEqual(r.markdown, '[Blank page]');
+});
+
+test('song ngữ, thẻ ngắn <t id>: ghép theo số khối, chữ có thẻ </t> và khối bị cắt; không gửi khối code/công thức', () => {
+  const src = '# A\n\n```js\nx()\n```\n\nB\n\n$$x = 1$$\n\n$$y = \\text{speed}$$\n\nC';
+  const prompt = tu.buildBilingualTranslatePrompt(src, 'Vietnamese', 'auto', { conventions: true });
+  assert.deepStrictEqual([...prompt.matchAll(/<block id="(\d+)">/g)].map(m => m[1]), ['1', '3', '5', '6'], 'số khối không đổi');
+  // App desktop vẫn gửi đủ khối và dùng thẻ cũ.
+  const old = tu.buildBilingualTranslatePrompt(src, 'Vietnamese');
+  assert.strictEqual([...old.matchAll(/<block id="(\d+)">/g)].length, 6);
+  assert.match(old, /<section>/);
+
+  const raw = '<t id="3">Bê `</t>` và </t> x</t>\n<t id="1"># Á</t>\n<t id="5">$$y = \\text{tốc độ}$$</t>\n<t id="6">Xê dở</';
+  assert.deepStrictEqual(tu.extractBilingualTranslation(raw, src).map(s => s.translation),
+    ['# Á', '```js\nx()\n```', 'Bê `</t>` và </t> x', '$$x = 1$$', '$$y = \\text{tốc độ}$$', 'Xê dở']);
+  // Phản hồi kiểu cũ mà tài liệu có chữ "<t id=" bên trong: vẫn đọc theo thẻ cũ.
+  const legacy = '<section><original>1</original><translation>Thẻ <t id="1"> là gì</translation></section>'
+    + '<section><original>2</original><translation>Hai</translation></section>';
+  assert.deepStrictEqual(tu.extractBilingualTranslation(legacy, 'a\n\nb').map(s => s.translation), ['Thẻ <t id="1"> là gì', 'Hai']);
+});
+
+test('xem trước lúc đang dịch: đọc được thẻ ngắn đang trả dở', async () => {
+  const { parseLive } = await import('../components/liveText.js');
+  assert.deepStrictEqual(parseLive('<t id="1">Một</t>\n<t id="2">Hai d</', 'translate').sections, [
+    { original: '', translation: 'Một', done: true }, { original: '', translation: 'Hai d', done: false }]);
+  assert.deepStrictEqual(parseLive('<t id="1">Một</t>\n<t id="2', 'translate').sections.map(s => s.translation), ['Một']);
+});
+
+test('worker song ngữ: phần chỉ có code thì chép nguyên văn, không gọi AI', async () => {
+  const { translateUnit } = require('../worker/index');
+  const code = '```\na = 1\n```\n\n$$x^2$$';
+  const j = mkJob('text', 'bilingual', [code]);
+  const d = getDb();
+  const job = d.prepare('SELECT * FROM jobs WHERE id = ?').get(j.id);
+  const unit = d.prepare('SELECT * FROM job_units WHERE job_id = ?').get(j.id);
+  const provider = { translateTextStream() { throw new Error('không được gọi AI'); } };
+  const r = await translateUnit(job, unit, provider, null, null, {});
+  assert.deepStrictEqual(r.sections.map(s => s.translation), ['```\na = 1\n```', '$$x^2$$']);
 });

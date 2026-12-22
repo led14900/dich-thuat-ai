@@ -312,7 +312,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
             )}
             <p className="mt-2 text-xs text-muted">
               Đọc bằng VieNeu-TTS chạy trên máy chủ. Từ tiếng Anh, tên riêng, chữ viết tắt được AI chuyển sang cách đọc tiếng Việt; phụ đề giữ nguyên.
-              Máy chủ không có GPU nên đọc bằng CPU, lần lượt từng câu: chậm hơn Giọng AI.
+              Giọng này đọc chậm hơn Giọng AI.
             </p>
           </div>
         )}
@@ -327,7 +327,7 @@ export default function VideoForm({ userId, languages, balance, maxMb, maxMinute
               </span>
               {opts.separate && (
                 <span className="mt-1 block text-xs text-amber-800">
-                  Máy chủ không có card đồ hoạ (GPU) nên tách nhạc chạy hoàn toàn bằng CPU: cứ 5 phút video có thể chờ thêm khoảng 3–5 phút.
+                  Tách nhạc nền: cứ 5 phút video chờ thêm khoảng 3–5 phút.
                 </span>
               )}
             </span>

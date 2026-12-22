@@ -451,8 +451,8 @@ test('mẫu prompt: giữ nguyên id/tên, mọi prompt dựng từ khung chung 
   const prompts = [ep.DEFAULT_EXTRACT_PROMPT, ...templates.filter(t => t.prompt).map(t => t.prompt)];
   assert.strictEqual(prompts.length, 19);
   for (const p of prompts) {
-    for (const rule of ['keeping the original language (do NOT translate)', 'Extract ALL text visible on the page',
-      'Recreate tables', 'Do NOT add explanations', 'do NOT wrap the whole output in a code fence',
+    for (const rule of ['in its original language (do NOT translate)', 'Transcribe all text exactly', 'finish each column, left to right',
+      'Markdown tables', 'no commentary, no code fence around the whole output',
       '[IMAGE: short description]', 'If the page is blank, output: [BLANK PAGE]']) {
       assert.ok(p.includes(rule), `thiếu "${rule}"`);
     }
@@ -460,7 +460,7 @@ test('mẫu prompt: giữ nguyên id/tên, mọi prompt dựng từ khung chung 
     assert.ok(p.length < 1500, `prompt quá dài (${p.length})`);
   }
   // Chỉ "Văn học" không giữ header/footer, như trước.
-  assert.deepStrictEqual(templates.filter(t => t.prompt && !t.prompt.includes('headers, footers: include them as-is')).map(t => t.id), ['literature']);
+  assert.deepStrictEqual(templates.filter(t => t.prompt && !t.prompt.includes('headers and footers as-is')).map(t => t.id), ['literature']);
   assert.strictEqual(require(path.join(LIB, 'ai-translate-engine')).DEFAULT_EXTRACT_PROMPT, ep.DEFAULT_EXTRACT_PROMPT);
   for (const s of ['[BLANK PAGE]', ' [Trang trắng]\n', '[blank page]']) assert.strictEqual(ep.isBlankPageMarker(s), true, s);
   assert.strictEqual(ep.isBlankPageMarker('[BLANK PAGE] và chữ'), false);

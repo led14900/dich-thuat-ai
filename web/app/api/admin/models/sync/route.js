@@ -1,6 +1,7 @@
 import { handler, requireAdmin, json } from '@/server/session';
 import { getDb, tx } from '@/server/db';
 import { pickUsage } from '@/server/admin';
+import { deletedModelIds } from '@/server/billing';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,10 +71,13 @@ export const POST = handler(async () => {
      WHERE id = ? AND enabled = 0 AND input_price_per_m = 0 AND output_price_per_m = 0`
   );
   const byId = Object.fromEntries(list.map(m => [m.id, m]));
-  let added = 0, priced = 0, addedUnpriced = 0;
+  let added = 0, priced = 0, addedUnpriced = 0, skippedDeleted = 0;
   // Một transaction: lỗi giữa chừng không để lại danh sách thêm dở.
-  tx(() => {
+  tx((d) => {
+    // Model admin đã xoá thì không thêm lại; muốn dùng lại thì thêm tay ở bảng model.
+    const deleted = new Set(deletedModelIds(d));
     for (const id of chatIds) {
+      if (deleted.has(id)) { skippedDeleted++; continue; }
       const isNew = Number(ins.run(id, id.split('/')[1]).changes) > 0;
       const p = priceOf(byId[id]);
       const gotPrice = p ? Number(setPrice.run(p.input, p.output, id).changes) > 0 : false;
@@ -86,5 +90,5 @@ export const POST = handler(async () => {
   // Chỉ trả các con số hạn mức / đã dùng, không trả nguyên phản hồi /key của proxy về trình duyệt.
   let key = null;
   if (kr && kr.ok) key = pickUsage(await kr.json().catch(() => null));
-  return json({ ok: true, added, priced, addedUnpriced, total: chatIds.length, key });
+  return json({ ok: true, added, priced, addedUnpriced, skippedDeleted, total: chatIds.length, key });
 });

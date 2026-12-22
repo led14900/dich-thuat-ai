@@ -209,6 +209,11 @@ test('tạo job: kiểm định dạng, độ dài, số dư (402), ngôn ngữ'
   const j = getDb().prepare('SELECT kind, source_lang, status FROM jobs WHERE id = ?').get(r.jobId);
   assert.deepStrictEqual({ ...j }, { kind: 'video', source_lang: 'en', status: 'queued' });
   assert.ok(fs.existsSync(path.join(jobDir(r.jobId), 'source.m4a')));
+  // Video thứ hai không được dựa vào phần số dư đang giữ cho video thứ nhất.
+  getDb().prepare('UPDATE users SET balance_micro = ? WHERE id = ?').run(Math.ceil(r.estimateMicro * 1.5), u.id);
+  await assert.rejects(V.createVideoJob(u, upload(makeAudio('b.m4a', 20)), { targetLang: 'Vietnamese', sourceLang: 'English', voice: 'browser' }),
+    (e) => e.status === 402 && /đang giữ/.test(e.message));
+  getDb().prepare('UPDATE users SET balance_micro = ? WHERE id = ?').run(u.balance_micro, u.id);
 });
 
 test('worker: file âm thanh 130 giây → 2 phần (60 + 70), dịch, tính tiền từng phần, ack xoá kết quả', media, async () => {

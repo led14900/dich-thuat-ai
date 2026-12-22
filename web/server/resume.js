@@ -4,7 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const { tx, jobDir } = require('./db');
-const { MAX_ACTIVE_JOBS } = require('./ingest');
+const { MAX_ACTIVE_JOBS, HELD_MESSAGE } = require('./ingest');
+const { reservedMicro } = require('./billing');
 
 /** Trả null khi đã đưa job lại hàng đợi, hoặc { error, code } để route trả lỗi. */
 function resumeJob(jobId) {
@@ -22,6 +23,7 @@ function resumeJob(jobId) {
     const remaining = d.prepare("SELECT COUNT(*) AS n FROM job_units WHERE job_id = ? AND status != 'done'").get(jobId).n;
     // Mọi phần đã dịch xong (lỗi chỉ ở bước dựng file) thì chỉ tạo lại file, không tốn credit.
     if (remaining > 0 && owner.balance_micro <= 0) return { error: 'Số dư credit đã hết. Vui lòng nạp thêm.', code: 400 };
+    if (remaining > 0 && owner.balance_micro <= reservedMicro(d, cur.user_id)) return { error: HELD_MESSAGE, code: 400 };
     // Cùng hạn mức như khi tạo mới: chủ tài khoản tối đa MAX_ACTIVE_JOBS tài liệu đang chờ/đang dịch.
     // Chỉ dựng lại file (remaining = 0) thì chỉ mất vài mili giây, không tính.
     if (remaining > 0) {

@@ -201,6 +201,19 @@ test('Cabin: chưa đủ một phút thì không mở upstream', async () => {
   assert.equal(account(user.id).balance_micro, PRICE - 1);
 });
 
+test('Cabin: số dư đang giữ cho việc chờ thì không mở phiên', async () => {
+  const id = Number(getDb().prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m, status, estimate_micro, cost_micro)
+    VALUES (?, 'text', 'm', 'Vietnamese', 1, 1, 'queued', ?, 5)`).run(user.id, account(user.id).balance_micro + 5).lastInsertRowid);
+  const c = await client(port, auth);
+  c.send(START);
+  const e = await c.next('error');
+  assert.equal(e.code, 'insufficient_credit');
+  assert.match(e.message, /đang giữ/);
+  assert.equal((await c.next('ended')).charged_micro, 0);
+  assert.equal(mock.setups.length, 0);
+  getDb().prepare('DELETE FROM jobs WHERE id = ?').run(id);
+});
+
 test('Cabin: chưa thu trước setup_complete, kiểm lại số dư trong transaction', async () => {
   mock.pauseSetup = true;
   const c = await client(port, auth);

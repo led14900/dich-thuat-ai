@@ -197,6 +197,18 @@ function sortOrderOf(v) {
   return Number.isFinite(n) ? Math.trunc(n) : 100;
 }
 
+/**
+ * Phần số dư đang giữ chỗ cho các việc chờ và đang chạy của một tài khoản (tài liệu và video): ước tính lúc tạo
+ * trừ phần đã trừ tiền. Kiểm tra khi tạo việc mới và khi mở phiên Cabin, để nhiều việc không cùng dựa vào một số dư.
+ * Phiên Cabin không cần giữ chỗ: mỗi phút đã trả trước vào sổ cái.
+ */
+function reservedMicro(d, userId, exceptJobId = 0) {
+  return Number(d.prepare(
+    `SELECT COALESCE(SUM(MAX(0, estimate_micro - cost_micro)), 0) AS n FROM jobs
+     WHERE user_id = ? AND id <> ? AND status IN ('queued', 'running')`
+  ).get(userId, exceptJobId).n);
+}
+
 function deletedModelIds(d) {
   try { return JSON.parse(d.prepare("SELECT value FROM settings WHERE key = 'models_deleted'").get()?.value || '[]'); } catch { return []; }
 }
@@ -230,17 +242,20 @@ const EST = {
   page: { input: 1800 + 1400, output: 1200 + 1600 },
   // Văn bản: ~4 ký tự / token với tiếng Anh, tiếng Việt tốn hơn. Lấy 3 cho an toàn.
   charsPerToken: 3,
+  // Song ngữ so với chỉ bản dịch: model chỉ trả bản dịch kèm số khối, không chép lại bản gốc. Đo 12/2026 trên
+  // 5 loại trang × 2 model (Gemini, GPT): PDF/ảnh gấp 0,98–1,23 lần, riêng lượt dịch gấp 0,95–1,4 lần.
+  bilingual: { page: 1.15, text: 1.25 },
 };
 
 function estimateMicro({ kind, units, chars, bilingual, model }) {
   let inTok, outTok;
   if (kind === 'pdf' || kind === 'image') {
     inTok = EST.page.input * units;
-    outTok = EST.page.output * units * (bilingual ? 1.4 : 1);
+    outTok = EST.page.output * units * (bilingual ? EST.bilingual.page : 1);
   } else {
     const t = Math.ceil((chars || 0) / EST.charsPerToken);
     inTok = t + 400 * units;
-    outTok = t * (bilingual ? 2.1 : 1.1) + 300 * units;
+    outTok = t * (bilingual ? EST.bilingual.text : 1) * 1.1 + 300 * units;
   }
   return costMicro(inTok, outTok, model.input_price_per_m, model.output_price_per_m);
 }
@@ -259,5 +274,5 @@ function cheapestModelPromo() {
 module.exports = { cheapestModelPromo, _applyLedger,
   costMicro, toCredit, fromCredit, isAdminEmail, adminEmails,
   upsertUserOnLogin, getUserByEmail, adminAdjust, topup, chargeUnit,
-  listModels, getModel, saveModel, deleteModel, estimateMicro,
+  listModels, getModel, saveModel, deleteModel, deletedModelIds, estimateMicro, reservedMicro,
 };

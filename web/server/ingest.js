@@ -7,7 +7,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const { getDb, tx, jobDir, getSetting, DATA_DIR } = require('./db');
-const { getModel, estimateMicro } = require('./billing');
+const { getModel, estimateMicro, reservedMicro } = require('./billing');
 
 const execFileP = promisify(execFile);
 
@@ -157,7 +157,52 @@ async function pdfPageCount(file) {
   }
 }
 
+// Tổng dung lượng sau giải nén tối đa của file Word: tài liệu thật (kể cả nhiều ảnh) hiếm khi tới mức này.
+const MAX_DOCX_UNZIPPED = 300 * 1024 * 1024;
+
+/**
+ * File Word là file zip: một file nhỏ cố ý có thể bung ra hàng chục GB và làm hết bộ nhớ. Đếm dung lượng thật
+ * bằng cách giải nén theo luồng rồi bỏ đi (không tin con số ghi trong file), dừng ngay khi vượt ngưỡng.
+ * @returns {Promise<number>} tổng byte sau giải nén; ném UserError khi vượt ngưỡng hoặc không phải file zip
+ */
+async function assertDocxSize(file, limit = MAX_DOCX_UNZIPPED) {
+  const zlib = require('zlib');
+  const bad = () => new UserError('Không đọc được file Word (file hỏng, có mật khẩu hoặc không phải .docx). Hãy lưu lại thành .docx rồi thử lại.');
+  const tooBig = () => new UserError(`File Word quá lớn sau khi giải nén (tối đa ${Math.round(limit / 1024 / 1024)} MB). Hãy chia nhỏ file hoặc giảm bớt ảnh.`);
+  const buf = await fs.promises.readFile(file);
+  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0 || eocd + 22 > buf.length) throw bad();
+  const count = buf.readUInt16LE(eocd + 10);
+  let at = buf.readUInt32LE(eocd + 16);
+  const entries = [];
+  let declared = 0;
+  for (let k = 0; k < count; k++) {
+    if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) throw bad();
+    const e = { method: buf.readUInt16LE(at + 10), packed: buf.readUInt32LE(at + 20), local: buf.readUInt32LE(at + 42) };
+    declared += buf.readUInt32LE(at + 24);
+    if (declared > limit) throw tooBig();
+    entries.push(e);
+    at += 46 + buf.readUInt16LE(at + 28) + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+  }
+  let total = 0;
+  for (const e of entries) {
+    if (e.local + 30 > buf.length) throw bad();
+    const start = e.local + 30 + buf.readUInt16LE(e.local + 26) + buf.readUInt16LE(e.local + 28);
+    if (start + e.packed > buf.length) throw bad();
+    if (e.method !== 8) { total += e.packed; if (total > limit) throw tooBig(); continue; }
+    await new Promise((resolve, reject) => {
+      const z = zlib.createInflateRaw();
+      z.on('data', (c) => { total += c.length; if (total > limit) z.destroy(tooBig()); });
+      z.on('end', resolve);
+      z.on('error', (err) => reject(err instanceof UserError ? err : bad()));
+      z.end(buf.subarray(start, start + e.packed));
+    });
+  }
+  return total;
+}
+
 async function docxToMarkdown(file) {
+  await assertDocxSize(file);
   const mammoth = require('mammoth');
   // Không đọc ảnh nhúng (mặc định mammoth mã hoá base64 cả ảnh vào RAM rồi mới bị bỏ đi).
   const convertImage = mammoth.images.imgElement(() => ({ src: 'HINHANH' }));
@@ -307,6 +352,8 @@ function validateOptions(opts) {
   return model;
 }
 
+const HELD_MESSAGE = 'Số dư đang giữ cho các việc chờ và đang chạy. Hãy đợi xong bớt hoặc nạp thêm credit.';
+
 /**
  * Tạo job.
  * @param {object} user  dòng users
@@ -417,6 +464,9 @@ async function createJob(user, input, opts) {
       const fresh = d.prepare('SELECT balance_micro, is_blocked FROM users WHERE id = ?').get(user.id);
       if (!fresh || fresh.is_blocked) throw new UserError('Tài khoản đang bị khoá.');
       if (fresh.balance_micro <= 0) throw new UserError('Số dư credit đã hết. Vui lòng nạp thêm.');
+      // Tài liệu dài hơn số dư vẫn nhận (hết credit thì dừng, nạp thêm rồi Dịch tiếp), miễn là các việc đang chờ
+      // và đang chạy chưa giữ hết số dư.
+      if (fresh.balance_micro <= reservedMicro(d, user.id)) throw new UserError(HELD_MESSAGE);
       // Mỗi tài khoản tối đa MAX_ACTIVE_JOBS tài liệu đang chờ/đang dịch: không ai chiếm hết hàng đợi và đĩa.
       const { n } = d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued', 'running')").get(user.id);
       if (n >= MAX_ACTIVE_JOBS) {
@@ -456,4 +506,4 @@ function getJobForUser(jobId, userId, isAdmin = false) {
   return job;
 }
 
-module.exports = { createJob, getJobForUser, chunkMarkdown, htmlToMarkdown, LANGUAGES, MODES, UserError, MAX_ACTIVE_JOBS };
+module.exports = { createJob, getJobForUser, chunkMarkdown, htmlToMarkdown, LANGUAGES, MODES, UserError, MAX_ACTIVE_JOBS, HELD_MESSAGE, assertDocxSize };

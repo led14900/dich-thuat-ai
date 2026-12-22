@@ -244,3 +244,72 @@ test('worker: dừng trước bước đọc ảnh; nhãn trang trắng chỉ á
   assert.strictEqual(r.usage.inputTokens, Math.ceil(buildTranslatePrompt('[BLANK PAGE]', 'Vietnamese', 'auto', translateOptsFor(txt)).length / 3));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('giữ chỗ số dư: tài liệu mới bị từ chối khi việc đang chờ đã giữ hết số dư; việc xong thì trả lại', async () => {
+  const billing = require('../server/billing');
+  const { createJob } = require('../server/ingest');
+  const d = getDb();
+  const m = d.prepare('SELECT id FROM models WHERE enabled = 1 LIMIT 1').get();
+  const id = billing.upsertUserOnLogin({ email: 'giucho@gmail.com' }).id;
+  d.prepare('UPDATE users SET balance_micro = 1000 WHERE id = ?').run(id);
+  const me = () => d.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const opts = { modelId: m.id, targetLang: 'Vietnamese', sourceLang: 'auto', mode: 'bilingual' };
+  const first = await createJob(me(), { kind: 'text', text: 'Hello world' }, opts);
+  d.prepare('UPDATE jobs SET estimate_micro = 1200, cost_micro = 200 WHERE id = ?').run(first.jobId);
+  assert.strictEqual(billing.reservedMicro(d, id), 1000);
+  await assert.rejects(createJob(me(), { kind: 'text', text: 'Hello again' }, opts), /đang giữ/);
+  d.prepare("UPDATE jobs SET status = 'done' WHERE id = ?").run(first.jobId);
+  assert.strictEqual(billing.reservedMicro(d, id), 0);
+  assert.ok((await createJob(me(), { kind: 'text', text: 'Hello again' }, opts)).jobId > 0);
+  d.prepare("UPDATE jobs SET status = 'done' WHERE user_id = ?").run(id);
+});
+
+test('worker chỉ chạy một video mỗi lúc, vẫn nhận tài liệu của khách khác', () => {
+  const billing = require('../server/billing');
+  const { claimJob } = require('../worker/index');
+  const d = getDb();
+  d.prepare("UPDATE jobs SET status = 'done' WHERE status IN ('queued', 'running')").run();
+  const add = (email, kind) => Number(d.prepare(`INSERT INTO jobs(user_id, kind, model_id, target_lang, input_price_per_m, output_price_per_m)
+    VALUES (?, ?, 'm', 'Vietnamese', 1, 1)`).run(billing.upsertUserOnLogin({ email }).id, kind).lastInsertRowid);
+  const v1 = add('v1@gmail.com', 'video'), v2 = add('v2@gmail.com', 'video'), doc = add('d1@gmail.com', 'text');
+  assert.strictEqual(claimJob().id, v1);
+  assert.strictEqual(claimJob().id, doc);
+  assert.strictEqual(claimJob(), null);
+  d.prepare("UPDATE jobs SET status = 'done' WHERE id = ?").run(v1);
+  assert.strictEqual(claimJob().id, v2);
+  d.prepare("UPDATE jobs SET status = 'done' WHERE id IN (?, ?)").run(v2, doc);
+});
+
+test('DOCX: đo dung lượng thật sau giải nén, kể cả khi file ghi số nhỏ hơn thật', async () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const JSZip = require('jszip');
+  const { assertDocxSize } = require('../server/ingest');
+  const zip = new JSZip();
+  zip.file('word/document.xml', Buffer.alloc(3 * 1024 * 1024));
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zip-')), 'a.docx');
+  fs.writeFileSync(file, buf);
+  assert.strictEqual(await assertDocxSize(file), 3 * 1024 * 1024);
+  await assert.rejects(assertDocxSize(file, 1024 * 1024), /quá lớn sau khi giải nén/);
+  const cd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  for (let at = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); at >= 0 && at <= cd; at = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), at + 4)) buf.writeUInt32LE(10, at + 24);
+  fs.writeFileSync(file, buf);
+  await assert.rejects(assertDocxSize(file, 1024 * 1024), /quá lớn sau khi giải nén/);
+  fs.writeFileSync(file, 'không phải zip');
+  await assert.rejects(assertDocxSize(file), /Không đọc được file Word/);
+  fs.rmSync(path.dirname(file), { recursive: true });
+});
+
+test('file .md: nhãn theo ngôn ngữ đích, chung bảng nhãn với Word', () => {
+  const { buildMarkdown } = require('../server/markdown-export');
+  const s = JSON.stringify([{ original: 'Xin chào', translation: 'Hello' }]);
+  const units = [{ idx: 0, status: 'done', sections_json: s, markdown: 'x' }, { idx: 1, status: 'failed', error: 'e' }, { idx: 2, status: 'pending' }];
+  const en = buildMarkdown(units, { kind: 'pdf', mode: 'two-column', target_lang: 'English' });
+  assert.match(en, /<!-- Page 1 -->/);
+  assert.match(en, /\| Source \| English \|/);
+  assert.match(en, /> Page 2 could not be translated: e/);
+  assert.match(en, /> Page 3 has not been translated yet\./);
+  assert.doesNotMatch(en, /Trang|Bản gốc|Lỗi khi/);
+  const vi = buildMarkdown(units, { kind: 'docx', mode: 'two-column', target_lang: 'Vietnamese' });
+  assert.match(vi, /<!-- Phần 1 -->[\s\S]*\| Bản gốc \| Tiếng Việt \|[\s\S]*> Lỗi khi dịch phần 2: e[\s\S]*> Phần 3 chưa được dịch\./);
+});

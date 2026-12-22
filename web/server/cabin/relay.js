@@ -13,6 +13,8 @@ const { createTranslator } = require('./translator');
 const { liveConnection } = require('./upstream');
 const { reserve, release } = require('./sessions');
 const { account, prepay, settle } = require('./billing');
+const { getDb } = require('../db');
+const { reservedMicro } = require('../billing');
 
 const MESSAGES = {
   [E.UNAUTHORIZED]: 'Bạn cần đăng nhập bằng tài khoản đang hoạt động.',
@@ -219,6 +221,9 @@ function session(client, req, dev, clock) {
     balance = user.balance_micro;
     const price = offer.credit_micro_per_min;
     if (balance < price) return end(E.INSUFFICIENT_CREDIT);
+    if (balance - reservedMicro(getDb(), userId) < price) {
+      return end(E.INSUFFICIENT_CREDIT, { message: 'Số dư đang giữ cho tài liệu hoặc video chờ và đang chạy. Hãy đợi xong bớt hoặc nạp thêm credit.' });
+    }
     if (!reserve(id, userId, settings, end, seconds)) return end(E.BUSY);
     info = {
       id, userId, price, model, mode: m.mode, source: m.source, target_lang: m.target_lang,

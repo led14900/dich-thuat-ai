@@ -152,11 +152,11 @@ http.createServer((req, res) => {
     let out;
     if (isImage) {
       out = '# Contract\n\nThe Buyer shall pay **30%** within *7 days*.\n\n- Item one\n- Item two\n\n| Item | Qty |\n|---|---|\n| **Steel** | 1200 |';
-    } else if (/<section>/.test(prompt)) {
-      // Song ngữ: như model thật, chỉ ghi SỐ khối vào <original> (nhánh ghép theo id của lib).
+    } else if (/<block id="\d+">/.test(prompt)) {
+      // Song ngữ: như model thật, chỉ trả SỐ khối và bản dịch (nhánh ghép theo id của lib).
       const src = prompt.split('Text to translate:\n')[1] || '';
       out = [...src.matchAll(/<block id="(\d+)">\n([\s\S]*?)\n<\/block>/g)].map(([, id, p]) =>
-        `<section><original>${id}</original><translation>\n${tr(p)}\n</translation></section>`).join('\n');
+        `<t id="${id}">\n${tr(p)}\n</t>`).join('\n');
     } else {
       const src = prompt.split('Text to translate:\n')[1] || '';
       out = `<translation>\n${tr(src)}\n</translation>`;

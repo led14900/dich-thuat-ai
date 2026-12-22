@@ -15,6 +15,7 @@ const path = require('path');
 // khối mã / bảng con / công thức $$ ra khỏi bảng, hai nơi không lệch nhau nữa.
 const twoCol = require(path.join(__dirname, '..', '..', 'lib', 'markdown-two-column.js'));
 const { escapeCell } = twoCol;
+const { outputLabels } = require(path.join(__dirname, '..', '..', 'lib', 'docx-generator.js'));
 
 function sectionsOf(unit) {
   if (!unit.sections_json) return null;
@@ -26,11 +27,11 @@ function sectionsOf(unit) {
   }
 }
 
-function unitMarkdown(unit, mode, targetLabel) {
+function unitMarkdown(unit, mode, targetLabel, labels) {
   const sections = mode === 'clean' ? null : sectionsOf(unit);
   if (!sections) return (unit.markdown || '').trim();
 
-  if (mode === 'two-column') return twoCol.buildTable(sections, targetLabel);
+  if (mode === 'two-column') return twoCol.buildTable(sections, targetLabel, labels);
   return sections
     .map(s => [s.original?.trim(), s.translation?.trim()].filter(Boolean).join('\n\n'))
     .join('\n\n');
@@ -41,17 +42,19 @@ function unitMarkdown(unit, mode, targetLabel) {
  * @param {object} job   dòng jobs
  */
 function buildMarkdown(units, job) {
-  const label = job.kind === 'pdf' ? 'Trang' : 'Phần';
-  // Tiêu đề cột bản dịch bằng tiếng Việt như cột "Bản gốc" (VD "Tiếng Anh" thay vì "English").
+  // Nhãn theo ngôn ngữ đích, chung bảng với file Word: đích tiếng Việt giữ nhãn Việt, đích khác dùng nhãn tiếng Anh.
+  const labels = outputLabels(job.target_lang);
+  const label = job.kind === 'pdf' ? labels.page : labels.part;
+  // Tiêu đề cột bản dịch cùng ngôn ngữ với cột bản gốc.
   const { LANGUAGES } = require('./ingest');
-  const targetLabel = (LANGUAGES.find(l => l[0] === job.target_lang) || [])[1] || job.target_lang;
+  const targetLabel = labels.lang === 'vi' ? (LANGUAGES.find(l => l[0] === job.target_lang) || [])[1] || job.target_lang : job.target_lang;
   const multi = units.length > 1;
   return units.map(u => {
     let body;
-    if (u.status === 'done') body = unitMarkdown(u, job.mode, targetLabel);
+    if (u.status === 'done') body = unitMarkdown(u, job.mode, targetLabel, labels);
     // Lỗi nhiều dòng thì gộp một dòng: dòng sau thoát khỏi khối trích dẫn sẽ trông như nội dung bản dịch.
-    else if (u.status === 'failed') body = `> Lỗi khi dịch ${label.toLowerCase()} ${u.idx + 1}: ${String(u.error || '').replace(/\s*\r?\n\s*/g, ' ').trim()}`;
-    else body = `> ${label} ${u.idx + 1} chưa được dịch.`;
+    else if (u.status === 'failed') body = `> ${labels.failedUnit(label, u.idx + 1)}: ${String(u.error || '').replace(/\s*\r?\n\s*/g, ' ').trim()}`;
+    else body = `> ${labels.pendingUnit(label, u.idx + 1)}`;
     return multi ? `<!-- ${label} ${u.idx + 1} -->\n\n${body}` : body;
   }).join('\n\n---\n\n') + '\n';
 }

@@ -47,6 +47,7 @@ export default function ModelsTab() {
       await reload();
       const unpriced = Number(d.addedUnpriced) || 0;
       setMsg({ ok: true, text: `Đã thêm ${d.added} model mới (tổng ${d.total} model chat).`
+        + (d.skippedDeleted > 0 ? ` Bỏ qua ${d.skippedDeleted} model bạn đã xoá; muốn dùng lại thì thêm tay.` : '')
         + (unpriced > 0 ? ` ${unpriced} model chưa có giá: bấm Sửa, nhập giá rồi mới bật được.` : '')
         + keySummary(d.key) });
     } catch (e) { setMsg({ ok: false, text: e.message }); }

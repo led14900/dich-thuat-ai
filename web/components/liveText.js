@@ -1,7 +1,8 @@
 /**
  * Đọc phần chữ AI đang trả về (chưa trọn) để hiện dần lên trang.
  * Model trả: chế độ sạch  → <translation>…</translation>
- *            song ngữ     → <section><original>…</original><translation>…</translation></section>…
+ *            song ngữ     → <t id="N">…</t> (N: số khối; app tự ghép nguyên văn khi trang xong)
+ *            kiểu cũ      → <section><original>…</original><translation>…</translation></section>…
  * Thẻ có thể đang bị cắt dở ở cuối (VD "</transl") nên cắt bỏ phần thẻ chưa đóng.
  */
 // Chỉ cắt khi đuôi là phần đầu của một thẻ giao thức (VD "<sec", "</transl"); "x <y" thì giữ.
@@ -29,6 +30,14 @@ function between(block, tag) {
 /** → { sections: [{ original, translation, done }] } hoặc { text } (chế độ sạch / trích xuất trang). */
 export function parseLive(raw, stage) {
   const t = raw || '';
+  if (stage === 'translate' && /^\s*(?:```\w*\s*)?<t\s+id\s*=\s*"?\d+"?\s*>/i.test(t)) {
+    const sections = t.split(/<t\s+id\s*=\s*"?\d+"?\s*>/i).slice(1).map((b) => {
+      const parts = b.split(/<\/t>/i);
+      const done = parts.length > 1;
+      return { original: '', translation: (done ? parts.slice(0, -1).join('</t>') : b.replace(/<\/?t?(?:\s[^<>]*)?$/i, '')).trim(), done };
+    }).filter((s) => s.translation);
+    return { sections };
+  }
   // Song ngữ khi <section> đi liền <original> (đúng giao thức), không chỉ vì tài liệu tự có chữ "<section>":
   // chế độ sạch dịch tài liệu HTML có thẻ đó thì vẫn hiện chữ, không ra khung trống.
   if (stage === 'translate' && /<section>\s*<original>/i.test(t)) {

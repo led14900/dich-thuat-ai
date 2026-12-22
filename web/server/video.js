@@ -14,7 +14,7 @@ const { execFile } = require('child_process');
 const { once } = require('events');
 const { Readable } = require('stream');
 const { getDb, tx, jobDir, getSetting, DATA_DIR } = require('./db');
-const { getModel, costMicro } = require('./billing');
+const { getModel, costMicro, reservedMicro } = require('./billing');
 const { LANGUAGES, UserError, MAX_ACTIVE_JOBS } = require('./ingest');
 
 const LANG_SET = new Set(LANGUAGES.map(l => l[0]));
@@ -743,8 +743,10 @@ async function createVideoJob(user, input, opts) {
       const fresh = d.prepare('SELECT balance_micro, is_blocked FROM users WHERE id = ?').get(user.id);
       if (!fresh || fresh.is_blocked) throw new VideoError('Tài khoản đang bị khoá.', 403);
       // Báo giá trước: số dư phải đủ cho ước tính cả video (tiền thật trừ theo từng phần khi phần đó xong).
-      if (fresh.balance_micro < estimate) {
-        throw new VideoError(`Cần khoảng ${fmtCredit(estimate)} credit cho video này, số dư còn ${fmtCredit(fresh.balance_micro)}. Vui lòng nạp thêm.`, 402);
+      const held = reservedMicro(d, user.id);
+      if (fresh.balance_micro - held < estimate) {
+        const holding = held > 0 ? `, trong đó khoảng ${fmtCredit(held)} đang giữ cho việc chờ và đang chạy` : '';
+        throw new VideoError(`Cần khoảng ${fmtCredit(estimate)} credit cho video này, số dư còn ${fmtCredit(fresh.balance_micro)}${holding}. Vui lòng nạp thêm${held > 0 ? ' hoặc đợi xong bớt' : ''}.`, 402);
       }
       const { n } = d.prepare("SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued', 'running')").get(user.id);
       if (n >= MAX_ACTIVE_JOBS) throw tooMany(n);
