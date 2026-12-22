@@ -60,10 +60,12 @@ function checkCampaign() {
         const url = pathToFileURL(path.join(__dirname, 'banner.html'));
         url.searchParams.set('size', size);
         await p.goto(url.href, { waitUntil: 'networkidle' });
-        await p.evaluate(async () => {
+        // Nạp đủ mọi độ đậm: khổ ngang không dùng hết nên trình duyệt không tự tải.
+        await p.evaluate(async (weights) => {
+          await Promise.all(weights.map(w => document.fonts.load(`${w} 30px "Be Vietnam Pro"`)));
           await document.fonts.ready;
           await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
-        });
+        }, WEIGHTS);
 
         // Kiểm tra TRƯỚC khi ghi ảnh.
         const problems = await p.evaluate((weights) => {

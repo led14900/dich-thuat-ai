@@ -9,19 +9,17 @@
   :root { --ink:#0b2545; --accent:#0e9f9a; --accent2:#22c3bd; --mint:#5eead4; --muted:#9fb3cc; }
   * { box-sizing: border-box; margin: 0; }
   body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; background: #000; }
-  .ad { position: relative; overflow: hidden; color: #fff; background: radial-gradient(110% 80% at 50% 45%, #134e6f 0%, var(--ink) 52%, #061630 100%); display: flex; flex-direction: column; }
+  .ad { position: relative; overflow: hidden; color: #fff; background: var(--ink); display: flex; flex-direction: column; }
   .square { width: 1080px; height: 1080px; padding: 64px 64px 56px; }
   .portrait { width: 1080px; height: 1350px; padding: 80px 64px 64px; }
   .landscape { width: 1200px; height: 628px; padding: 44px 48px; display: grid; grid-template-columns: 400px 1fr; gap: 36px; align-items: center; }
 
-  .net { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; }
-  .glow { position: absolute; width: 760px; height: 760px; border-radius: 50%; background: radial-gradient(circle, rgb(34 195 189 / .22), transparent 62%); left: 50%; top: 55%; transform: translate(-50%, -50%); }
 
   .head { position: relative; text-align: center; }
   .kicker { display: inline-flex; align-items: center; gap: 10px; border: 1px solid rgb(94 234 212 / .35); background: rgb(94 234 212 / .08); color: var(--mint); border-radius: 999px; padding: 8px 20px; font-size: 22px; font-weight: 600; }
   .kicker::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 6px rgb(94 234 212 / .18); }
   h1 { margin-top: 20px; font-size: 74px; line-height: 1.05; font-weight: 800; letter-spacing: -1.5px; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--mint), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 em { font-style: normal; color: #2bbfb8; }
   .sub { margin: 16px auto 0; font-size: 27px; line-height: 1.45; color: #c7d4e6; max-width: 900px; }
 
   /* Lưới 3×3: ô giữa là trục Airender, 8 sản phẩm xung quanh, dây nối vẽ bằng SVG phía sau. */
@@ -43,16 +41,12 @@
   .hub { position: relative; display: grid; place-items: center; }
   .hub .ring { position: absolute; width: 250px; height: 250px; border-radius: 50%; border: 2px dashed rgb(94 234 212 / .45); }
   .hub .ring.r2 { width: 300px; height: 300px; border: 1px solid rgb(94 234 212 / .18); }
-  .hub .core { position: relative; width: 196px; height: 196px; border-radius: 50%; background: linear-gradient(135deg, #0e9f9a, #13315c); display: grid; place-items: center; text-align: center; box-shadow: 0 0 0 10px rgb(14 159 154 / .15), 0 0 80px rgb(34 195 189 / .55); }
+  .hub .core { position: relative; width: 196px; height: 196px; border-radius: 50%; background: #0e9f9a; display: grid; place-items: center; text-align: center; box-shadow: 0 0 0 10px rgb(14 159 154 / .15); }
   .hub .core b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -.5px; }
   .hub .core small { display: block; font-size: 16px; color: #d8f3f2; margin-top: 2px; }
   .hub .core svg { width: 42px; height: 42px; margin: 0 auto 6px; display: block; }
 
-  .foot { position: relative; margin-top: 34px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-  .qr { display: flex; align-items: center; gap: 20px; }
-  .qr img { width: 124px; height: 124px; background: #fff; padding: 10px; border-radius: 16px; }
-  .qr p { font-size: 25px; line-height: 1.3; font-weight: 700; }
-  .qr small { display: block; font-size: 32px; color: var(--mint); font-weight: 700; }
+  .foot { position: relative; margin-top: 34px; display: flex; align-items: center; justify-content: center; gap: 24px; }
   .tags { display: flex; gap: 10px; }
   .tag { border: 1px solid rgb(255 255 255 / .22); background: rgb(255 255 255 / .06); border-radius: 999px; padding: 9px 18px; font-size: 21px; font-weight: 600; color: #d8f3f2; }
 
@@ -75,7 +69,6 @@
   .landscape .sub { font-size: 20px; margin: 14px 0 0; }
   .landscape .side { position: relative; display: flex; flex-direction: column; height: 100%; justify-content: center; }
   .landscape .foot { margin-top: 30px; flex-direction: column; align-items: flex-start; gap: 18px; }
-  .landscape .qr img { width: 100px; height: 100px; padding: 8px; } .landscape .qr p { font-size: 19px; } .landscape .qr small { font-size: 24px; }
   .landscape .tags { gap: 8px; } .landscape .tag { font-size: 15px; padding: 6px 12px; }
   .landscape .eco { margin-top: 0; height: 100%; gap: 14px; }
   .landscape .card { padding: 10px 12px; border-radius: 16px; gap: 0; }
@@ -89,14 +82,6 @@
 </head>
 <body>
 <div id="ad" class="ad">
-  <svg class="net" viewBox="0 0 1200 1350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g stroke="#5eead4" stroke-opacity=".16" stroke-width="1.2">
-      <line x1="40" y1="120" x2="260" y2="60"/><line x1="260" y1="60" x2="420" y2="190"/><line x1="900" y1="80" x2="1140" y2="200"/><line x1="1140" y1="200" x2="1060" y2="420"/>
-      <line x1="60" y1="900" x2="200" y2="1180"/><line x1="200" y1="1180" x2="460" y2="1300"/><line x1="1000" y1="1050" x2="1160" y2="1240"/><line x1="760" y1="1290" x2="1000" y2="1050"/>
-    </g>
-    <g fill="#5eead4" fill-opacity=".55"><circle cx="260" cy="60" r="4"/><circle cx="1140" cy="200" r="5"/><circle cx="200" cy="1180" r="4"/><circle cx="1000" cy="1050" r="5"/><circle cx="420" cy="190" r="3"/></g>
-  </svg>
-  <div class="glow"></div>
 
   <div class="side">
     <div class="head">
@@ -105,7 +90,6 @@
       <p class="sub">Website, API và ứng dụng Android: dịch, đọc, viết, xem lịch… cùng một nhóm phát triển.</p>
     </div>
     <div class="foot" id="foot">
-      <div class="qr"><img src="../facebook/qr-dich-airender.svg" alt=""><p>Xem đủ hệ sinh thái tại<small>dich.airender.vn</small></p></div>
       <div class="tags"><span class="tag">Web</span><span class="tag">API</span><span class="tag">Android</span></div>
     </div>
   </div>
@@ -124,7 +108,7 @@ const LINE = {
   spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
 };
 const line = (k) => `<svg class="line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${LINE[k]}"/></svg>`;
-const DICH_AI = `<svg class="full" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0b2545"/><rect x="11" y="10" width="27" height="33" rx="4" fill="#0e9f9a"/><rect x="24" y="20" width="29" height="35" rx="4" fill="#fff"/><rect x="29.5" y="28" width="18" height="3.4" rx="1.7" fill="#0b2545"/><rect x="29.5" y="35" width="18" height="3.4" rx="1.7" fill="#0b2545"/><rect x="29.5" y="42" width="11" height="3.4" rx="1.7" fill="#0e9f9a"/></svg>`;
+const DICH_AI = `<img src="../../web/public/brand/dich-ai-app-icon.svg" alt="">`;
 const CABIN = `<svg class="full" viewBox="0 0 108 108"><defs><linearGradient id="dcg" x1="24" y1="37" x2="70" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="108" height="108" rx="24" fill="#0B1220"/><g transform="translate(54 54) scale(0.82) translate(-54 -54)"><path d="M49,23 H75 A9,9 0 0 1 84,32 V66 L74,59 H49 A9,9 0 0 1 40,50 V32 A9,9 0 0 1 49,23 Z" fill="none" stroke="#60A5FA" stroke-width="4" stroke-linejoin="round"/><path d="M34,37 H60 A10,10 0 0 1 70,47 V67 A10,10 0 0 1 60,77 H36 L24,85 V47 A10,10 0 0 1 34,37 Z" fill="url(#dcg)"/><path d="M37,52 V62 M47,46 V68 M57,50 V64" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/></g></svg>`;
 const img = (f) => `<img src="../../web/public/apps/${f}" alt="">`;
 
@@ -152,7 +136,7 @@ for (const p of P) {
   const el = document.createElement('div');
   if (!p) {
     el.className = 'hub';
-    el.innerHTML = `<span class="ring r2"></span><span class="ring"></span><div class="core"><div>${LINE.spark ? `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="${LINE.spark}"/></svg>` : ''}<b>Airender</b><small>airender.vn</small></div></div>`;
+    el.innerHTML = `<span class="ring r2"></span><span class="ring"></span><div class="core"><div>${LINE.spark ? `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><path d="${LINE.spark}"/></svg>` : ''}<b>Airender</b><small>Hệ sinh thái AI</small></div></div>`;
   } else {
     const [name, plat, cls, desc, icon, dark] = p;
     el.className = 'card' + (dark ? ' dark' : '');

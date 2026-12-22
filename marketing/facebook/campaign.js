@@ -5,7 +5,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = c;
   else window.CAMPAIGN = c;
 })({
-  domain: 'dich.airender.vn',
   // Gói nạp in trên banner: 100 credit = 150.000đ (1.500đ / credit). 1 credit = 1 USD phí AI.
   packCredits: 100,
   vndPerCredit: 1500,

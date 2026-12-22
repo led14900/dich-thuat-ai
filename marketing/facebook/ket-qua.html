@@ -6,23 +6,20 @@
      (word-*.png: trang 1 của file .docx tải về; goc-*.png: trang PDF gốc). render-ket-qua.js chụp ra PNG. -->
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --ink:#0b2545; --mint:#5eead4; --sky:#60a5fa; --violet:#a78bfa; }
+  :root { --ink:#0b2545; --mint:#5eead4; }
   * { box-sizing: border-box; margin: 0; }
   body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; background: #000; }
   .ad { position: relative; overflow: hidden; width: 1080px; height: 1080px; padding: 54px 60px 48px; color: #fff; display: flex; flex-direction: column;
-    background: radial-gradient(80% 60% at 60% 60%, #12456a 0%, #0b2545 50%, #050f22 100%); }
-  .grid { position: absolute; inset: 0; background-image: radial-gradient(rgb(94 234 212 / .14) 1.2px, transparent 1.3px); background-size: 34px 34px;
-    mask-image: radial-gradient(ellipse at 55% 60%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 55% 60%, #000 20%, transparent 75%); }
+    background: var(--ink); }
   .top { position: relative; display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 26px; }
-  .brand img { width: 46px; height: 46px; border-radius: 11px; }
+  .brand img { display: block; height: 52px; width: auto; }
   .real { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; font-size: 18px; font-weight: 700; color: #bbf7d0; background: rgb(34 197 94 / .14); border: 1px solid rgb(74 222 128 / .45); }
   .real::before { content: "✓"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #22c55e; color: #052e16; font-size: 14px; }
   .step { position: relative; margin-top: 28px; display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 600; color: #c7d4e6; }
   .step b { padding: 5px 12px; border-radius: 10px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .16); color: #fff; }
   .step i { font-style: normal; color: var(--mint); font-size: 26px; }
   h1 { position: relative; margin-top: 14px; font-size: 52px; line-height: 1.1; font-weight: 800; letter-spacing: -1px; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--mint), var(--sky) 60%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 em { font-style: normal; color: #2bbfb8; }
 
   .stage { position: relative; flex: 1; margin-top: 26px; }
   .card { position: absolute; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 70px rgb(0 0 0 / .5); }
@@ -36,8 +33,6 @@
   .word .bar .ic { background: #2563eb; }
   .word .page { height: calc(100% - 34px); overflow: hidden; }
   .word .page img { object-fit: cover; object-position: top; }
-  .arrow { position: absolute; left: 150px; top: 238px; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; font-size: 19px; font-weight: 800;
-    background: linear-gradient(135deg, #14b8a6, #2563eb 60%, #7c3aed); box-shadow: 0 10px 30px rgb(37 99 235 / .55); }
   .checks { position: absolute; left: 0; top: 0; width: 300px; list-style: none; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   .checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 20px; font-weight: 700; line-height: 1.3; color: #fff; }
   .checks li::before { content: "✓"; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #fde047; color: #052e16; font-size: 16px; margin-top: 1px; }
@@ -46,21 +41,20 @@
   .note.l::after { left: -5px; top: calc(50% - 6px); } .note.b::after { left: 22px; bottom: -5px; }
 
   .foot { position: relative; margin-top: 26px; display: flex; align-items: center; justify-content: space-between; }
-  .foot .d { font-size: 34px; font-weight: 800; color: var(--mint); }
+  .foot .d { font-size: 22px; font-weight: 600; color: #d8f3f2; }
   .foot .g { font-size: 22px; color: #c7d4e6; } .foot .g b { color: #fbbf24; }
 </style>
 </head>
 <body>
 <div id="ad" class="ad">
-  <div class="grid"></div>
-  <div class="top"><div class="brand"><img src="../../web/public/icon-192.png" alt="">Dịch AI</div><span class="real">Kết quả thật, chưa chỉnh sửa</span></div>
+  <div class="top"><div class="brand"><img src="../../web/public/brand/dich-ai-lockup-ngang-dark.svg" alt="Dịch AI"></div><span class="real">Kết quả thật, chưa chỉnh sửa</span></div>
   <div class="step" id="step"></div>
   <h1 id="title"></h1>
   <div class="stage" id="stage">
     <div class="card src"><div class="bar"><span class="ic">PDF</span><span id="srcName"></span></div><img id="src" alt=""></div>
     <div class="card word"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="ic">W</span><span id="wordName"></span></div><div class="page"><img id="word" alt=""></div></div>
   </div>
-  <div class="foot"><span class="d">dich.airender.vn</span><span class="g">Tài khoản Google mới tặng <b>5 credit</b> dịch thử</span></div>
+  <div class="foot"><span class="d">Tài liệu · Dịch Cabin · Lồng tiếng video</span><span class="g">Tài khoản Google mới tặng <b>5 credit</b> dịch thử</span></div>
 </div>
 <script>
 const SETS = {

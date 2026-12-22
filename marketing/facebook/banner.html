@@ -6,24 +6,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   /* --accent-strong: chữ nhỏ trên nền sáng và nền nút CTA, tương phản ≥ 4,5:1 (--accent chỉ ~3:1). */
-  :root { --ink:#0b2545; --accent:#0e9f9a; --accent-strong:#0b7f7b; --accent2:#22c3bd; --paper:#f7f9fc; --line:#e3e8ef; --muted:#5b6b82; }
+  :root { --ink:#0b2545; --accent:#0e9f9a; --accent-strong:#0b7f7b; --paper:#f7f9fc; --line:#e3e8ef; --muted:#5b6b82; }
   * { box-sizing: border-box; margin: 0; }
   body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; background: #000; }
-  .ad { position: relative; overflow: hidden; color: #fff; background: radial-gradient(120% 90% at 85% 10%, #134e6f 0%, var(--ink) 55%, #071a33 100%); }
+  .ad { position: relative; overflow: hidden; color: #fff; background: var(--ink); }
   .square { width: 1080px; height: 1080px; padding: 72px; }
   .portrait { width: 1080px; height: 1350px; padding: 80px 72px; }
   .landscape { width: 1200px; height: 628px; padding: 48px 56px; display: grid; grid-template-columns: 1fr 520px; gap: 40px; align-items: center; }
 
-  /* Mạng nút AI phía sau */
-  .net { position: absolute; inset: 0; opacity: .55; }
-  .glow { position: absolute; width: 640px; height: 640px; border-radius: 50%; background: radial-gradient(circle, rgb(34 195 189 / .28), transparent 65%); right: -200px; top: -220px; }
 
-  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 30px; position: relative; }
-  .brand img { width: 52px; height: 52px; border-radius: 12px; }
+  .brand { position: relative; } .brand img { display: block; height: 58px; width: auto; }
   .chips { display: flex; gap: 10px; margin-top: 34px; position: relative; flex-wrap: wrap; }
   .chip { border: 1px solid rgb(255 255 255 / .22); background: rgb(255 255 255 / .06); border-radius: 999px; padding: 8px 18px; font-size: 22px; font-weight: 500; color: #d8f3f2; }
   h1 { position: relative; margin-top: 26px; font-size: 76px; line-height: 1.08; font-weight: 800; letter-spacing: -1.5px; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, #5eead4, var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 em { font-style: normal; color: #2bbfb8; }
   .sub { position: relative; margin-top: 22px; font-size: 30px; line-height: 1.45; color: #c7d4e6; max-width: 900px; }
 
   /* Khung tài liệu song ngữ */
@@ -52,10 +48,10 @@
   .free { font-size: 24px; line-height: 1.4; color: #c7d4e6; }
   .free b { color: #fff; }
   .cta { position: absolute; left: 72px; right: 72px; bottom: 64px; display: flex; align-items: center; justify-content: space-between; }
-  .btn { background: var(--accent-strong); color: #fff; font-weight: 700; font-size: 28px; padding: 18px 34px; border-radius: 14px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
+  .btn { background: var(--accent-strong); color: #fff; font-weight: 700; font-size: 28px; padding: 18px 34px; border-radius: 14px; }
 
   /* Ngang: chữ bên trái, tài liệu bên phải, gọn hơn */
-  .landscape .brand { font-size: 24px; } .landscape .brand img { width: 42px; height: 42px; }
+  .landscape .brand img { height: 46px; }
   .landscape h1 { font-size: 50px; margin-top: 18px; letter-spacing: -1px; }
   .landscape .sub { font-size: 21px; margin-top: 14px; }
   .landscape .chips { margin-top: 18px; } .landscape .chip { font-size: 16px; padding: 6px 14px; }
@@ -78,26 +74,15 @@
   .landscape .chip.long, .landscape .mode { display: none; }
   .doc .bar em { font-style: normal; } .doc .bar span, .doc .bar b { white-space: nowrap; }
   .portrait .offer { margin-top: 40px; }
-  /* Mã QR dẫn tới dich.airender.vn */
-  .qr { position: relative; display: flex; align-items: center; gap: 22px; }
-  .qr img { width: 150px; height: 150px; background: #fff; padding: 12px; border-radius: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
-  .qr p { font-size: 30px; line-height: 1.3; }
-  .qr b { display: block; font-weight: 700; color: #fff; }
-  .qr small { display: block; font-size: 22px; color: #5eead4; font-weight: 600; margin-top: 4px; }
-  .cta { align-items: flex-end; }
-  .square .qr img { width: 128px; height: 128px; padding: 10px; } .square .qr p { font-size: 27px; }
+  /* Ba công cụ ở chân ảnh vuông/dọc. Không in địa chỉ web hay mã QR: link đặt ở bài đăng. */
+  .tools { font-size: 27px; font-weight: 600; color: #d8f3f2; }
   .square .cta { bottom: 44px; }
   .square .doc { margin-top: 26px; } .square .math { margin-top: 8px; }
   .square h1 { font-size: 64px; } .square .sub { font-size: 25px; }
-  /* Điện thoại hiện ảnh vuông/dọc rộng ~360px (co ~3 lần): tên miền phải đủ to để đọc và gõ lại. */
-  .qr small { font-size: 34px; font-weight: 700; margin-top: 2px; }
-  .square .qr small { font-size: 32px; }
 
   /* Ngang (1200×628, chia sẻ link): trên điện thoại ảnh chỉ còn ~360px bề ngang (co ~3,3 lần), chữ dưới ~40px
-     không đọc được. Chỉ giữ chữ lớn: tiêu đề, giá, quà tặng, tên miền; bỏ dòng mô tả, nhãn, bảng và mã QR
-     (người xem trên điện thoại không quét được màn hình của chính họ, bài chia sẻ link đã có nút bấm). */
+     không đọc được. Chỉ giữ chữ lớn: tiêu đề, giá, quà tặng; bỏ dòng mô tả, nhãn, bảng (bài chia sẻ link đã có nút bấm). */
   .landscape { grid-template-columns: 1fr 440px; gap: 32px; padding: 44px 52px; }
-  .landscape .brand { font-size: 30px; } .landscape .brand img { width: 48px; height: 48px; }
   .landscape h1 { font-size: 50px; margin-top: 16px; }
   .landscape .sub, .landscape .chips, .landscape .col table, .landscape .tag, .landscape .doc .bar b { display: none; }
   .landscape .offer { margin-top: 24px; gap: 14px; align-items: stretch; }
@@ -106,30 +91,13 @@
   .landscape .col { padding: 18px 20px 20px; font-size: 22px; line-height: 1.4; } .landscape .col h3 { font-size: 26px; margin-top: 0; }
   .landscape .math { font-size: 30px; }
   .landscape .doc .bar { font-size: 18px; }
-  .site { display: none; }
-  .landscape .site { display: inline-block; position: relative; margin-top: 26px; padding: 10px 22px; border-radius: 14px;
-    background: var(--accent-strong); font-size: 40px; font-weight: 800; letter-spacing: -.5px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
 </style>
 </head>
 <body>
 <div id="ad" class="ad">
-  <div class="glow"></div>
-  <svg class="net" viewBox="0 0 1200 1350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g stroke="#5eead4" stroke-opacity=".18" stroke-width="1.2">
-      <line x1="60" y1="120" x2="260" y2="60"/><line x1="260" y1="60" x2="420" y2="170"/><line x1="420" y1="170" x2="640" y2="90"/>
-      <line x1="640" y1="90" x2="860" y2="200"/><line x1="860" y1="200" x2="1100" y2="110"/><line x1="1100" y1="110" x2="1160" y2="320"/>
-      <line x1="860" y1="200" x2="980" y2="420"/><line x1="980" y1="420" x2="1160" y2="320"/><line x1="980" y1="420" x2="1120" y2="640"/>
-      <line x1="60" y1="1180" x2="240" y2="1290"/><line x1="240" y1="1290" x2="480" y2="1220"/><line x1="1000" y1="1250" x2="1160" y2="1120"/>
-    </g>
-    <g fill="#5eead4">
-      <circle cx="260" cy="60" r="4" fill-opacity=".5"/><circle cx="640" cy="90" r="5" fill-opacity=".7"/><circle cx="860" cy="200" r="4" fill-opacity=".5"/>
-      <circle cx="1100" cy="110" r="6" fill-opacity=".8"/><circle cx="980" cy="420" r="5" fill-opacity=".6"/><circle cx="1160" cy="320" r="3" fill-opacity=".5"/>
-      <circle cx="1120" cy="640" r="4" fill-opacity=".5"/><circle cx="240" cy="1290" r="4" fill-opacity=".5"/><circle cx="1160" cy="1120" r="5" fill-opacity=".6"/>
-    </g>
-  </svg>
 
   <div class="text">
-    <div class="brand"><img src="../../web/public/icon-192.png" alt="">Dịch AI</div>
+    <div class="brand"><img src="../../web/public/brand/dich-ai-lockup-ngang-dark.svg" alt="Dịch AI"></div>
     <h1>Dịch tài liệu bằng AI,<br><em>giữ nguyên định dạng.</em></h1>
     <p class="sub">PDF, Word, ảnh chụp, bản scan. Giữ bảng, tiêu đề và công thức toán theo cấu trúc bản gốc.</p>
     <div class="chips"><span class="chip" data-c="languages">18 ngôn ngữ</span><span class="chip">Song ngữ 2 cột</span><span class="chip">Công thức LaTeX</span><span class="chip long">Chỉ trả phần đã dịch</span></div>
@@ -138,8 +106,6 @@
       <div class="price"><small data-c="pack">Nạp 100 credit (100 USD phí AI)</small><strong data-c="price">150.000đ</strong></div>
       <p class="free">Tài khoản Google mới<br>nhận <b data-c="bonus">5 credit</b> dịch thử.</p>
     </div>
-    <div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small data-c="domain">dich.airender.vn</small></p></div>
-    <p class="site" data-c="domain">dich.airender.vn</p>
   </div>
 
   <div class="doc">
@@ -163,7 +129,7 @@
     </div>
   </div>
 
-  <div class="cta"><div class="qr"><img src="qr-dich-airender.svg" alt=""><p><b>Quét QR để truy cập</b><small data-c="domain">dich.airender.vn</small></p></div><span class="btn">Dịch thử miễn phí →</span></div>
+  <div class="cta"><p class="tools">Tài liệu · Dịch Cabin · Lồng tiếng video</p><span class="btn">Dịch thử miễn phí →</span></div>
 </div>
 <script src="campaign.js"></script>
 <script>
@@ -175,7 +141,6 @@
       pack: `Nạp ${c.packCredits} credit (${c.packCredits} USD phí AI)`,
       price: `${(c.packCredits * c.vndPerCredit).toLocaleString('vi-VN')}đ`,
       bonus: `${c.signupBonus} credit`,
-      domain: c.domain,
     };
     for (const el of document.querySelectorAll('[data-c]')) el.textContent = text[el.dataset.c];
   }
@@ -184,11 +149,8 @@
   const size = ['square', 'portrait', 'landscape'].includes(req) ? req : 'square';
   const ad = document.getElementById('ad');
   ad.classList.add(size);
-  // Ngang: không có thanh CTA dưới đáy và không có mã QR, tên miền to nằm trong cột chữ (.site).
-  // Vuông/dọc: mã QR + tên miền ở thanh CTA dưới đáy.
-  document.querySelector('.text .qr').remove();
+  // Ngang: không có thanh CTA dưới đáy (bài chia sẻ link đã có nút bấm).
   if (size === 'landscape') document.querySelector('.cta').remove();
-  else document.querySelector('.site').remove();
 </script>
 </body>
 </html>

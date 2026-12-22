@@ -10,24 +10,21 @@
   * { box-sizing: border-box; margin: 0; }
   body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; background: #000; }
   .ad { position: relative; overflow: hidden; color: #fff; display: flex; flex-direction: column;
-    background: radial-gradient(70% 55% at 50% 52%, #12456a 0%, #0b2545 45%, #050f22 100%); }
+    background: var(--ink); }
   .square { width: 1080px; height: 1080px; padding: 56px 60px 50px; }
   .portrait { width: 1080px; height: 1350px; padding: 72px 64px 60px; }
   .landscape { width: 1200px; height: 628px; padding: 40px 48px; display: grid; grid-template-columns: 560px 1fr; gap: 20px; }
 
   /* Lưới điểm + đường mạch mờ toàn khung */
-  .grid { position: absolute; inset: 0; background-image: radial-gradient(rgb(94 234 212 / .16) 1.2px, transparent 1.3px); background-size: 34px 34px;
-    -webkit-mask-image: radial-gradient(ellipse at 50% 55%, #000 25%, transparent 75%); mask-image: radial-gradient(ellipse at 50% 55%, #000 25%, transparent 75%); }
 
   .top { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 30px; }
-  .brand img { width: 52px; height: 52px; border-radius: 12px; }
+  .brand img { display: block; height: 56px; width: auto; }
   .home { display: inline-flex; align-items: center; gap: 10px; padding: 9px 18px; border-radius: 999px; font-size: 20px; font-weight: 600;
     color: #fde68a; background: rgb(251 191 36 / .12); border: 1px solid rgb(251 191 36 / .4); }
   .home::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 6px rgb(251 191 36 / .2); }
 
   h1 { position: relative; margin-top: 26px; font-size: 70px; line-height: 1.06; font-weight: 800; letter-spacing: -1.5px; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--mint), var(--sky) 55%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 em { font-style: normal; color: #2bbfb8; }
   .sub { position: relative; margin-top: 14px; font-size: 26px; line-height: 1.45; color: #c7d4e6; }
   .sub b { color: #fff; }
 
@@ -35,11 +32,11 @@
   .viz { position: relative; flex: 1; min-height: 0; margin: 10px -20px 0; }
   .viz svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 190px; height: 190px; display: grid; place-items: center; }
-  .core .halo { position: absolute; inset: -70px; border-radius: 50%; background: radial-gradient(circle, rgb(94 234 212 / .38), rgb(96 165 250 / .12) 45%, transparent 70%); }
+  .core .halo { position: absolute; inset: -70px; border-radius: 50%; background: radial-gradient(circle, rgb(94 234 212 / .38), transparent 70%); }
   .core .ring { position: absolute; border-radius: 50%; border: 2px dashed rgb(94 234 212 / .45); inset: -28px; }
-  .core .ring.r2 { inset: -54px; border: 1px solid rgb(167 139 250 / .28); }
+  .core .ring.r2 { inset: -54px; border: 1px solid rgb(94 234 212 / .25); }
   .chip { position: relative; width: 150px; height: 150px; border-radius: 34px; display: grid; place-items: center;
-    background: linear-gradient(145deg, #14b8a6, #2563eb 60%, #7c3aed); box-shadow: 0 0 0 8px rgb(255 255 255 / .06), 0 20px 60px rgb(37 99 235 / .55), inset 0 2px 0 rgb(255 255 255 / .35); }
+    background: #0e9f9a; box-shadow: 0 0 0 8px rgb(255 255 255 / .06); }
   .chip::before, .chip::after { content: ""; position: absolute; left: -16px; right: -16px; top: 30px; bottom: 30px;
     background: repeating-linear-gradient(180deg, rgb(94 234 212 / .9) 0 6px, transparent 6px 20px); -webkit-mask: linear-gradient(90deg, #000 16px, transparent 16px calc(100% - 16px), #000 0); mask: linear-gradient(90deg, #000 16px, transparent 16px calc(100% - 16px), #000 0); }
   .chip::after { transform: rotate(90deg); }
@@ -57,13 +54,9 @@
   .gift { display: flex; flex-direction: column; gap: 10px; }
   .tags { display: flex; gap: 8px; flex-wrap: wrap; }
   .tag { border: 1px solid rgb(255 255 255 / .22); background: rgb(255 255 255 / .06); border-radius: 999px; padding: 6px 14px; font-size: 19px; font-weight: 600; color: #d8f3f2; }
-  .tag.m { color: #c4b5fd; border-color: rgb(167 139 250 / .45); background: rgb(167 139 250 / .1); }
+  .tag.m { color: #fff; }
   .bonus { font-size: 27px; line-height: 1.3; color: #c7d4e6; }
   .bonus b { color: #fbbf24; font-weight: 800; }
-  .qr { display: flex; align-items: center; gap: 18px; flex: none; }
-  .qr img { width: 124px; height: 124px; background: #fff; padding: 10px; border-radius: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
-  .qr p { font-size: 22px; font-weight: 700; line-height: 1.25; }
-  .qr small { display: block; font-size: 32px; color: var(--mint); font-weight: 800; }
 
   /* Dọc */
   .portrait h1 { font-size: 78px; margin-top: 34px; } .portrait .sub { font-size: 29px; }
@@ -71,32 +64,29 @@
   .portrait .foot { margin-top: 20px; }
   .portrait .core { width: 220px; height: 220px; } .portrait .chip { width: 176px; height: 176px; border-radius: 40px; } .portrait .chip span { font-size: 76px; }
 
-  /* Ngang (chia sẻ link): chữ to bên trái, hình bên phải, bỏ QR (điện thoại không quét được màn hình của chính nó) */
+  /* Ngang (chia sẻ link): chữ to bên trái, hình bên phải */
   .landscape .left { position: relative; display: flex; flex-direction: column; justify-content: center; }
-  .landscape .brand { font-size: 26px; } .landscape .brand img { width: 44px; height: 44px; }
+  .landscape .brand img { height: 46px; }
   .landscape .home { font-size: 16px; padding: 6px 14px; align-self: flex-start; margin-top: 18px; }
   .landscape h1 { font-size: 50px; margin-top: 16px; letter-spacing: -1px; }
   .landscape .sub { font-size: 21px; }
   .landscape .foot { margin-top: 20px; flex-direction: column; align-items: flex-start; gap: 14px; }
   .landscape .bonus { font-size: 24px; }
   .landscape .tag { font-size: 15px; padding: 5px 12px; }
-  .landscape .site { display: inline-block; padding: 8px 20px; border-radius: 14px; background: #0b7f7b; font-size: 36px; font-weight: 800; letter-spacing: -.5px; box-shadow: 0 10px 30px rgb(14 159 154 / .45); }
   .landscape .viz { margin: 0; }
   .landscape .core { width: 150px; height: 150px; } .landscape .chip { width: 120px; height: 120px; border-radius: 28px; } .landscape .chip span { font-size: 50px; } .landscape .chip small { font-size: 11px; bottom: 12px; }
   .landscape .core .ring { inset: -20px; } .landscape .core .ring.r2 { inset: -40px; }
   .landscape .bub { font-size: 20px; padding: 8px 14px; } .landscape .bub i { font-size: 11px; }
   .landscape .bub.far { font-size: 17px; } .landscape .bub.out { font-size: 24px; padding: 10px 18px; }
-  .site { display: none; }
   /* Dọc/ngang: ngắt dòng trước "cho anh em" để không còn chữ "em." đứng một mình */
   .portrait .br, .landscape .br { display: block; height: 0; }
 </style>
 </head>
 <body>
 <div id="ad" class="ad">
-  <div class="grid"></div>
   <div class="left" id="left">
     <div class="top">
-      <div class="brand"><img src="../../web/public/icon-192.png" alt="">Dịch AI</div>
+      <div class="brand"><img src="../../web/public/brand/dich-ai-lockup-ngang-dark.svg" alt="Dịch AI"></div>
       <span class="home">Chạy trên máy tính tại nhà</span>
     </div>
     <h1>Dịch tài liệu bằng AI,<br><em>chia sẻ cho anh em.</em></h1>
@@ -106,8 +96,6 @@
         <div class="tags"><span class="tag" data-c="languages">18 ngôn ngữ</span><span class="tag">Song ngữ 2 cột</span><span class="tag m">GPT</span><span class="tag m">Gemini</span></div>
         <p class="bonus">Tài khoản Google mới tặng <b data-c="bonus">5 credit</b> dịch thử</p>
       </div>
-      <div class="qr"><img src="qr-dich-airender.svg" alt=""><p>Vào thử tốc độ nhé<small data-c="domain">dich.airender.vn</small></p></div>
-      <p class="site" data-c="domain">dich.airender.vn</p>
     </div>
   </div>
 
@@ -120,7 +108,7 @@
 <script>
   const c = window.CAMPAIGN;
   if (c) {
-    const text = { languages: `${c.languages} ngôn ngữ`, bonus: `${c.signupBonus} credit`, domain: c.domain };
+    const text = { languages: `${c.languages} ngôn ngữ`, bonus: `${c.signupBonus} credit` };
     for (const el of document.querySelectorAll('[data-c]')) el.textContent = text[el.dataset.c];
   }
   const req = new URLSearchParams(location.search).get('size');
@@ -129,11 +117,9 @@
   ad.classList.add(size);
 
   if (size === 'landscape') {
-    document.querySelector('.qr').remove();
     // Nhãn "tại nhà" xuống dưới tên thương hiệu cho gọn cột chữ
     document.querySelector('.top').after(document.querySelector('.home'));
   } else {
-    document.querySelector('.site').remove();
     // Vuông/dọc: hình minh hoạ nằm giữa tiêu đề và chân banner
     const left = document.getElementById('left');
     ad.appendChild(document.getElementById('viz'));

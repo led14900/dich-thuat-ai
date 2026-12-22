@@ -6,9 +6,9 @@
 |---|---|
 | `banner-portrait-2160x2700.png` | Bài đăng trên trang/nhóm, quảng cáo bảng tin. Chiếm nhiều màn hình điện thoại nhất. |
 | `banner-square-2160x2160.png` | Bài đăng, quảng cáo băng chuyền, Instagram. |
-| `banner-landscape-2400x1256.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. Khổ này chỉ có chữ lớn (tiêu đề, giá, quà, tên miền) và không có mã QR, vì trên điện thoại ảnh chỉ còn ~360px bề ngang. |
+| `banner-landscape-2400x1256.png` | Bài chia sẻ link, quảng cáo dạng link, ảnh bìa sự kiện. Khổ này chỉ có chữ lớn (tiêu đề, giá, quà), vì trên điện thoại ảnh chỉ còn ~360px bề ngang. |
 
-Mã QR trên banner vuông/dọc dẫn tới https://dich.airender.vn (đã quét thử). Người xem trên điện thoại không quét được màn hình của chính họ, nên tên miền in to cạnh mã QR và bài đăng vẫn cần có link.
+Ảnh không in địa chỉ web và mã QR vì địa chỉ còn có thể đổi. Trước khi đăng, thay `[link]` trong bài bằng địa chỉ đang dùng; ảnh dẫn khách bằng link trong bài, bình luận ghim hoặc nút của trang.
 
 Các con số (nạp 1.500đ/credit tức 100 credit = 150.000đ, 1 credit = 1 USD phí AI, tặng 5 credit cho tài khoản mới, 18 ngôn ngữ) nằm ở một chỗ: `campaign.js`. Banner đọc số từ file này; `render.js` đối chiếu nó với bài đăng này và với cài đặt mặc định của web (`web/server/db.js`, `web/server/ingest.js`) rồi mới xuất ảnh, lệch chỗ nào thì dừng và báo chỗ đó. Đổi giá trong trang quản trị thì sửa `campaign.js` và bài đăng, chạy lại `render.js`.
 
@@ -36,7 +36,7 @@ Chỉ trả cho phần đã dịch xong (theo token thực tế), không thuê b
 
 File gốc bị xoá khỏi máy chủ ngay khi dịch xong. Bản dịch chuyển về lưu trong trình duyệt bạn đang dùng rồi xoá khỏi máy chủ (chậm nhất sau 24 giờ nếu chưa mở lại). Bản lưu trên trình duyệt không tự sang máy khác, nên tải file Word / Markdown về nếu cần giữ lâu.
 
-👉 Dịch thử: https://dich.airender.vn
+👉 Dịch thử: [link]
 
 ---
 
@@ -48,7 +48,7 @@ Dịch PDF, Word, ảnh scan sang tiếng Việt mà vẫn giữ bảng và côn
 Nhận file Word, có bản song ngữ 2 cột để đối chiếu.
 
 Tài khoản Google mới nhận 5 credit dịch thử. Nạp 100 credit chỉ 150k.
-👉 https://dich.airender.vn
+👉 [link]
 
 ---
 
@@ -63,7 +63,7 @@ Dịch AI đọc công thức thành LaTeX, chỉ dịch phần chữ, giữ ngu
 Chọn song ngữ 2 cột để đọc bản gốc và bản dịch cạnh nhau. Bài giảng chụp bằng điện thoại cũng dịch được.
 
 Tài khoản Google đăng ký lần đầu được tặng 5 credit dịch thử.
-👉 https://dich.airender.vn
+👉 [link]
 
 ---
 
@@ -76,7 +76,7 @@ Tải file lên Dịch AI, chọn chuyên ngành (pháp lý, tài chính, logist
 Chỉ trả cho phần đã dịch xong. Nạp 100 credit chỉ 150.000đ.
 Tài liệu không bị giữ trên máy chủ: file gốc xoá ngay khi dịch xong.
 
-👉 https://dich.airender.vn
+👉 [link]
 
 ---
 
@@ -106,7 +106,7 @@ Tài liệu công ty thì yên tâm: file gốc xoá khỏi máy chủ ngay khi 
 App mới ra nên chắc chắn còn chỗ chưa ổn. Mời anh em vào dùng thử, góp ý thẳng tay giúp mình: chỗ nào dịch chưa chuẩn, chỗ nào khó dùng, cần thêm tính năng gì cứ bình luận ngay dưới bài này 👇
 
 Trên điện thoại đã mở trang dùng được luôn, thêm ra màn hình chính như một app. Nếu mọi người thấy okie, mình sẽ làm thêm nhiều thứ hay ho nữa. Dùng thấy được thì ủng hộ mình bằng cách giới thiệu đồng nghiệp nhé 🙏
-👉 https://dich.airender.vn
+👉 [link]
 
 **Bản ngắn cho Meta Ads** (văn bản chính):
 > Dư token Gemini, GPT nên mình làm app dịch tài liệu giá gốc. PDF, Word, ảnh scan ra file Word giữ bảng. Tặng 5 credit.
@@ -149,17 +149,17 @@ Riêng tư: file gốc xoá khỏi máy chủ ngay khi dịch xong, bản dịch
 
 Vì chạy trên máy nhà nên có lúc mạng nhà mình chập chờn hoặc nhiều người dịch cùng lúc sẽ chậm hơn. Anh em vào thử rồi bình luận giúp mình: mở trang nhanh hay chậm, dịch mất bao lâu, đang dùng mạng gì (Viettel, VNPT, FPT, 4G...). Có lỗi hay cần thêm tính năng gì cứ góp ý thẳng tay nhé 👇
 
-👉 https://dich.airender.vn
+👉 [link]
 
 **Bản ngắn (đăng nhóm):**
 
 Dư token GPT và Gemini, mình build web dịch tài liệu AI chia sẻ anh em. Web chạy trên máy tính tại nhà mình, anh em vào thử xem tốc độ thế nào nhé!
 PDF, Word, ảnh scan ra file Word giữ nguyên bảng, công thức. 18 ngôn ngữ. Tài khoản Google mới tặng 5 credit dịch thử.
-👉 https://dich.airender.vn
+👉 [link]
 
 **Bình luận ghim:**
 
-Link: https://dich.airender.vn
+Link: [link]
 Anh em báo giúp mình tốc độ mở trang và thời gian dịch, kèm nhà mạng đang dùng. Gặp lỗi cứ chụp màn hình bình luận ở đây, mình xem ngay.
 
 **Văn bản chính cho Meta Ads** (dưới 125 ký tự):
@@ -187,11 +187,11 @@ Anh em báo giúp mình tốc độ mở trang và thời gian dịch, kèm nhà
 - Dịch PDF sang Word trong vài phút
 - Tặng 5 credit dịch thử miễn phí
 
-**Mô tả:** dich.airender.vn · Chỉ trả phần đã dịch, không thuê bao
+**Mô tả:** Chỉ trả phần đã dịch, không thuê bao
 
 **Nút kêu gọi hành động:** Đăng ký (Sign up) hoặc Tìm hiểu thêm (Learn more)
 
-**Link đích:** https://dich.airender.vn
+**Link đích:** [link]
 
 **Gợi ý nhắm đối tượng:** 20–45 tuổi; sở thích: dịch thuật, xuất nhập khẩu, nghiên cứu khoa học, du học, giảng dạy, Microsoft Word, tiếng Trung, tiếng Nhật, tiếng Hàn.
 
@@ -199,7 +199,7 @@ Anh em báo giúp mình tốc độ mở trang và thời gian dịch, kèm nhà
 
 ## Bình luận ghim (đặt ngay dưới bài)
 
-Link dịch thử: https://dich.airender.vn
+Link dịch thử: [link]
 Tài khoản Google mới được tặng 5 credit, ước tính đủ khoảng hai nghìn trang với model rẻ nhất. Ai gặp lỗi khi dịch cứ bình luận ở đây, mình xem ngay.
 
 ---
