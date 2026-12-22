@@ -1,4 +1,5 @@
 'use client';
+import LEGAL from '@/server/legal';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BrandLockup, BrandSymbol } from './BrandLogo';
@@ -40,7 +41,9 @@ export default function SiteFooter() {
           <p className="mb-1 font-semibold text-ink">Thông tin</p>
           <Link href="/#bang-gia">Bảng giá</Link>
           <Link href="/#hoi-dap">Câu hỏi thường gặp</Link>
-          <Link href="/dich-cabin/chinh-sach-quyen-rieng-tu">Quyền riêng tư Dịch Cabin</Link>
+          {LEGAL.published && <Link href="/dieu-khoan">Điều khoản sử dụng</Link>}
+          {LEGAL.published && <Link href="/quyen-rieng-tu">Quyền riêng tư</Link>}
+          <Link href="/dich-cabin/chinh-sach-quyen-rieng-tu">Quyền riêng tư app Dịch Cabin</Link>
         </nav>
       </div>
       <p className="border-t border-line px-4 py-4 text-center text-xs text-muted">© {new Date().getFullYear()} {BRAND}</p>

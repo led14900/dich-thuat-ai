@@ -26,7 +26,7 @@ export function GET() {
 - [Trang chủ, bảng giá, câu hỏi thường gặp](${SITE}/)
 - [Dịch tài liệu PDF, Word, ảnh scan](${SITE}/dich-tai-lieu)
 - [Lồng tiếng video YouTube](${SITE}/long-tieng-video)
-- [Dịch Cabin cho Android](${SITE}/dich-cabin)
+- [Dịch Cabin: phiên dịch trực tiếp trên web, có app Android](${SITE}/dich-cabin)
 - [Đăng nhập](${SITE}/login)
 `;
   return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
