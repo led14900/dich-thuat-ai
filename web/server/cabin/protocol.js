@@ -100,7 +100,7 @@ const CABIN_ERRORS = {
 };
 
 /** Lý do kết thúc ghi vào ended.reason và bảng cabin_sessions.end_reason. */
-// server_restart: phiên còn mở khi máy chủ khởi động lại (closeOrphans), không biết thời lượng thật.
+// server_restart: phiên còn mở khi máy chủ khởi động lại (closeOrphans), thời lượng tính theo mốc ghi gần nhất.
 const CABIN_END_REASONS = ['user', 'disconnect', 'server_restart', ...Object.values(CABIN_ERRORS)];
 
 module.exports = {

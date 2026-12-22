@@ -30,8 +30,8 @@ const LONG_WAIT_MS = 10 * 60_000; // chờ quá lâu: nhắc cách xử lý thay
 /**
  * Nạp credit: chọn số tiền → hiện VietQR → tự cập nhật khi SePay báo đã nhận tiền.
  * Mỗi mã QR có một mã yêu cầu ở máy chủ (chốt tỷ giá). Chỉ báo "đã nhận tiền" khi đúng giao dịch của mã này
- * được cộng (khớp số tiền, về sau lúc tạo mã); khoản nạp khác về trong lúc chờ (QR cũ, số tiền khác)
- * thì báo riêng, không đóng QR — mã chuyển khoản cố định theo tài khoản nên không suy được khoản nào của QR nào.
+ * được cộng (khớp mã ngắn trong nội dung, hoặc khớp số tiền khi nội dung không có mã ngắn); khoản nạp khác về
+ * trong lúc chờ (QR cũ, số tiền khác) thì báo riêng, không đóng QR.
  */
 export default function Topup({ onPaid, email }) {
   const [info, setInfo] = useState(null);
@@ -115,7 +115,7 @@ export default function Topup({ onPaid, email }) {
     if (busy) return;
     setErr(''); setPaid(null); setOther(0); setBusy(true);
     try {
-      const rq = await fetch(`/api/topup?amount=${amount}`, { cache: 'no-store' });
+      const rq = await fetch('/api/topup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }) });
       const d = await rq.json().catch(() => ({}));
       if (!rq.ok) throw new Error(d.error || 'Không tạo được mã QR.');
       if (!d.request_id) throw new Error('Không tạo được mã QR, vui lòng thử lại.');

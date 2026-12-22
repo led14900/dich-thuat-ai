@@ -21,7 +21,6 @@ export default function MobileNavLinks({ name, email, balance, isAdmin }) {
   const cls = (on) => `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium transition-colors ${on ? 'text-accent-dark' : 'text-muted'}`;
   return (
     <>
-      <div className="safe-bottom box-content h-16 md:hidden" aria-hidden="true" />
       {open && <div className="fixed inset-0 z-30 bg-ink/30 md:hidden" aria-hidden="true" />}
       {open && (
         <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Tài khoản"

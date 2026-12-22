@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { handler, requireAdmin, json } from '@/server/session';
 import { pageArgs } from '@/server/paging';
 import { cabinSettings, updateSettings } from '@/server/cabin/settings';
@@ -28,5 +29,7 @@ export const PUT = handler(async req => {
   await requireAdmin();
   const body = await req.json().catch(() => null);
   const error = await updateSettings(body?.settings ?? body);
-  return error ? json({ error }, 400) : json({ ok: true, settings: cabinSettings() });
+  if (error) return json({ error }, 400);
+  revalidatePath('/', 'layout');
+  return json({ ok: true, settings: cabinSettings() });
 });

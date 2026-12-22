@@ -22,8 +22,9 @@ function authHeaders() {
 }
 
 async function fetchModels(url) {
+  // Không đặt cache 'no-store': trang /dich-cabin dựng sẵn cũng hỏi giá, Next sẽ báo lỗi khi làm mới trang.
   const response = await fetch(`${url.replace(/^ws/, 'http')}/models`, {
-    headers: authHeaders(), signal: AbortSignal.timeout(8000), cache: 'no-store', redirect: 'error',
+    headers: authHeaders(), signal: AbortSignal.timeout(8000), redirect: 'error',
   });
   if (!response.ok) throw new Error('Không lấy được giá Live');
   const body = await response.json();

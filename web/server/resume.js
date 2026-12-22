@@ -39,7 +39,7 @@ function resumeJob(jobId) {
     const failedFixed = d.prepare("SELECT COUNT(*) AS n FROM job_units WHERE job_id = ? AND status = 'pending'").get(jobId).n;
     d.prepare(
       `UPDATE jobs SET status = 'queued', cancel_requested = 0, error = NULL, finished_at = NULL,
-         units_done = units_total - ? WHERE id = ?`
+         queued_at = datetime('now'), units_done = units_total - ?, units_failed = 0 WHERE id = ?`
     ).run(failedFixed, jobId);
     return null;
   });

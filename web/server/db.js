@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   input_price_per_m  REAL NOT NULL,
   output_price_per_m REAL NOT NULL,
   units_total      INTEGER NOT NULL DEFAULT 0,
-  units_done       INTEGER NOT NULL DEFAULT 0,
+  units_done       INTEGER NOT NULL DEFAULT 0,   -- phần dịch XONG, không gồm phần lỗi
+  units_failed     INTEGER NOT NULL DEFAULT 0,
   input_tokens     INTEGER NOT NULL DEFAULT 0,
   output_tokens    INTEGER NOT NULL DEFAULT 0,
   cost_micro       INTEGER NOT NULL DEFAULT 0,
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   error            TEXT,
   cancel_requested INTEGER NOT NULL DEFAULT 0,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  queued_at        TEXT,   -- lúc vào hàng đợi (tạo mới hoặc Dịch tiếp): worker nhận việc theo mốc này
   started_at       TEXT,
   finished_at      TEXT
 );
@@ -137,7 +139,7 @@ const DEFAULT_SETTINGS = {
   signup_bonus_micro: String(Math.round(5 * MICRO)),
   // Giá nạp khuyến mại: 1 credit (= 1 USD dùng dịch) = 1.500đ → 100 credit = 150.000đ.
   vnd_per_credit: '1500',
-  // Giá USD thị trường, chỉ để banner khuyến mại hiện giá gốc gạch ngang.
+  // Giá USD thị trường, chỉ để quyết định banner khuyến mại có hiện không.
   market_vnd_per_usd: '26000',
   max_upload_mb: '50',
   max_pdf_pages: '500',
@@ -260,6 +262,22 @@ function migrate(db) {
   // Mã yêu cầu do form dịch tạo cho mỗi lần gửi: mất phản hồi rồi gửi lại cùng mã thì trả job đã tạo, không tạo job thứ hai.
   if (!jobCols.includes('request_id')) db.exec('ALTER TABLE jobs ADD COLUMN request_id TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS jobs_user_request ON jobs(user_id, request_id) WHERE request_id IS NOT NULL');
+  // Xếp hàng theo lúc vào hàng, không theo số job: bấm Dịch tiếp một job cũ thì xếp sau việc đã chờ trước đó.
+  if (!jobCols.includes('queued_at')) {
+    db.exec('ALTER TABLE jobs ADD COLUMN queued_at TEXT');
+    db.exec('UPDATE jobs SET queued_at = created_at');
+  }
+  // Tách phần xong và phần lỗi. Trước đây units_done của tài liệu đếm cả phần lỗi (video thì không): tính lại từ từng phần.
+  if (!jobCols.includes('units_failed')) {
+    db.exec('ALTER TABLE jobs ADD COLUMN units_failed INTEGER NOT NULL DEFAULT 0');
+    db.exec(`UPDATE jobs SET
+        units_failed = (SELECT COUNT(*) FROM job_units u WHERE u.job_id = jobs.id AND u.status = 'failed'),
+        units_done = (SELECT COUNT(*) FROM job_units u WHERE u.job_id = jobs.id AND u.status = 'done')
+      WHERE kind != 'video'`);
+  }
+  // Lựa chọn của khách khi dịch: bỏ đầu trang, chân trang lặp lại; bảng thuật ngữ (JSON [[gốc, dịch], …]).
+  if (!jobCols.includes('skip_furniture')) db.exec('ALTER TABLE jobs ADD COLUMN skip_furniture INTEGER NOT NULL DEFAULT 0');
+  if (!jobCols.includes('glossary_json')) db.exec('ALTER TABLE jobs ADD COLUMN glossary_json TEXT');
   // Mã lượt ghi phần hiện dần: trang job chỉ tải phần chữ mới khi vẫn cùng lượt (xem api/jobs/[id]/live).
   if (!unitCols.includes('live_id')) db.exec('ALTER TABLE job_units ADD COLUMN live_id TEXT');
 
@@ -278,6 +296,10 @@ function migrate(db) {
     created_at     TEXT NOT NULL DEFAULT (datetime('now')),
     paid_at        TEXT
   )`);
+  // Mã ngắn riêng của từng mã QR, nằm sau mã khách trong nội dung chuyển khoản (server/payments.js).
+  const reqCols = db.prepare('PRAGMA table_info(topup_requests)').all().map(c => c.name);
+  if (!reqCols.includes('code')) db.exec('ALTER TABLE topup_requests ADD COLUMN code TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS topup_requests_code ON topup_requests(user_id, code) WHERE code IS NOT NULL');
   db.exec('CREATE INDEX IF NOT EXISTS topup_requests_open ON topup_requests(user_id, amount_vnd, id DESC) WHERE payment_id IS NULL');
 
   // Cabin chỉ lưu thông tin phiên và tiền, không ghi âm, chữ hay token nối lại.
@@ -387,9 +409,11 @@ let db;
 
 function getDb() {
   if (db) return db;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  // next build dựng sẵn trang giới thiệu: dùng database trống trong bộ nhớ, không đụng (và nâng cấp) dữ liệu thật.
+  const building = process.env.NEXT_PHASE === 'phase-production-build';
+  if (!building) fs.mkdirSync(DATA_DIR, { recursive: true });
   // Chỉ gán biến dùng chung khi khởi tạo xong: lỗi giữa chừng thì lần gọi sau làm lại từ đầu.
-  const conn = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
+  const conn = new DatabaseSync(building ? ':memory:' : path.join(DATA_DIR, 'app.db'));
   try {
     // lower() của SQLite chỉ đổi chữ ASCII ('ĐẶNG' → 'ĐẶng'): tìm kiếm trong trang quản trị dùng ulower().
     conn.function('ulower', { deterministic: true }, v => (v == null ? null : String(v).normalize('NFC').toLowerCase()));

@@ -7,7 +7,6 @@ const assert = require('node:assert');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
-const net = require('net');
 const { spawn, execFileSync } = require('child_process');
 
 process.env.NODE_PATH = path.join(__dirname, '..', 'node_modules');
@@ -30,11 +29,8 @@ const media = { skip: hasFfmpeg ? false : 'cần ffmpeg' };
 
 let mock;
 before(async () => {
-  const port = await new Promise((resolve) => {
-    const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-  });
-  mock = spawn(process.execPath, [path.join(__dirname, 'mock-ai.js'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((resolve) => mock.stdout.once('data', resolve));
+  mock = spawn(process.execPath, [path.join(__dirname, 'mock-ai.js'), '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const port = await new Promise((resolve) => mock.stdout.once('data', d => resolve(/\d+/.exec(d)[0])));
   process.env.AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
 });
 after(() => {
@@ -102,6 +98,11 @@ test('cắt câu phụ đề: hết câu, nghỉ dài, quá 84 ký tự, quá 7 
   assert.strictEqual(V.buildCues([w('你', 0, 0.2), w('好', 0.2, 0.4), w('。', 0.4, 0.5)])[0].text, '你好。');
   assert.strictEqual(V.buildCues([w('Yes', 0, 0.2), w(',', 0.2, 0.3), w('sir', 0.3, 0.5)])[0].text, 'Yes, sir');
   // Không có mốc từng từ: tách segment theo câu, chia thời gian theo độ dài.
+  // Chữ Trung/Nhật/Hàn: tối đa 40 ký tự; tên riêng Latin xen giữa không đổi giới hạn.
+  const zh = Array.from('今天我们讨论明年的预算和生产计划以及市场推广的安排请大家先看第一页的表格然后再提出问题谢谢各位参加会议').map((c, i) => w(c, i * 0.1, i * 0.1 + 0.1));
+  const zhCues = V.buildCues([...zh, w('Samsung', 6, 6.3)]);
+  assert.ok(zhCues.length > 1 && zhCues.every(c => c.text.length <= 40));
+  assert.ok(V.cuesFromSegments([{ start: 0, end: 9, text: '오늘 회의에서는 내년 예산과 생산 계획을 논의하겠습니다, 먼저 첫 페이지의 표를 확인해 주시고 질문을 준비해 주시기 바랍니다' }]).every(c => c.text.length <= 40));
   const seg = V.cuesFromSegments([{ start: 10, end: 14, text: 'One two. Three four five six.' }]);
   assert.strictEqual(seg.length, 2);
   assert.strictEqual(seg[0].start, 10);

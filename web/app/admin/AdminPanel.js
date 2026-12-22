@@ -40,7 +40,7 @@ const SETTING_GROUPS = [
   { title: 'Credit, giá bán & nạp tiền', desc: 'Giá khách trả cho 1 credit (= 1 USD chi phí AI), quà khi đăng ký và mã QR VietQR trên trang Credit.', cols: 2, fields: [
     ['bonus', 'signup_bonus_micro', 'Credit tặng khi đăng ký', 'Đặt 0 để tắt quà đăng ký.', 'decimal'],
     ['vnd', 'vnd_per_credit', 'Giá nạp (VNĐ / credit)', 'Số tiền khách chuyển để được 1 credit.', 'int'],
-    ['market', 'market_vnd_per_usd', 'Giá USD thị trường (VNĐ)', 'Giá gốc gạch ngang trên banner khuyến mại; giá nạp thấp hơn thì banner mới hiện.', 'int'],
+    ['market', 'market_vnd_per_usd', 'Giá USD thị trường (VNĐ)', 'Banner khuyến mại chỉ hiện khi giá nạp thấp hơn mức này. Không hiện số này cho khách.', 'int'],
     ['minvnd', 'topup_min_vnd', 'Nạp tối thiểu khi tạo QR (VNĐ)', 'Mức nhỏ nhất khi tạo mã QR. Khách chuyển ít hơn vẫn được cộng đúng số tiền.', 'int'],
   ] },
   { title: 'Giới hạn tài liệu', desc: 'Áp dụng cho mỗi lần tải file lên.', fields: [

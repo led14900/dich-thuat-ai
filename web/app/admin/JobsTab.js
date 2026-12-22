@@ -5,6 +5,24 @@ import { credit, num, dt, STATUS, KIND, MODE_LABEL, jobHref } from '@/components
 import Pager from '@/components/Pager';
 import { api, KpiRow, Chips, Panel, Bar, ErrorBox, ago } from './ui';
 
+/** Trạng thái, số phần xong / lỗi và thanh tiến độ của một job. */
+function Progress({ j }) {
+  const failed = j.units_failed || 0;
+  const pct = j.units_total ? Math.round((j.units_done + failed) / j.units_total * 100) : 0;
+  const [label, cls] = STATUS[j.status] || [j.status, ''];
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`badge whitespace-nowrap ${cls}`}>{label}</span>
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted">{j.units_done}/{j.units_total}{failed > 0 && <span className="text-red-700"> · {failed} lỗi</span>}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper">
+        <div className={`h-full rounded-full ${j.status === 'failed' ? 'bg-red-400' : j.status === 'done' ? 'bg-emerald-500' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
+      </div>
+    </>
+  );
+}
+
 export default function JobsTab() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -54,27 +72,41 @@ export default function JobsTab() {
             ]} />
           </div>
           {err && <div className="p-4"><ErrorBox error={err} onRetry={() => setTick(t => t + 1)} /></div>}
-          <div className="overflow-x-auto">
+          {/* Điện thoại: mỗi job một thẻ đủ thông tin, không phải kéo ngang hay ẩn cột. */}
+          <ul className="divide-y divide-line sm:hidden">
+            {!d && !err && Array.from({ length: 6 }, (_, k) => <li key={k} className="p-4"><div className="skeleton h-12" /></li>)}
+            {d?.jobs.length === 0 && <li className="px-4 py-12 text-center text-sm text-muted">Không có job nào ở mục này.</li>}
+            {d?.jobs.map(j => (
+              <li key={j.id} className="p-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="badge shrink-0 bg-paper text-muted">{KIND[j.kind] || j.kind}</span>
+                  <Link href={jobHref(j.id, j.kind)} className="flex min-h-11 min-w-0 flex-1 items-center font-medium"><span className="truncate">{j.file_name || `Job #${j.id}`}</span></Link>
+                  <span className="shrink-0 font-semibold tabular-nums">{credit(j.cost_micro)} cr</span>
+                </div>
+                <p className="truncate text-xs text-muted">#{j.id} · {j.email} · {ago(j.created_at)}</p>
+                <p className="mt-1 text-xs text-muted">{j.model_label || j.model_id} · {MODE_LABEL[j.mode] || j.mode} · {j.source_lang === 'auto' ? 'tự nhận diện' : j.source_lang} → {j.target_lang}</p>
+                <p className="text-xs tabular-nums text-muted">{num(j.input_tokens)} token vào · {num(j.output_tokens)} token ra</p>
+                <div className="mt-2"><Progress j={j} /></div>
+                {j.error && <p className="mt-1.5 line-clamp-3 text-xs text-red-600">{j.error}</p>}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase text-muted">
-                <tr><th className="px-4 py-2">Tài liệu</th><th className="hidden px-4 py-2 lg:table-cell">Model · kiểu</th><th className="px-4 py-2">Tiến độ</th><th className="hidden px-4 py-2 text-right md:table-cell">Token vào/ra</th><th className="hidden px-4 py-2 text-right sm:table-cell">Credit</th></tr>
+                <tr><th className="px-4 py-2">Tài liệu</th><th className="hidden px-4 py-2 lg:table-cell">Model · kiểu</th><th className="px-4 py-2">Tiến độ</th><th className="hidden px-4 py-2 text-right md:table-cell">Token vào/ra</th><th className="px-4 py-2 text-right">Credit</th></tr>
               </thead>
               <tbody>
                 {!d && !err && Array.from({ length: 6 }, (_, k) => <tr key={k} className="border-t border-line"><td colSpan={5} className="px-4 py-3"><div className="skeleton h-4 w-3/4" /></td></tr>)}
                 {d?.jobs.length === 0 && <tr><td colSpan={5} className="px-4 py-12 text-center text-muted"><div className="text-3xl" aria-hidden>📭</div><p className="mt-2">Không có job nào ở mục này.</p></td></tr>}
-                {d?.jobs.map(j => {
-                  const pct = j.units_total ? Math.round(j.units_done / j.units_total * 100) : 0;
-                  const [stLabel, stCls] = STATUS[j.status] || [j.status, ''];
-                  return (
+                {d?.jobs.map(j => (
                     <tr key={j.id} className="border-t border-line align-top">
-                      <td className="max-w-[13rem] px-4 py-2.5 sm:max-w-[22rem]">
+                      <td className="max-w-[22rem] px-4 py-2.5">
                         <div className="flex items-center gap-2">
                           <span className="badge shrink-0 bg-paper text-muted">{KIND[j.kind] || j.kind}</span>
                           <Link href={jobHref(j.id, j.kind)} className="truncate font-medium hover:text-accent-dark hover:underline">{j.file_name || `Job #${j.id}`}</Link>
                         </div>
                         <div className="mt-0.5 truncate text-xs text-muted">#{j.id} · {j.email} · {ago(j.created_at)}</div>
-                        {/* Điện thoại: cột Credit ẩn, hiện số credit ngay dưới tên file. */}
-                        <div className="text-xs font-semibold sm:hidden">{credit(j.cost_micro)} credit</div>
                         {j.error && <div className="mt-1 line-clamp-2 text-xs text-red-600" title={j.error}>{j.error}</div>}
                       </td>
                       <td className="hidden px-4 py-2.5 text-xs lg:table-cell">
@@ -82,16 +114,12 @@ export default function JobsTab() {
                         <div className="text-muted">{MODE_LABEL[j.mode] || j.mode} · {j.source_lang === 'auto' ? 'tự nhận diện' : j.source_lang} → {j.target_lang}</div>
                       </td>
                       <td className="min-w-[7.5rem] px-4 py-2.5">
-                        <div className="flex items-center justify-between gap-2"><span className={`badge whitespace-nowrap ${stCls}`}>{stLabel}</span><span className="text-xs tabular-nums text-muted">{j.units_done}/{j.units_total}</span></div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper">
-                          <div className={`h-full rounded-full ${j.status === 'failed' ? 'bg-red-400' : j.status === 'done' ? 'bg-emerald-500' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
-                        </div>
+                        <Progress j={j} />
                       </td>
                       <td className="hidden whitespace-nowrap px-4 py-2.5 text-right text-xs tabular-nums text-muted md:table-cell">{num(j.input_tokens)}<div>{num(j.output_tokens)}</div></td>
-                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums sm:table-cell">{credit(j.cost_micro)}<div className="text-xs font-normal text-muted">{dt(j.created_at)}</div></td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{credit(j.cost_micro)}<div className="text-xs font-normal text-muted">{dt(j.created_at)}</div></td>
                     </tr>
-                  );
-                })}
+                ))}
               </tbody>
             </table>
           </div>

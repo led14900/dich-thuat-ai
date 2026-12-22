@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { currentUser } from '@/components/currentUser.server';
+import { AppLink } from '@/components/account';
 import { getSetting } from '@/server/db';
 import { LANGUAGES } from '@/server/ingest';
 import { listModels, estimateMicro } from '@/server/billing';
@@ -19,7 +19,8 @@ export const metadata = {
   twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
 };
 
-export const dynamic = 'force-dynamic';
+// Dựng sẵn cho mọi khách, làm mới mỗi 5 phút; admin lưu cài đặt, đổi model thì làm mới ngay (revalidatePath).
+export const revalidate = 300;
 
 const APP = '/app';
 const vndOf = (micro, vnd) => (vnd > 0 && micro > 0 ? `≈ ${Math.max(1, Math.round(micro / 1e6 * vnd)).toLocaleString('vi-VN')}đ` : '');
@@ -50,9 +51,7 @@ function faq(ttl, maxMb) {
   ];
 }
 
-export default async function DichTaiLieuPage() {
-  const user = await currentUser();
-  const cta = user ? APP : `/login?callbackUrl=${encodeURIComponent(APP)}`;
+export default function DichTaiLieuPage() {
   const vnd = Number(getSetting('vnd_per_credit'));
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
   const maxMb = Number(getSetting('max_upload_mb')) || 50;
@@ -93,7 +92,7 @@ export default async function DichTaiLieuPage() {
               giữ đúng chỗ; nhận file Word song ngữ 2 cột. Trả theo trang, không thuê bao.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href={cta} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</Link>
+              <AppLink to={APP} className="btn-accent px-6 py-3 text-base">Dịch tài liệu ngay</AppLink>
               <Link href="#gia" className="btn-ghost px-6 py-3 text-base">Xem giá</Link>
             </div>
           </div>
@@ -202,7 +201,7 @@ export default async function DichTaiLieuPage() {
             <h2 className="text-2xl font-bold">Thử với tài liệu đầu tiên của bạn</h2>
             <p className="mt-1 text-white/70">Đăng nhập bằng Gmail, tải file lên và xem giá trước khi dịch.</p>
           </div>
-          <Link href={cta} className="btn-accent shrink-0 px-6 py-3 text-base">Dịch tài liệu</Link>
+          <AppLink to={APP} className="btn-accent shrink-0 px-6 py-3 text-base">Dịch tài liệu</AppLink>
         </div>
       </section>
     </main>

@@ -9,13 +9,7 @@
  * Giá được CHỐT vào job lúc tạo, admin đổi giá giữa chừng không ảnh hưởng job đang chạy.
  */
 const { getDb, tx, getSetting, MICRO } = require('./db');
-
-function costMicro(inputTokens, outputTokens, inPricePerM, outPricePerM) {
-  const raw = (inputTokens || 0) * inPricePerM + (outputTokens || 0) * outPricePerM;
-  // Giá là số thực: 100 × 0,07 = 7,000000000000001 thì Math.ceil ra 8. Cắt sai số dấu phẩy động
-  // (giữ 12 chữ số có nghĩa) trước khi làm tròn lên để không thu thừa 1 micro mỗi trang.
-  return Math.ceil(Number(raw.toPrecision(12)));
-}
+const { costMicro, estimateMicro } = require('./estimate');
 
 const toCredit = (micro) => micro / MICRO;
 const fromCredit = (credit) => Math.round(Number(credit) * MICRO);
@@ -117,6 +111,10 @@ function topup(userId, amountMicro, ref, note) {
   }
 }
 
+// Dòng phí tính từ số token ước tính vì nhà cung cấp không trả số thật. Lịch sử credit (server/paging.js) tìm đúng
+// đoạn đầu "(ước tính" để báo cho khách, kể cả các dòng cũ có ghi chú dài hơn.
+const ESTIMATED_NOTE = ' (ước tính)';
+
 /**
  * Trừ tiền cho một đơn vị (trang / đoạn) vừa dịch xong, cùng lúc lưu kết quả.
  * Token đã tiêu thì phải trả, nên cho phép số dư âm nhẹ ở đơn vị cuối cùng;
@@ -138,14 +136,14 @@ function chargeUnit(jobId, idx, usage, result) {
       return { cost: 0, balance: d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(job.user_id).balance_micro, skipped: true };
     }
     d.prepare(
-      `UPDATE jobs SET units_done = units_done + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
+      `UPDATE jobs SET ${result.error ? 'units_failed = units_failed + 1' : 'units_done = units_done + 1'}, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
          cost_micro = cost_micro + ? WHERE id = ?`
     ).run(usage.inputTokens || 0, usage.outputTokens || 0, cost, jobId);
     let balance = d.prepare('SELECT balance_micro FROM users WHERE id = ?').get(job.user_id).balance_micro;
     if (cost > 0) {
       balance = _applyLedger(d, {
         userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId, allowNegative: true,
-        note: `Job #${jobId}, phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra${usage.estimated ? ' (ước tính, proxy không trả usage)' : ''}`,
+        note: `Job #${jobId}, phần ${idx + 1}: ${usage.inputTokens || 0} token vào, ${usage.outputTokens || 0} token ra${usage.estimated ? ESTIMATED_NOTE : ''}`,
       });
     }
     return { cost, balance };
@@ -233,33 +231,6 @@ function deleteModel(id) {
   });
 }
 
-// ── Ước tính chi phí trước khi dịch ───────────────────────────────────────
-//
-// Chỉ để hiển thị. Tiền thật trừ theo usage API trả về sau mỗi trang.
-// Mỗi trang PDF/ảnh = 2 lượt gọi: đọc ảnh → Markdown, rồi dịch Markdown.
-// Số liệu dưới là mức trung bình một trang A4 chữ dày, đã gồm token suy nghĩ ở mức thấp.
-const EST = {
-  page: { input: 1800 + 1400, output: 1200 + 1600 },
-  // Văn bản: ~4 ký tự / token với tiếng Anh, tiếng Việt tốn hơn. Lấy 3 cho an toàn.
-  charsPerToken: 3,
-  // Song ngữ so với chỉ bản dịch: model chỉ trả bản dịch kèm số khối, không chép lại bản gốc. Đo 12/2026 trên
-  // 5 loại trang × 2 model (Gemini, GPT): PDF/ảnh gấp 0,98–1,23 lần, riêng lượt dịch gấp 0,95–1,4 lần.
-  bilingual: { page: 1.15, text: 1.25 },
-};
-
-function estimateMicro({ kind, units, chars, bilingual, model }) {
-  let inTok, outTok;
-  if (kind === 'pdf' || kind === 'image') {
-    inTok = EST.page.input * units;
-    outTok = EST.page.output * units * (bilingual ? EST.bilingual.page : 1);
-  } else {
-    const t = Math.ceil((chars || 0) / EST.charsPerToken);
-    inTok = t + 400 * units;
-    outTok = t * (bilingual ? EST.bilingual.text : 1) * 1.1 + 300 * units;
-  }
-  return costMicro(inTok, outTok, model.input_price_per_m, model.output_price_per_m);
-}
-
 /** Model rẻ nhất (theo ước tính 1 trang PDF song ngữ) trong các model đang bật, dùng cho banner khuyến mại. */
 function cheapestModelPromo() {
   let best = null;
@@ -273,6 +244,6 @@ function cheapestModelPromo() {
 
 module.exports = { cheapestModelPromo, _applyLedger,
   costMicro, toCredit, fromCredit, isAdminEmail, adminEmails,
-  upsertUserOnLogin, getUserByEmail, adminAdjust, topup, chargeUnit,
+  upsertUserOnLogin, getUserByEmail, adminAdjust, topup, chargeUnit, ESTIMATED_NOTE,
   listModels, getModel, saveModel, deleteModel, deletedModelIds, estimateMicro, reservedMicro,
 };

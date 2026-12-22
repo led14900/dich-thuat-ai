@@ -2,7 +2,7 @@
   "name": "dich-ai-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Dịch AI — dịch vụ dịch tài liệu trả theo credit (dich.airender.vn)",
+  "description": "Dịch AI — dịch vụ dịch tài liệu trả theo credit",
   "scripts": {
     "dev": "node server.js --dev",
     "build": "next build",

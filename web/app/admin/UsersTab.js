@@ -63,10 +63,31 @@ export default function UsersTab() {
             </div>
           </div>
           {err && <div className="p-4"><ErrorBox error={err} onRetry={load} /></div>}
-          <div className="overflow-x-auto">
+          {/* Điện thoại: mỗi người một thẻ; bấm để mở chi tiết như bấm dòng trong bảng. */}
+          <ul className="divide-y divide-line sm:hidden">
+            {!d && !err && Array.from({ length: 6 }, (_, k) => <li key={k} className="p-4"><div className="skeleton h-12" /></li>)}
+            {d?.users.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">Không có người dùng nào khớp.</li>}
+            {d?.users.map(u => (
+              <li key={u.id}>
+                <button type="button" onClick={() => setSel(u)} aria-current={sel?.id === u.id ? 'true' : undefined}
+                  className={`flex w-full items-start gap-3 p-4 text-left text-sm ${sel?.id === u.id ? 'bg-accent/5' : ''}`}>
+                  <Avatar email={u.email} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="truncate font-medium">{u.email}</span>
+                      <span className={`shrink-0 font-semibold tabular-nums ${u.balance_micro < 0 ? 'text-red-600' : ''}`}>{balance(u.balance_micro)}</span>
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted">{u.name || '—'} · tham gia {dt(u.created_at)}{u.is_blocked ? <span className="badge ml-2 bg-red-50 text-red-700">khoá</span> : null}</span>
+                    <span className="mt-0.5 block text-xs text-muted">Đã tiêu {credit(u.spent_micro)} · {num(u.jobs)} job · {u.last_login_at ? `đăng nhập ${ago(u.last_login_at)}` : 'chưa đăng nhập lại'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase text-muted">
-                <tr><th className="px-4 py-2">Người dùng</th><th className="whitespace-nowrap px-4 py-2 text-right">Số dư</th><th className="hidden px-4 py-2 text-right sm:table-cell">Đã tiêu</th><th className="hidden px-4 py-2 text-right md:table-cell">Job</th><th className="hidden px-4 py-2 lg:table-cell">Hoạt động</th></tr>
+                <tr><th className="px-4 py-2">Người dùng</th><th className="whitespace-nowrap px-4 py-2 text-right">Số dư</th><th className="px-4 py-2 text-right">Đã tiêu</th><th className="hidden px-4 py-2 text-right md:table-cell">Job</th><th className="hidden px-4 py-2 lg:table-cell">Hoạt động</th></tr>
               </thead>
               <tbody>
                 {!d && !err && Array.from({ length: 6 }, (_, k) => <tr key={k} className="border-t border-line"><td colSpan={5} className="px-4 py-3"><div className="skeleton h-4 w-2/3" /></td></tr>)}
@@ -85,7 +106,7 @@ export default function UsersTab() {
                       </div>
                     </td>
                     <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${u.balance_micro < 0 ? 'text-red-600' : ''}`}>{balance(u.balance_micro, { unit: false })}</td>
-                    <td className="hidden px-4 py-2.5 text-right text-muted tabular-nums sm:table-cell">{credit(u.spent_micro)}</td>
+                    <td className="px-4 py-2.5 text-right text-muted tabular-nums">{credit(u.spent_micro)}</td>
                     <td className="hidden px-4 py-2.5 text-right tabular-nums md:table-cell">{u.jobs}</td>
                     <td className="hidden px-4 py-2.5 text-xs text-muted lg:table-cell">{u.last_login_at ? `Đăng nhập ${ago(u.last_login_at)}` : 'Chưa đăng nhập lại'}{u.last_job_at && <div>Dịch {ago(u.last_job_at)}</div>}</td>
                   </tr>
@@ -238,7 +259,7 @@ function UserDetail({ user, onChange, onClose }) {
                   <span className="font-medium">{l.job_kind === 'video' ? 'Phí lồng tiếng' : 'Phí dịch'}</span> <span className="text-muted">{dt(l.created_at)}</span>
                   <Link href={jobHref(l.job_id, l.job_kind)} className="block truncate text-accent-dark underline">{l.file_name || `Job #${l.job_id}`}</Link>
                   <div className="text-muted">
-                    {l.units_charged}{l.units_total ? `/${l.units_total}` : ''} {l.job_kind === 'pdf' ? 'trang' : 'phần'} · {num(l.input_tokens)} token vào, {num(l.output_tokens)} token ra
+                    {l.units_charged}{l.units_total ? `/${l.units_total}` : ''} {l.job_kind === 'pdf' ? 'trang' : 'phần'} · {num(l.input_tokens)} token vào, {num(l.output_tokens)} token ra{l.estimated ? ' · có phần ước tính' : ''}
                   </div>
                 </span>
               ) : (

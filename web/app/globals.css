@@ -243,3 +243,6 @@ details[open] > .faq-a { animation: fade-up .35s ease-out both; }
   vertical-align: text-bottom; background: var(--color-accent); border-radius: 1px;
   animation: caret 1s steps(1) infinite;
 }
+
+/* Khách đã đăng nhập mở trang giới thiệu dựng sẵn: giấu nút Đăng nhập trong lúc hỏi số dư (components/account.js). */
+html[data-signed-in] .guest-nav { visibility: hidden; }

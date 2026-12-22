@@ -12,7 +12,7 @@ const { subtitles } = require('./subtitles');
 const { createTranslator } = require('./translator');
 const { liveConnection } = require('./upstream');
 const { reserve, release } = require('./sessions');
-const { account, prepay, settle } = require('./billing');
+const { account, prepay, settle, markSeconds, MARK_SECONDS } = require('./billing');
 const { getDb } = require('../db');
 const { reservedMicro } = require('../billing');
 
@@ -42,7 +42,7 @@ function session(client, req, dev, clock) {
   const id = randomUUID();
   let userId, settings, live, info;
   let ended = false, starting = false, warned = false, awaitingPong = false;
-  let started, lastAudio, balance = 0, paid = 0;
+  let started, lastAudio, balance = 0, paid = 0, marked = 0;
   let startTimer, heartbeat, ticker, drained;
   const frameTimes = [];
   let text;
@@ -172,6 +172,12 @@ function session(client, req, dev, clock) {
 
   function tick() {
     if (!checkTime(true)) return;
+    const secs = seconds();
+    if (secs - marked >= MARK_SECONDS) {
+      marked = secs;
+      // Chỉ để hoàn tiền khi máy chủ tắt đột ngột: DB bận thì bỏ qua, lần sau ghi tiếp.
+      try { markSeconds(id, secs); } catch { /* bỏ qua */ }
+    }
     const now = clock.now();
     const next = Math.min(started + paid * 60000, lastAudio + settings.cabin_idle_seconds * 1000, now + 1000);
     ticker = clock.setTimeout(guard(tick), Math.max(1, Math.ceil(next - now)));
@@ -214,7 +220,7 @@ function session(client, req, dev, clock) {
       });
     }
     const model = tab ? `${tab.model}+${tab.text_model}` : settings.cabin_model;
-    const [setup, fallback] = tab ? makeTranscribeSetup(m, tab.model) ?? [] : [makeSetup(m, model, offer)];
+    const [setup, fallback] = (tab ? makeTranscribeSetup(m, tab.model) : makeSetup(m, model, offer)) ?? [];
     if (!setup) return end(E.INVALID);
     const user = account(userId);
     if (!user || user.is_blocked) return end(E.UNAUTHORIZED);

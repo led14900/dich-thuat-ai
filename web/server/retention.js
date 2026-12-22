@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { getDb, tx, jobDir, getSetting, DATA_DIR } = require('./db');
 
-/** Xoá file gốc và chữ trích ra từ nó. */
+/** Xoá file gốc, chữ trích ra từ nó và bảng thuật ngữ khách nhập. */
 function deleteSource(jobId) {
   const dir = jobDir(jobId);
   if (fs.existsSync(dir)) {
@@ -22,7 +22,7 @@ function deleteSource(jobId) {
   // Hai câu UPDATE trong một transaction để database không lệch (chữ đã xoá mà chưa đánh dấu, hay ngược lại).
   tx((d) => {
     d.prepare('UPDATE job_units SET source_text = NULL WHERE job_id = ?').run(jobId);
-    d.prepare("UPDATE jobs SET source_deleted_at = COALESCE(source_deleted_at, datetime('now')) WHERE id = ?").run(jobId);
+    d.prepare("UPDATE jobs SET source_deleted_at = COALESCE(source_deleted_at, datetime('now')), glossary_json = NULL WHERE id = ?").run(jobId);
   });
 }
 
@@ -35,7 +35,7 @@ function purgeJob(jobId) {
   const ok = tx((d) => {
     const r = d.prepare(
       `UPDATE jobs SET content_purged_at = COALESCE(content_purged_at, datetime('now')),
-         source_deleted_at = COALESCE(source_deleted_at, datetime('now'))
+         source_deleted_at = COALESCE(source_deleted_at, datetime('now')), glossary_json = NULL
        WHERE id = ? AND status NOT IN ('queued', 'running')`
     ).run(jobId);
     if (Number(r.changes) !== 1) return false;

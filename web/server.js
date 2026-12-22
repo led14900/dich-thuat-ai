@@ -42,6 +42,13 @@ async function serve(app, port) {
   await once(server, 'listening');
   // Chỉ dọn sau khi chiếm được cổng, tránh đóng phiên của web đang chạy nếu EADDRINUSE.
   closeOrphans();
+  if (!dev && process.env.STARTUP_TOKEN) {
+    // Trang giới thiệu dựng sẵn lúc build chưa có cài đặt và địa chỉ thật: bỏ đi, lượt mở đầu tiên dựng lại.
+    await fetch(`http://127.0.0.1:${server.address().port}/api/internal/refresh-pages`, {
+      method: 'POST', headers: { 'x-startup-token': process.env.STARTUP_TOKEN }, signal: AbortSignal.timeout(15000),
+    }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); })
+      .catch(e => console.error('[web] Chưa làm mới được trang giới thiệu:', e.message));
+  }
   console.log(`[web] Sẵn sàng trên cổng ${port}`);
 
   async function stop() {
@@ -60,6 +67,7 @@ async function serve(app, port) {
 }
 
 if (require.main === module) {
+  process.env.STARTUP_TOKEN = require('node:crypto').randomUUID();
   const next = require('next');
   const port = Number(process.env.PORT || (dev ? 3100 : 3000));
   serve(next({ dev, port, dir: __dirname }), port).catch(err => {

@@ -1,10 +1,10 @@
 /**
  * payments.js — nạp credit tự động bằng chuyển khoản ngân hàng qua SePay.
  *
- * Luồng: khách chọn số tiền → trang hiện mã VietQR với nội dung "DICH000012"
- * (tiền tố + mã khách 6 số) → khách chuyển khoản → SePay gọi webhook
+ * Luồng: khách chọn số tiền → trang hiện mã VietQR với nội dung "DICH000012 Q7KM"
+ * (tiền tố + mã khách 6 số, rồi mã ngắn riêng của lần tạo QR đó) → khách chuyển khoản → SePay gọi webhook
  * /api/sepay/webhook → tìm mã trong nội dung → cộng credit theo tỷ giá.
- * Mỗi lần tạo QR lưu một topup_requests với tỷ giá đang báo: tiền về đúng số tiền đó thì cộng theo
+ * Mỗi lần tạo QR lưu một topup_requests với tỷ giá đang báo: tiền về đúng mã và đúng số tiền thì cộng theo
  * tỷ giá đã chốt, admin đổi tỷ giá giữa chừng không làm khách nhận khác số credit đã thấy.
  *
  * An toàn:
@@ -46,6 +46,25 @@ function parseUserId(...texts) {
   return found.size === 1 ? [...found][0] : null;
 }
 
+// Mã ngắn của một lần tạo QR: chữ, số, chữ, chữ (bỏ I, O, 0, 1 dễ nhầm). Có chữ số ở giữa nên không trùng từ thường
+// mà ngân hàng chèn thêm. Đứng SAU một dấu cách để mã khách "DICH000012" vẫn đứng riêng như trước (mẫu nhận mã của SePay).
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const DIGITS = '23456789';
+const REQUEST_CODE = `[${LETTERS}][${DIGITS}][${LETTERS}]{2}`;
+
+function newRequestCode() {
+  const pick = (set) => set[crypto.randomInt(set.length)];
+  return pick(LETTERS) + pick(DIGITS) + pick(LETTERS) + pick(LETTERS);
+}
+
+/** Các mã ngắn đứng ngay sau mã khách trong nội dung chuyển khoản (ngân hàng có thể bỏ dấu cách). */
+function parseRequestCodes(...texts) {
+  const re = new RegExp(`${PREFIX()}\\s?\\d{6,9}[\\s._-]*(${REQUEST_CODE})(?![A-Z0-9])`, 'gi');
+  const found = new Set();
+  for (const t of texts) for (const m of String(t || '').matchAll(re)) found.add(m[1].toUpperCase());
+  return [...found];
+}
+
 const currentRate = () => Number(getSetting('vnd_per_credit')) || 1500;
 
 /** rate: tỷ giá đã chốt (đ / credit); không truyền thì dùng tỷ giá hiện tại. */
@@ -68,27 +87,43 @@ function createTopupRequest(userId, amountVnd) {
       `SELECT * FROM topup_requests WHERE user_id = ? AND amount_vnd = ? AND payment_id IS NULL
          AND vnd_per_credit = ? AND created_at >= datetime('now', '-1 day') ORDER BY id DESC LIMIT 1`
     ).get(userId, amountVnd, rate);
-    if (open) return open;
+    const code = () => {
+      for (;;) {
+        const c = newRequestCode();
+        if (!d.prepare('SELECT 1 FROM topup_requests WHERE user_id = ? AND code = ?').get(userId, c)) return c;
+      }
+    };
+    if (open) {
+      // Yêu cầu tạo trước khi có mã ngắn: gắn mã để QR hiện lại cũng có.
+      if (!open.code) {
+        open.code = code();
+        d.prepare('UPDATE topup_requests SET code = ? WHERE id = ?').run(open.code, open.id);
+      }
+      return open;
+    }
     const mark = d.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM ledger WHERE user_id = ?').get(userId).m;
-    const r = d.prepare('INSERT INTO topup_requests(user_id, amount_vnd, vnd_per_credit, ledger_mark) VALUES (?, ?, ?, ?)')
-      .run(userId, amountVnd, rate, mark);
+    const r = d.prepare('INSERT INTO topup_requests(user_id, amount_vnd, vnd_per_credit, ledger_mark, code) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, amountVnd, rate, mark, code());
     return d.prepare('SELECT * FROM topup_requests WHERE id = ?').get(Number(r.lastInsertRowid));
   });
 }
 
 /**
- * Yêu cầu nạp còn hạn khớp ĐÚNG số tiền của giao dịch. Mã chuyển khoản cố định theo
- * tài khoản nên số tiền là dấu hiệu duy nhất nối giao dịch với một mã QR; khác số tiền thì không đoán.
- * Nhiều mã QR cùng số tiền nhưng khác tỷ giá: không biết khách quét mã nào, nên chọn mã có lợi
- * cho khách (ít đồng / credit nhất), cùng tỷ giá thì mã mới nhất.
+ * Yêu cầu nạp còn hạn của giao dịch, khớp mã ngắn trước rồi mới tới số tiền.
+ *  - Nội dung có mã ngắn của khách này: chỉ xét đúng mã QR đó. Số tiền khác số đã báo, mã đã dùng hay quá hạn thì
+ *    trả undefined (cộng theo tỷ giá lúc nhận tiền), không lấy tỷ giá của mã QR khác.
+ *  - Không có mã ngắn (khách tự gõ nội dung, QR cũ): khớp theo ĐÚNG số tiền. Nhiều mã QR cùng số tiền nhưng khác
+ *    tỷ giá thì không biết khách quét mã nào, nên chọn mã có lợi cho khách, cùng tỷ giá thì mã mới nhất.
  * before: chỉ nhận yêu cầu tạo trước thời điểm nhận tiền (admin gán muộn không khớp với QR tạo sau đó).
  */
-function findOpenRequest(d, userId, amountVnd, before) {
+function findOpenRequest(d, userId, amountVnd, before, codes = []) {
+  const known = codes.filter(c => d.prepare('SELECT 1 FROM topup_requests WHERE user_id = ? AND code = ?').get(userId, c));
   return d.prepare(
     `SELECT * FROM topup_requests WHERE user_id = ? AND amount_vnd = ? AND payment_id IS NULL
        AND created_at >= datetime(?, '-${QUOTE_DAYS} days') AND created_at <= ?
+       ${known.length ? `AND code IN (${known.map(() => '?').join(', ')})` : ''}
      ORDER BY vnd_per_credit ASC, id DESC LIMIT 1`
-  ).get(userId, amountVnd, before, before);
+  ).get(userId, amountVnd, before, before, ...known);
 }
 
 function checkWebhookAuth(header) {
@@ -103,12 +138,12 @@ function checkWebhookAuth(header) {
 
 /**
  * Cộng credit cho một giao dịch đã gắn với user. Gọi trong tx().
- * Tỷ giá: của mã QR khớp số tiền nếu có (giá khách đã thấy), không thì tỷ giá lúc nhận tiền
+ * Tỷ giá: của mã QR khớp (findOpenRequest) nếu có (giá khách đã thấy), không thì tỷ giá lúc nhận tiền
  * (payments.vnd_per_credit), cuối cùng mới tới tỷ giá hiện tại (giao dịch cũ trước khi có cột này).
  */
 function _credit(d, paymentId, userId, amountVnd, sepayId, note, createdBy = 'sepay') {
-  const p = d.prepare('SELECT vnd_per_credit, created_at FROM payments WHERE id = ?').get(paymentId);
-  const req = findOpenRequest(d, userId, amountVnd, p.created_at);
+  const p = d.prepare('SELECT vnd_per_credit, created_at, content, raw_json FROM payments WHERE id = ?').get(paymentId);
+  const req = findOpenRequest(d, userId, amountVnd, p.created_at, parseRequestCodes(p.content, p.raw_json));
   const micro = vndToMicro(amountVnd, req?.vnd_per_credit || p.vnd_per_credit);
   // Dùng chung hàm ghi sổ cái với billing.js: một nguồn sự thật cho mọi biến động số dư.
   // createdBy: 'sepay' khi tự khớp mã, email admin khi gán tay (dấu vết kiểm toán trên sổ cái).
@@ -213,11 +248,14 @@ function topupInfo(userId) {
   };
 }
 
+/** Nội dung chuyển khoản của một mã QR: mã khách, dấu cách, mã ngắn. */
+const transferContent = (userId, request) => [paymentCode(userId), request?.code].filter(Boolean).join(' ');
+
 /** Ảnh VietQR do SePay dựng sẵn (số tiền + nội dung điền sẵn trong app ngân hàng). */
 function qrUrl(info, amountVnd) {
   const q = new URLSearchParams({ acc: info.account_number, bank: info.bank, amount: String(amountVnd), des: info.code });
   return `https://qr.sepay.vn/img?${q}`;
 }
 
-module.exports = { paymentCode, parseUserId, vndToMicro, checkWebhookAuth, handleSepayWebhook, assignPayment, topupInfo, qrUrl,
+module.exports = { paymentCode, parseUserId, parseRequestCodes, transferContent, vndToMicro, checkWebhookAuth, handleSepayWebhook, assignPayment, topupInfo, qrUrl,
   createTopupRequest, topupStatus };

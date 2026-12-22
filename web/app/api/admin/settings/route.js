@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { handler, requireAdmin, json } from '@/server/session';
 import { getDb, setSetting, tx } from '@/server/db';
 import { getModel } from '@/server/billing';
@@ -84,5 +85,6 @@ export const POST = handler(async (req) => {
     changes.push([k, v]);
   }
   tx(() => { for (const [k, n] of changes) setSetting(k, n); });
+  revalidatePath('/', 'layout'); // trang giới thiệu có giá, khuyến mại
   return json({ ok: true });
 });

@@ -10,6 +10,8 @@ const pickModel = ({ id, label, description, input_price_per_m, output_price_per
 
 export default function ModelsTab() {
   const [models, setModels] = useState([]);
+  const [video, setVideo] = useState(null); // chi phí video 30 ngày, tách khỏi model dịch chữ
+  const apply = (d) => { setModels(d.models); if (d.video) setVideo(d.video); };
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -17,7 +19,7 @@ export default function ModelsTab() {
   const [q, setQ] = useState('');
   // Một thao tác ghi tại một thời điểm: bấm đúp không gửi trùng, phản hồi cũ không đóng nhầm form vừa mở.
   const [busy, setBusy] = useState(false);
-  const reload = () => api('/api/admin/models').then(d => { setModels(d.models); setLoaded(true); });
+  const reload = () => api('/api/admin/models').then(d => { apply(d); setLoaded(true); });
   useEffect(() => { reload().catch(e => setMsg({ ok: false, text: e.message })); }, []);
 
   // closeForm=false (công tắc bật/tắt): không đóng biểu mẫu đang sửa model khác.
@@ -26,7 +28,7 @@ export default function ModelsTab() {
     setBusy(true);
     try {
       const d = await api('/api/admin/models', { method: 'POST', body: pickModel(m) });
-      setModels(d.models); if (closeForm) setEdit(null); setMsg(null);
+      apply(d); if (closeForm) setEdit(null); setMsg(null);
       return true;
     } catch (e) { setMsg({ ok: false, text: e.message }); return false; }
     finally { setBusy(false); }
@@ -34,7 +36,7 @@ export default function ModelsTab() {
   async function remove(id) {
     if (busy || !confirm(`Xoá ${id}?`)) return;
     setBusy(true);
-    try { const d = await api(`/api/admin/models?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); setModels(d.models); setMsg({ ok: true, text: `Đã xoá ${id}.` }); }
+    try { const d = await api(`/api/admin/models?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); apply(d); setMsg({ ok: true, text: `Đã xoá ${id}.` }); }
     catch (e) { setMsg({ ok: false, text: e.message }); }
     finally { setBusy(false); }
   }
@@ -66,6 +68,8 @@ export default function ModelsTab() {
   const cheapest = enabledVision.reduce((a, m) => (!a || m.page_micro < a.page_micro ? m : a), null);
   const used = models.filter(m => m.usage?.cost_micro > 0 || m.usage?.jobs > 0).sort((a, b) => b.usage.cost_micro - a.usage.cost_micro);
   const monthCost = used.reduce((s, m) => s + m.usage.cost_micro, 0);
+  const videoCost = video?.cost_micro || 0;
+  const maxCost = Math.max(used[0]?.usage.cost_micro || 0, videoCost) || 1;
 
   return (
     <div className="space-y-5">
@@ -74,7 +78,7 @@ export default function ModelsTab() {
         { label: 'Đọc được ảnh', value: num(models.filter(m => m.enabled && m.vision).length), sub: 'Dịch được PDF, ảnh', icon: '🖼️' },
         { label: 'Rẻ nhất / trang', value: cheapest ? `${credit(cheapest.page_micro)} cr` : '—', sub: cheapest?.label || 'Chưa có model ảnh nào bật', icon: '🏷️' },
         { label: 'Chưa có giá', value: num(counts.unpriced), sub: counts.unpriced ? 'Nhập giá rồi mới bật được' : 'Đủ giá', icon: '✏️', tone: counts.unpriced ? 'warn' : 'default' },
-        { label: 'Chi phí AI 30 ngày', value: `${credit(monthCost, 2)} cr`, sub: `${num(used.length)} model được dùng`, icon: '📊' },
+        { label: 'Chi phí AI 30 ngày', value: `${credit(monthCost + videoCost, 2)} cr`, sub: `${num(used.length)} model dịch tài liệu${videoCost ? ', và video' : ''}`, icon: '📊' },
       ]} />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
@@ -129,9 +133,10 @@ export default function ModelsTab() {
 
         <aside className="space-y-5">
           <Panel title="Dùng nhiều nhất · 30 ngày" desc="Theo chi phí AI đã trừ của khách.">
-            {used.length === 0 ? <p className="text-sm text-muted">Chưa có job nào trong 30 ngày.</p> : (
+            {used.length === 0 && !video?.jobs ? <p className="text-sm text-muted">Chưa có job nào trong 30 ngày.</p> : (
               <div className="space-y-3">
-                {used.slice(0, 6).map(m => <Bar key={m.id} label={m.label} value={m.usage.cost_micro} max={used[0].usage.cost_micro} right={`${credit(m.usage.cost_micro, 2)} cr · ${num(m.usage.jobs)} job`} />)}
+                {used.slice(0, 6).map(m => <Bar key={m.id} label={m.label} value={m.usage.cost_micro} max={maxCost} right={`${credit(m.usage.cost_micro, 2)} cr · ${num(m.usage.jobs)} job`} />)}
+                {video?.jobs > 0 && <Bar label="Lồng tiếng video (chép lời, dịch, giọng đọc)" value={videoCost} max={maxCost} right={`${credit(videoCost, 2)} cr · ${num(video.jobs)} job`} />}
               </div>
             )}
           </Panel>

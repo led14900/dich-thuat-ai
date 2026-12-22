@@ -14,7 +14,7 @@ function body(req) {
   });
 }
 
-async function mockLive(port) {
+async function mockLive(port = 0) {
   const mock = {
     models: [{
       id: MODEL, kind: 'conversation', usd_per_minute: 0.0368, thinking_levels: ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'],

@@ -5,6 +5,9 @@ import { usePathname } from 'next/navigation';
 import { BrandLockup, BrandSymbol } from './BrandLogo';
 import { BRAND } from './format';
 
+/** Chừa chỗ dưới cùng cho thanh tab điện thoại (MobileNavLinks). */
+export const NavSpacer = () => <div className="safe-bottom box-content h-16 md:hidden" aria-hidden="true" />;
+
 /**
  * Footer: trang giới thiệu có logo, mô tả và cột liên kết; khu ứng dụng (/app, /admin) chỉ một dòng gọn
  * để không chen vào chỗ làm việc.
@@ -13,6 +16,7 @@ export default function SiteFooter() {
   const path = usePathname() || '';
   if (path.startsWith('/app') || path.startsWith('/admin')) {
     return (
+      <>
       <footer className="mt-16 border-t border-line px-4 py-5 text-xs text-muted">
         <div className="wrap flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:justify-between">
           <span className="inline-flex items-center gap-2"><BrandSymbol size={16} />© {new Date().getFullYear()} {BRAND}</span>
@@ -22,6 +26,8 @@ export default function SiteFooter() {
           </nav>
         </div>
       </footer>
+      <NavSpacer />
+      </>
     );
   }
   return (

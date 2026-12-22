@@ -184,7 +184,7 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
   }[cabin.status] || { text: cabin.status, cls: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' };
 
   return (
-    <main className="wrap space-y-5 py-4 sm:space-y-6 sm:py-8">
+    <main className={`wrap space-y-5 pt-4 sm:space-y-6 sm:pt-8 md:pb-8 ${cabin.isActive ? 'pb-20' : 'pb-4 sm:pb-8'}`}>
       {/* Tiêu đề & trạng thái phiên */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageTitle Icon={IconMic} title="Dịch Cabin trực tiếp"
@@ -496,6 +496,25 @@ export default function CabinClient({ userId, initialBalanceMicro = 0 }) {
         refreshKey={historyRefreshKey}
         languages={languages}
       />
+
+      {/* Điện thoại, đang dịch: đồng hồ và nút Dừng luôn trong tầm tay, ngay trên thanh tab dưới cùng. */}
+      {cabin.isActive && (
+        <div role="group" aria-label="Điều khiển phiên đang chạy" data-testid="cabin-phone-bar"
+          className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 border-t border-line bg-white/95 backdrop-blur md:hidden">
+          <div className="mx-auto flex max-w-md items-center gap-2 px-3 py-1.5">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
+            <span className="mr-auto text-base font-bold tabular-nums text-ink"><SessionTimer store={cabin.secondsStore} /></span>
+            <button type="button" onClick={cabin.toggleMicMuted} aria-pressed={cabin.micMuted}
+              className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${cabin.micMuted ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-line bg-white text-ink'}`}>
+              {source === 'tab' ? (cabin.micMuted ? 'Nghe lại tab' : 'Ngừng nghe tab') : (cabin.micMuted ? 'Bật mic' : 'Tắt mic')}
+            </button>
+            <button type="button" onClick={stopSession} disabled={cabin.status === 'stopping'}
+              className="min-h-11 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {cabin.status === 'stopping' ? 'Đang dừng…' : 'Dừng'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Lớp phủ phụ đề toàn màn hình */}
       <SubtitleFullscreen

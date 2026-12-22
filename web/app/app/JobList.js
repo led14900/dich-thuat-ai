@@ -163,7 +163,7 @@ export default function JobList({ userId }) {
       <ul className="mt-3 divide-y divide-line">
         {jobs?.map(j => {
           const [label, cls] = STATUS[j.status] || [j.status, ''];
-          const pct = j.units_total ? Math.round((j.units_done / j.units_total) * 100) : 0;
+          const pct = j.units_total ? Math.round(((j.units_done + (j.units_failed || 0)) / j.units_total) * 100) : 0;
           return (
             <li key={j.id}>
               <Link href={`/app/jobs/${j.id}`} className="-mx-2 block rounded-lg px-2 pt-3 pb-1.5 transition-colors hover:bg-paper">
@@ -172,7 +172,7 @@ export default function JobList({ userId }) {
                   <span className={`badge shrink-0 gap-1 ${cls}`}>{j.status === 'running' && <Spinner className="h-3 w-3" />}{label}</span>
                 </div>
                 <div className="mt-1 flex justify-between gap-2 text-xs text-muted">
-                  <span>{KIND[j.kind]} · {j.units_done}/{j.units_total} · {dt(j.created_at)}</span>
+                  <span>{KIND[j.kind]} · {j.units_done}/{j.units_total}{j.units_failed > 0 && ` · ${j.units_failed} lỗi`} · {dt(j.created_at)}</span>
                   <span className="shrink-0 whitespace-nowrap">{price(j.cost_micro)}</span>
                 </div>
                 {j.status === 'running' && (

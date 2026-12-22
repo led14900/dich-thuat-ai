@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { currentUser } from '@/components/currentUser.server';
+import { AppLink } from '@/components/account';
 import { getSetting } from '@/server/db';
 import { LANGUAGES } from '@/server/ingest';
 import { separationAvailable, vieneuAvailable, cloneAvailable, estimateVideoMicro } from '@/server/video';
@@ -19,7 +19,8 @@ export const metadata = {
   twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
 };
 
-export const dynamic = 'force-dynamic';
+// Dựng sẵn cho mọi khách, làm mới mỗi 5 phút; admin lưu cài đặt, đổi model thì làm mới ngay (revalidatePath).
+export const revalidate = 300;
 
 const APP = '/app/video';
 const vndOf = (micro, vnd) => (vnd > 0 && micro > 0 ? ` (≈ ${Math.max(1, Math.round(micro / 1e6 * vnd)).toLocaleString('vi-VN')}đ)` : '');
@@ -64,9 +65,7 @@ function faq({ maxMin, partMin, ttl, separation }) {
   ];
 }
 
-export default async function LongTiengVideoPage() {
-  const user = await currentUser();
-  const cta = user ? APP : `/login?callbackUrl=${encodeURIComponent(APP)}`;
+export default function LongTiengVideoPage() {
   const vieneu = vieneuAvailable();
   const clone = vieneu && cloneAvailable();
   const separation = separationAvailable();
@@ -114,7 +113,7 @@ export default async function LongTiengVideoPage() {
               hay {LANGUAGES.length - 1} ngôn ngữ khác. Video dài xem được ngay khi phần đầu xong.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href={cta} className="btn-accent px-6 py-3 text-base">Thử lồng tiếng video</Link>
+              <AppLink to={APP} className="btn-accent px-6 py-3 text-base">Thử lồng tiếng video</AppLink>
               <Link href="#gia" className="btn-ghost px-6 py-3 text-base">Xem giá</Link>
             </div>
           </div>
@@ -213,7 +212,7 @@ export default async function LongTiengVideoPage() {
             <h2 className="text-2xl font-bold">Thử với video đầu tiên của bạn</h2>
             <p className="mt-1 text-white/70">Đăng nhập bằng Gmail, dán link YouTube và xem giá trước khi làm.</p>
           </div>
-          <Link href={cta} className="btn-accent shrink-0 px-6 py-3 text-base">Lồng tiếng video</Link>
+          <AppLink to={APP} className="btn-accent shrink-0 px-6 py-3 text-base">Lồng tiếng video</AppLink>
         </div>
       </section>
     </main>

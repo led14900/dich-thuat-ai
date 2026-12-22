@@ -14,7 +14,7 @@ function pageArgs(req, { size: def = 20, max = 100 } = {}) {
 
 /**
  * Lịch sử credit của một user: giao dịch thường (nạp, tặng, điều chỉnh…) từng dòng,
- * phí dịch gộp 1 dòng cho mỗi tài liệu, phí Dịch Cabin (trả trước từng phút + hoàn phần dư) gộp 1 dòng mỗi phiên. Sắp theo dòng sổ cái mới nhất, phân trang trong SQL
+ * phí dịch gộp 1 dòng cho mỗi tài liệu (estimated = 1: có phần tính theo token ước tính, xem ESTIMATED_NOTE), phí Dịch Cabin (trả trước từng phút + hoàn phần dư) gộp 1 dòng mỗi phiên. Sắp theo dòng sổ cái mới nhất, phân trang trong SQL
  * để tài liệu cũ vẫn xem được (trước đây cắt cứng 100/200 dòng).
  */
 // Dòng sổ cái của Dịch Cabin: phí từng phút (kind cabin) và tiền hoàn cuối phiên, ref đều là cabin:<id phiên>:…
@@ -25,7 +25,7 @@ const HISTORY_SQL = `
   WITH rows AS (
     SELECT id AS sort_id, kind, job_id, note, created_by, created_at, amount_micro, balance_after_micro,
            NULL AS file_name, NULL AS job_kind, NULL AS units_charged, NULL AS input_tokens,
-           NULL AS output_tokens, NULL AS units_total
+           NULL AS output_tokens, NULL AS units_total, 0 AS estimated
     FROM ledger WHERE user_id = :uid AND kind != 'charge' AND NOT (${CABIN})
     UNION ALL
     SELECT c.sort_id, 'cabin', NULL,
@@ -34,14 +34,15 @@ const HISTORY_SQL = `
                 WHEN s.seconds >= 60 THEN 'Thời lượng ' || (s.seconds / 60) || ' phút' || CASE WHEN s.seconds % 60 > 0 THEN ' ' || (s.seconds % 60) || ' giây' ELSE '' END
                 ELSE 'Thời lượng ' || COALESCE(s.seconds, 0) || ' giây' END
              || COALESCE(' · dịch sang ' || ${LANG_NAME}, ''),
-           NULL, c.created_at, c.amount_micro, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           NULL, c.created_at, c.amount_micro, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0
     FROM (SELECT substr(ref, 7, 36) AS sid, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro
           FROM ledger WHERE user_id = :uid AND ${CABIN} GROUP BY sid) c
     LEFT JOIN cabin_sessions s ON s.id = c.sid
     UNION ALL
     SELECT c.sort_id, 'charge', c.job_id, NULL, NULL, c.created_at, c.amount_micro, NULL,
-           j.file_name, j.kind, c.n, j.input_tokens, j.output_tokens, j.units_total
-    FROM (SELECT job_id, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro, COUNT(*) AS n
+           j.file_name, j.kind, c.n, j.input_tokens, j.output_tokens, j.units_total, c.estimated
+    FROM (SELECT job_id, MAX(id) AS sort_id, MAX(created_at) AS created_at, SUM(amount_micro) AS amount_micro, COUNT(*) AS n,
+                 MAX(COALESCE(note, '') LIKE '%(ước tính%') AS estimated
           FROM ledger WHERE user_id = :uid AND kind = 'charge' GROUP BY job_id) c
     LEFT JOIN jobs j ON j.id = c.job_id
   )`;

@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { getDb, tx, jobDir, getSetting } = require('../server/db');
-const { _applyLedger } = require('../server/billing');
+const { _applyLedger, ESTIMATED_NOTE } = require('../server/billing');
 const V = require('../server/video');
 
 const PART_LANES = 2;
@@ -80,12 +80,16 @@ async function transcribe(file, { model, language, signal }) {
   if (j.error) throw httpError('transcriptions', 502, JSON.stringify(j.error));
   const text = String(j.text || '');
   const u = j.usage || {};
+  const seconds = Number(u.seconds) || 0;
+  const inputTokens = Number(u.input_tokens ?? u.prompt_tokens) || 0;
   return {
     words: Array.isArray(j.words) ? j.words : [],
     segments: Array.isArray(j.segments) ? j.segments : [],
     text,
-    seconds: Number(u.seconds) || Number(j.duration) || 0,
-    inputTokens: Number(u.input_tokens ?? u.prompt_tokens) || 0,
+    seconds: seconds || Number(j.duration) || 0,
+    inputTokens,
+    // Chép lời tính theo giây âm thanh: có usage.seconds hoặc token vào là số thật của nhà cung cấp.
+    estimated: !seconds && !inputTokens,
     outputTokens: Number(u.output_tokens ?? u.completion_tokens) || Math.ceil(text.length / 3),
   };
 }
@@ -132,10 +136,11 @@ async function chat({ model, messages, signal }) {
     const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => (typeof p?.text === 'string' ? p.text : '')).join('') : '';
     const sent = messages.reduce((a, m) => a + m.content.length, 0);
     const u = j.usage || {};
-    const input = Number(u.prompt_tokens ?? u.input_tokens) || Math.ceil(sent / 3);
+    const reportedIn = Number(u.prompt_tokens ?? u.input_tokens) || 0;
+    const input = reportedIn || Math.ceil(sent / 3);
     const reported = Number(u.completion_tokens ?? u.output_tokens) || 0;
-    const output = Math.max(reported, (Number(u.total_tokens) || 0) - input) || Math.ceil(text.length / 3);
-    return { text, inputTokens: input, outputTokens: output, truncated: j.choices?.[0]?.finish_reason === 'length' };
+    const output = Math.max(reported, (Number(u.total_tokens) || 0) - input);
+    return { text, inputTokens: input, outputTokens: output || Math.ceil(text.length / 3), estimated: !reportedIn || (!output && !!text), truncated: j.choices?.[0]?.finish_reason === 'length' };
   }
 }
 
@@ -295,6 +300,7 @@ async function suggestReadings(groups, { model, signal, lexicon = [] }) {
       ] });
       usage.textIn += r.inputTokens;
       usage.textOut += r.outputTokens;
+      if (r.estimated) usage.estimated = true;
       for (const x of parseReadings(r.text)) {
         // Chỉ nhận từ có thật trong câu và chưa có trong từ điển.
         // Bỏ gợi ý chứa từ đã có trong từ điển ("Google Maps" khi từ điển có "Google"): cách đọc của bạn luôn thắng.
@@ -370,6 +376,7 @@ async function translateCues(cues, { model, sourceLang, targetLang, context = []
       ] });
       usage.textIn += r.inputTokens;
       usage.textOut += r.outputTokens;
+      if (r.estimated) usage.estimated = true;
       const map = parseNumbered(r.text, todo.length);
       // Chạm trần token: dòng cuối có thể đứt giữa câu, để vòng sau dịch lại.
       if (r.truncated && map.size) map.delete(Math.max(...map.keys()));
@@ -654,6 +661,7 @@ async function runVideoJob(job, { isStopping = () => false, log = console.log } 
             const { attempts } = d.prepare('SELECT attempts FROM video_parts WHERE job_id = ? AND n = ?').get(job.id, n);
             if (attempts >= PART_ATTEMPTS) {
               d.prepare("UPDATE video_parts SET status = 'failed', stage = NULL WHERE job_id = ? AND n = ?").run(job.id, n);
+              d.prepare('UPDATE jobs SET units_failed = units_failed + 1 WHERE id = ?').run(job.id);
               break;
             }
             await sleep(1500 * attempts);
@@ -795,6 +803,7 @@ async function transcribeAndTranslate(ctx, part, tmp, usage, vocals = null) {
     const r = await withRetry(() => transcribe(clip, { model: prices.transcribeModel, language: job.source_lang, signal }), { signal });
     usage.transcribeIn = r.inputTokens || Math.ceil((r.seconds || partDur) * prices.audioTokensPerSec);
     usage.transcribeOut = r.outputTokens;
+    if (r.estimated) usage.estimated = true;
     const local = r.words.length ? V.buildCues(r.words) : V.cuesFromSegments(r.segments);
     cues = local.map(c => ({ start: start + c.start, end: Math.min(end + 2, start + c.end), text: c.text }));
   }
@@ -811,6 +820,7 @@ async function transcribeAndTranslate(ctx, part, tmp, usage, vocals = null) {
     const u = await translateCues(cues, { model: prices.textModel, sourceLang: job.source_lang, targetLang: job.target_lang, context, signal });
     usage.textIn += u.textIn;
     usage.textOut += u.textOut;
+    if (u.estimated) usage.estimated = true;
     ctx.tails.set(n, cues.slice(-CONTEXT_CUES).map(c => ({ text: c.text, translated: c.translated })));
     ctx.untranslated = (ctx.untranslated || 0) + u.fallback;
   }
@@ -897,6 +907,7 @@ async function processPart(ctx, part) {
         // cộng token gợi ý ở cả lần thử lại (usage dựng lại từ memo.usage, chưa có phần này)
         usage.textIn += memo.readingsUsage?.textIn || 0;
         usage.textOut += memo.readingsUsage?.textOut || 0;
+        if (memo.readingsUsage?.estimated) usage.estimated = true;
         for (const g of groups) { const say = applyReadings(g.text, memo.readings); if (say !== g.text) g.say = say; }
       }
       // Giọng riêng: tạo lại giọng clone trên VieNeu ở mỗi phần (VieNeu khởi động lại thì giọng trong bộ nhớ mất).
@@ -1013,7 +1024,7 @@ async function processPart(ctx, part) {
         _applyLedger(t, {
           userId: job.user_id, kind: 'charge', amountMicro: -cost, jobId: job.id, allowNegative: true, ref,
           note: `Video #${job.id}, phần ${n + 1}: ${Math.round(partDur)} giây`
-            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt - VieNeu' : ', giọng AI') : ''}`,
+            + `${usage.transcribeIn ? ', chép lời' : ''}, dịch ${usage.textIn}/${usage.textOut} token${usage.ttsOut ? (v.tts_engine === 'vieneu' ? ', giọng Việt - VieNeu' : ', giọng AI') : ''}${usage.estimated ? ESTIMATED_NOTE : ''}`,
         });
       }
       return true;

@@ -28,7 +28,7 @@ export const GET = handler(async (req) => {
   const db = getDb();
   const jobs = db.prepare(
     `SELECT j.id, u.email, j.kind, j.status, j.file_name, j.model_id, j.mode, j.source_lang, j.target_lang,
-       j.units_total, j.units_done, j.input_tokens, j.output_tokens, j.cost_micro, j.error, j.created_at, j.finished_at,
+       j.units_total, j.units_done, j.units_failed, j.input_tokens, j.output_tokens, j.cost_micro, j.error, j.created_at, j.finished_at,
        m.label AS model_label
      FROM jobs j JOIN users u ON u.id = j.user_id LEFT JOIN models m ON m.id = j.model_id
      ${where} ORDER BY j.id DESC LIMIT :size OFFSET :offset`
@@ -47,10 +47,12 @@ export const GET = handler(async (req) => {
   ).get();
   for (const k of Object.keys(stats)) stats[k] = Number(stats[k]) || 0;
   const byModel = db.prepare(
-    `SELECT j.model_id, COALESCE(m.label, j.model_id) AS label, COUNT(*) AS jobs,
+    // Video gồm cả chép lời và giọng đọc: một dòng riêng, không gán vào model dịch chữ.
+    `SELECT CASE WHEN j.kind = 'video' THEN 'video' ELSE j.model_id END AS model_id,
+       CASE WHEN j.kind = 'video' THEN 'Lồng tiếng video' ELSE COALESCE(m.label, j.model_id) END AS label, COUNT(*) AS jobs,
        COALESCE(SUM(j.units_done), 0) AS units, COALESCE(SUM(j.cost_micro), 0) AS cost_micro
      FROM jobs j LEFT JOIN models m ON m.id = j.model_id
-     WHERE j.created_at >= datetime('now', '-30 days') GROUP BY j.model_id ORDER BY cost_micro DESC, jobs DESC LIMIT 8`
+     WHERE j.created_at >= datetime('now', '-30 days') GROUP BY 1 ORDER BY cost_micro DESC, jobs DESC LIMIT 8`
   ).all();
   const byKind = db.prepare(
     `SELECT kind, COUNT(*) AS jobs FROM jobs WHERE created_at >= datetime('now', '-30 days') GROUP BY kind ORDER BY jobs DESC`

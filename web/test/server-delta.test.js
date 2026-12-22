@@ -125,7 +125,7 @@ test('worker: ghi phần hiện dần chỉ nối thêm chữ mới, lượt ghi
   const get = () => d.prepare('SELECT live_text, live_stage, live_id FROM job_units WHERE job_id = ?').get(id);
   const w = liveWriter(id, 0, 'extract');
   w('Hello '); w('world');
-  await new Promise(r => setTimeout(r, 800));
+  await new Promise(r => setTimeout(r, 1400));
   const a = get();
   assert.deepStrictEqual([a.live_text, a.live_stage], ['Hello world', 'extract']);
   w.close();
@@ -134,7 +134,7 @@ test('worker: ghi phần hiện dần chỉ nối thêm chữ mới, lượt ghi
   assert.deepStrictEqual([b.live_text, b.live_stage], ['', 'translate']);
   assert.notStrictEqual(b.live_id, a.live_id);
   w2('Xin chào');
-  await new Promise(r => setTimeout(r, 800));
+  await new Promise(r => setTimeout(r, 1400));
   w2.close();
   assert.strictEqual(get().live_text, 'Xin chào');
 });

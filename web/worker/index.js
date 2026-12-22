@@ -25,7 +25,7 @@ const { chargeUnit } = require('../server/billing');
 const LIB = path.join(__dirname, '..', '..', 'lib');
 const OpenAICompatibleProvider = require(path.join(LIB, 'providers', 'openai-compatible'));
 // Lấy hằng số từ extract-prompt (không qua ai-translate-engine): khỏi nạp provider Vertex/Gemini web không dùng.
-const { DEFAULT_EXTRACT_PROMPT, isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
+const { DEFAULT_EXTRACT_PROMPT, skipPageFurniture, isBlankPageMarker, BLANK_PAGE_DISPLAY } = require(path.join(LIB, 'extract-prompt'));
 const PROMPT_TEMPLATES = require(path.join(LIB, 'prompt-templates'));
 const DocxGenerator = require(path.join(LIB, 'docx-generator'));
 const { withMathRule, buildTranslatePrompt, buildBilingualTranslatePrompt, formatBilingualOutput, splitSourceBlocks, isVerbatimBlock } = require(path.join(LIB, 'providers', 'translate-utils'));
@@ -226,18 +226,19 @@ async function renderPdfPage(pdfPath, pageNum, outDir, sizes) {
   return buf;
 }
 
-function extractPromptFor(templateId) {
-  const t = PROMPT_TEMPLATES.find(x => x.id === templateId);
-  return withMathRule((t && t.prompt) || DEFAULT_EXTRACT_PROMPT);
+function extractPromptFor(job) {
+  const t = PROMPT_TEMPLATES.find(x => x.id === job.template_id);
+  const prompt = withMathRule((t && t.prompt) || DEFAULT_EXTRACT_PROMPT);
+  return job.skip_furniture ? skipPageFurniture(prompt) : prompt;
 }
 
 /**
  * Tuỳ chọn prompt bước dịch: dòng chuyên ngành của mẫu đã chọn (áp dụng cho mọi loại tài liệu,
- * kể cả Word/TXT/văn bản dán) và bản prompt gọn kèm quy ước dịch chuyên nghiệp.
+ * kể cả Word/TXT/văn bản dán), bảng thuật ngữ khách nhập và bản prompt gọn kèm quy ước dịch chuyên nghiệp.
  */
 function translateOptsFor(job) {
   const t = PROMPT_TEMPLATES.find(x => x.id === job.template_id);
-  return { domainHint: (t && t.translateHint) || '', conventions: true };
+  return { domainHint: (t && t.translateHint) || '', conventions: true, glossary: parseSections(job.glossary_json) };
 }
 
 /**
@@ -270,18 +271,18 @@ function partialFor(unit, blocks) {
 
 /**
  * Ghi phần chữ AI đang trả về vào job_units.live_text để trang web hiện dần từng câu.
- * Chỉ ghi phần chữ MỚI (nối vào cuối bằng SQL), không gửi lại cả đoạn đã có mỗi lượt; nhịp ghi ~0,7 giây,
- * giãn ra 1,5 giây khi trang đã dài (hiện dần vẫn mượt, số lần ghi SQLite giảm một nửa ở trang dày).
+ * Chỉ ghi phần chữ MỚI (nối vào cuối bằng SQL), không gửi lại cả đoạn đã có mỗi lượt; nhịp ghi 1,2 giây,
+ * dày hơn nhịp trang job hỏi /live (1,5 giây) một chút để lần hỏi nào cũng có chữ mới.
  * live_id: mã lượt ghi, trang job dùng để chỉ tải phần chữ mới (api/jobs/[id]/live).
  * stage: 'extract' (đọc trang) | 'translate'.
  */
+const LIVE_WRITE_MS = 1200;
 function liveWriter(jobId, idx, stage) {
   const liveId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   // status = 'running': lượt ghi trễ (hẹn giờ) sau khi trang đã xong thì bỏ qua.
   const reset = stmt("UPDATE job_units SET live_text = '', live_stage = ?, live_id = ? WHERE job_id = ? AND idx = ? AND status = 'running'");
   const append = stmt("UPDATE job_units SET live_text = COALESCE(live_text, '') || ? WHERE job_id = ? AND idx = ? AND status = 'running' AND live_id = ?");
   let pending = '';   // chữ chưa ghi được (lượt ghi lỗi thì giữ lại, lượt sau ghi tiếp)
-  let written = 0;
   let ready = false;  // đã đặt lại live_text cho lượt này
   let last = 0;
   let timer = null;
@@ -295,16 +296,14 @@ function liveWriter(jobId, idx, stage) {
     if (!ready) ready = safe(() => reset.run(stage, liveId, jobId, idx));
     if (!ready || !pending) return;
     const part = pending;
-    if (safe(() => append.run(part, jobId, idx, liveId))) { pending = ''; written += part.length; }
+    if (safe(() => append.run(part, jobId, idx, liveId))) pending = '';
   };
   flush();
   const write = (chunk) => {
     if (closed) return;
     pending += chunk;
     if (timer) return;
-    // ~0,7 giây: bằng nhịp trang job hỏi /live, ghi dày hơn chỉ thêm tải ghi SQLite mà khách không thấy.
-    const gap = written + pending.length > 20_000 ? 1500 : 700;
-    timer = setTimeout(flush, Math.max(0, gap - (Date.now() - last)));
+    timer = setTimeout(flush, Math.max(0, LIVE_WRITE_MS - (Date.now() - last)));
   };
   // Gọi khi bước stream kết thúc: huỷ lượt ghi đang hẹn để chữ bước đọc ảnh không đè lên bước dịch.
   write.close = () => { closed = true; if (timer) { clearTimeout(timer); timer = null; } };
@@ -326,6 +325,7 @@ async function withLive(jobId, idx, stage, fn) {
 /**
  * Dịch một đơn vị. Trả { markdown, sections, usage } hoặc ném lỗi.
  * ctx.pdfSizes(): Promise<Map> kích thước các trang PDF, đọc một lần cho cả job.
+ * ctx.signal: ngắt lượt gọi AI đang chạy khi khách bấm Huỷ hoặc tài khoản bị khoá.
  */
 async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
   const bilingual = job.mode !== 'clean';
@@ -353,8 +353,8 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
     // Render trang có thể mất vài giây: khách vừa huỷ / hết credit / worker đang dừng thì không gọi AI đọc ảnh.
     const before = stopCheck(job.id);
     if (before) throw Object.assign(new Error('dừng trước bước đọc ảnh'), { stopReason: before });
-    const prompt = extractPromptFor(job.template_id);
-    const r = await withLive(job.id, unit.idx, 'extract', live => provider.processImageStream(img, prompt, live));
+    const prompt = extractPromptFor(job);
+    const r = await withLive(job.id, unit.idx, 'extract', live => provider.processImageStream(img, prompt, live, { signal: ctx.signal }));
     usage = addUsage(usage, usageOf(r.usageStats, prompt.length, r.text, 1));
     // Đọc trang bị cắt / mất gói dữ liệu: không lưu bản trích xuất thiếu (lib đã nối câu cảnh báo vào text,
     // đem dịch thì cảnh báo thành nội dung). Lần sau đọc lại ảnh.
@@ -401,7 +401,7 @@ async function translateUnit(job, unit, provider, srcFile, tmpDir, ctx = {}) {
   const sendText = todo ? todo.map(i => blocks[i]).join('\n\n') : sourceMd;
 
   const r = await withLive(job.id, unit.idx, 'translate',
-    live => provider.translateTextStream(sendText, job.target_lang, job.source_lang, bilingual, live, topts));
+    live => provider.translateTextStream(sendText, job.target_lang, job.source_lang, bilingual, live, { ...topts, signal: ctx.signal }));
   // Ước tính khi proxy không trả usage: theo đúng prompt đã gửi, và token ra chỉ gồm phần dịch
   // (r.text song ngữ có cả nguyên văn do app tự ghép, model không sinh ra phần đó).
   const promptChars = (bilingual
@@ -557,6 +557,16 @@ async function runJob(job) {
   // Lý do dừng đầu tiên được giữ: lane khác gặp lỗi sau đó (thường do chính việc dừng) không đè
   // "shutdown" thành "failed" — job phải quay lại hàng đợi khi worker bật lại, không bị đánh dấu lỗi.
   const setStop = (r) => { if (!stopReason) stopReason = r; };
+  // Khách bấm Huỷ (hoặc tài khoản bị khoá) giữa lượt gọi AI: ngắt ngay, phần dở về "chưa dịch" và không trừ tiền.
+  // Hết credit và worker dừng thì KHÔNG ngắt: trang đang chạy được dịch nốt như trước.
+  const ac = new AbortController();
+  const watch = setInterval(() => {
+    if (ac.signal.aborted) return;
+    try {
+      const r = stopCheck(job.id);
+      if (r === 'cancelled' || r === 'blocked') { setStop(r); ac.abort(); }
+    } catch { /* database bận: lần sau */ }
+  }, 1000);
 
   // Toàn bộ vòng đời job nằm trong try: lỗi chuẩn bị (thiếu thư mục...) không làm sập worker.
   try {
@@ -568,7 +578,7 @@ async function runJob(job) {
     tmpDir = fs.mkdtempSync(path.join(require('os').tmpdir(), `job${job.id}-`));
     // Kích thước trang PDF: đọc một lần (lần đầu cần), dùng chung cho mọi trang của lượt chạy này.
     let sizes = null;
-    const ctx = { pdfSizes: () => (sizes ||= pageSizes(srcFile, 1, job.units_total)) };
+    const ctx = { signal: ac.signal, pdfSizes: () => (sizes ||= pageSizes(srcFile, 1, job.units_total)) };
 
     const pending = getDb().prepare(
       "SELECT * FROM job_units WHERE job_id = ? AND status IN ('pending', 'running') ORDER BY idx"
@@ -602,6 +612,7 @@ async function runJob(job) {
             const backToPending = () => stmt("UPDATE job_units SET status = 'pending' WHERE job_id = ? AND idx = ?").run(job.id, unit.idx);
             // Dừng giữa bước đọc ảnh và bước dịch: trang chưa xong, không phải trang lỗi.
             if (err.stopReason) { backToPending(); setStop(err.stopReason); break; }
+            if (ac.signal.aborted) { backToPending(); break; } // vừa bị ngắt vì huỷ/khoá: lý do dừng đã ghi ở trên
             // Chưa trọn: lưu token đã tiêu để tính khi phần này xong, giữ bản song ngữ dở để lần sau chỉ dịch phần thiếu.
             // Lỗi thường ở lần thử lại: giữ bản song ngữ dở của lần trước (nếu có), lần sau vẫn chỉ dịch phần thiếu.
             let partialSections;
@@ -706,6 +717,7 @@ async function runJob(job) {
       }
     }
   } finally {
+    clearInterval(watch);
     if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
     log(`job #${job.id} kết thúc`);
   }
@@ -725,7 +737,7 @@ async function runVideo(job) {
 }
 
 /**
- * Nhận một job queued. Hệ thống chỉ chạy MỘT tiến trình worker (lúc khởi động worker đưa mọi job
+ * Nhận một job queued, theo lúc vào hàng (queued_at: tạo mới hoặc bấm Dịch tiếp). Hệ thống chỉ chạy MỘT tiến trình worker (lúc khởi động worker đưa mọi job
  * "running" về hàng đợi, nên hai worker sẽ giành job của nhau).
  * Mỗi tài khoản chỉ chạy một job một lúc: công bằng giữa các khách, và số trang đang tiêu token
  * của một tài khoản không vượt số lane của một job (giới hạn mức âm khi hết credit).
@@ -736,7 +748,7 @@ function claimJob() {
       `SELECT * FROM jobs j WHERE j.status = 'queued'
          AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.user_id = j.user_id AND r.status = 'running')
          AND (j.kind <> 'video' OR ? > (SELECT COUNT(*) FROM jobs v WHERE v.kind = 'video' AND v.status = 'running'))
-       ORDER BY j.id LIMIT 1`
+       ORDER BY COALESCE(j.queued_at, j.created_at), j.id LIMIT 1`
     ).get(MAX_RUNNING_VIDEOS);
     if (!job) return null;
     d.prepare("UPDATE jobs SET status = 'running', started_at = COALESCE(started_at, datetime('now')) WHERE id = ? AND status = 'queued'").run(job.id);
@@ -810,4 +822,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter, translateUnit, translateOptsFor };
+module.exports = { extractPromptFor, runJob, buildOutputs, claimJob, ProxyProvider, shrinkImage, liveWriter, translateUnit, translateOptsFor };

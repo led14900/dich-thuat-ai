@@ -27,7 +27,7 @@ export const GET = handler(async (req) => {
   const WHERE = `user_id = ? AND hidden_at IS NULL AND kind != 'video'
     AND (id >= ? OR status IN ('queued', 'running') OR content_purged_at IS NULL)`;
   const jobs = db.prepare(
-    `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done,
+    `SELECT id, kind, status, file_name, model_id, target_lang, mode, units_total, units_done, units_failed,
        cost_micro, estimate_micro, error, created_at, finished_at, content_purged_at
      FROM jobs WHERE ${WHERE} ORDER BY id DESC LIMIT ? OFFSET ?`
   ).all(u.id, minId, size, offset);
@@ -79,6 +79,8 @@ export const POST = handler(async (req) => {
     sourceLang: String(form.get('sourceLang') || 'auto'),
     mode: String(form.get('mode') || 'bilingual'),
     templateId: String(form.get('templateId') || 'default'),
+    skipFurniture: form.get('skipFurniture') === '1',
+    glossary: String(form.get('glossary') || ''),
   };
   // Mã yêu cầu do form tạo cho mỗi lần gửi (giữ nguyên khi gửi lại sau lỗi mạng). Đã có job với mã này:
   // trả job đó (máy chủ đã tạo nhưng trình duyệt không nhận được phản hồi), không tạo job thứ hai.

@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const port = Number(process.argv[2]) || 4010;
+const port = Number(process.argv[2] ?? 4010);
 
 // "Dịch" bằng từ điển, giữ nguyên markup như model thật.
 const DICT = { Contract: 'Hợp đồng', 'The Buyer shall pay': 'Bên Mua thanh toán', within: 'trong vòng', '7 days': '7 ngày',
@@ -185,4 +185,4 @@ http.createServer((req, res) => {
       send();
     }
   }, Number(process.env.MOCK_DELAY_MS) || 0));
-}).listen(port, '127.0.0.1', () => console.log('mock AI on', port));
+}).listen(port, '127.0.0.1', function () { console.log('mock AI on', this.address().port); });

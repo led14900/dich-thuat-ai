@@ -8,6 +8,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const { getDb, tx, jobDir, getSetting, DATA_DIR } = require('./db');
 const { getModel, estimateMicro, reservedMicro } = require('./billing');
+const { parseGlossary } = require('./glossary');
 
 const execFileP = promisify(execFile);
 
@@ -349,6 +350,9 @@ function validateOptions(opts) {
   if (!MODES.includes(opts.mode)) throw new UserError('Chế độ dịch không hợp lệ.');
   // Chuyên ngành lạ thì dùng mặc định (worker cũng làm vậy), không lưu chuỗi tuỳ ý vào database.
   if (!/^[\w-]{1,64}$/.test(opts.templateId || '')) opts.templateId = 'default';
+  const g = parseGlossary(opts.glossary);
+  if (g.error) throw new UserError(g.error);
+  opts.glossary = g.pairs;
   return model;
 }
 
@@ -358,7 +362,7 @@ const HELD_MESSAGE = 'Số dư đang giữ cho các việc chờ và đang chạ
  * Tạo job.
  * @param {object} user  dòng users
  * @param {object} input { kind: 'file', fileName, buffer } | { kind: 'text', text }
- * @param {object} opts  { modelId, targetLang, sourceLang, mode, templateId, requestId? }
+ * @param {object} opts  { modelId, targetLang, sourceLang, mode, templateId, requestId?, skipFurniture?, glossary? (chuỗi, mỗi dòng "gốc = dịch") }
  */
 async function createJob(user, input, opts) {
   if (user.is_blocked) throw new UserError('Tài khoản đang bị khoá.');
@@ -474,11 +478,13 @@ async function createJob(user, input, opts) {
       }
       const r = d.prepare(
         `INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
-           input_price_per_m, output_price_per_m, units_total, estimate_micro, request_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           input_price_per_m, output_price_per_m, units_total, estimate_micro, request_id,
+           skip_furniture, glossary_json, queued_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
       ).run(user.id, kind, fileName, model.id, opts.targetLang, opts.sourceLang, opts.mode,
         opts.templateId || 'default', model.input_price_per_m, model.output_price_per_m, units.length, estimate,
-        opts.requestId || null);
+        opts.requestId || null, opts.skipFurniture && keepFile ? 1 : 0,
+        opts.glossary?.length ? JSON.stringify(opts.glossary) : null);
       const id = Number(r.lastInsertRowid);
       const ins = d.prepare('INSERT INTO job_units(job_id, idx, source_text) VALUES (?, ?, ?)');
       units.forEach((u, i) => ins.run(id, i, u.source));

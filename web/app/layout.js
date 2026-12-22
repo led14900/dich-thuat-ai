@@ -2,8 +2,7 @@ import { Be_Vietnam_Pro } from 'next/font/google';
 import './globals.css';
 import UpdateNotice from '@/components/UpdateNotice';
 import InstallHint from '@/components/InstallHint';
-import MobileNav from '@/components/MobileNav';
-import Header from '@/components/Header';
+import SiteHeader, { SiteMobileNav } from '@/components/SiteHeader';
 import SiteFooter from '@/components/SiteFooter';
 import CabinLeaveNotice from '@/components/cabin/leaveNotice';
 import { BRAND } from '@/components/format';
@@ -60,12 +59,16 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="vi" className={font.variable}>
+    // suppressHydrationWarning: đoạn mã dưới gắn data-signed-in lên <html> trước khi React chạy (components/account.js).
+    <html lang="vi" className={font.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('dich-ai:signed-in'))document.documentElement.dataset.signedIn='1'}catch(e){}" }} />
+      </head>
       <body className="min-h-screen font-sans">
-        <Header />
+        <SiteHeader />
         {children}
         <SiteFooter />
-        <MobileNav />
+        <SiteMobileNav />
         <UpdateNotice />
         <CabinLeaveNotice />
         <InstallHint />

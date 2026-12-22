@@ -85,7 +85,7 @@ test('A06: tạo lại QR cùng số tiền thấy khoản khác đã về từ 
   pay.handleSepayWebhook({ id: 'x1', transferType: 'in', transferAmount: 6000, content: pay.paymentCode(u.id), accountNumber: '111' });
   const again = pay.createTopupRequest(u.id, 30000);
   assert.strictEqual(again.id, q.id);
-  // Route /api/topup?amount= trả số này kèm QR, Topup.js lấy làm mốc otherSeen.
+  // Route POST /api/topup trả số này kèm QR, Topup.js lấy làm mốc otherSeen.
   assert.strictEqual(pay.topupStatus(u.id, again.id).other_micro, 4_000_000);
 });
 

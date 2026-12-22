@@ -1,6 +1,6 @@
 /**
- * So hai bản dịch lưu trong trình duyệt của cùng một tài liệu (localDocs). units_done của máy chủ đếm cả
- * phần dịch lỗi, nên bản "failed 2/2" và bản "done 2/2" có cùng units_done: so theo số phần dịch XONG,
+ * So hai bản dịch lưu trong trình duyệt của cùng một tài liệu (localDocs). Bản lưu trước
+ * 12/2026 có units_done đếm cả phần lỗi ("failed 2/2" giống "done 2/2"): so theo số phần dịch XONG trong units,
  * bằng nhau thì bản đã hoàn tất thắng.
  */
 export function doneUnits(doc) {

@@ -32,7 +32,6 @@ function Has-Key([string]$key) {
 # Bo sung cac dong mac dinh con thieu (file .env tao tu ban cu co the khong co).
 # Chi them khi CHUA CO dong do: dong co nhung de trong (VD chu dong xoa quyen admin) thi giu nguyen.
 $defaults = [ordered]@{
-  'NEXTAUTH_URL' = 'https://dich.airender.vn'
   'AI_BASE_URL'  = 'https://par.airender.vn/v1'
 }
 foreach ($k in $defaults.Keys) {
@@ -63,6 +62,13 @@ function Ask([string]$key, [string]$label, [switch]$Secret) {
   }
   $new = "$new".Trim()
   if ($new) { Set-Value $key $new }
+}
+
+# Dia chi web co the doi nen khong co gia tri san; da dien roi thi khong hoi lai (doi thi sua thang web/.env).
+if (-not (Get-Value 'NEXTAUTH_URL')) {
+  Write-Host ''
+  Write-Host '== Dia chi web ==' -ForegroundColor Cyan
+  Ask 'NEXTAUTH_URL' 'NEXTAUTH_URL (VD https://ten-mien-cua-ban)'
 }
 
 Write-Host ''
@@ -104,7 +110,7 @@ foreach ($k in 'NEXTAUTH_URL', 'ADMIN_EMAILS', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIEN
   Write-Host ("  {0,-22} {1}" -f $k, $shown) -ForegroundColor $color
 }
 
-$missing = @('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY') | Where-Object { -not (Get-Value $_) }
+$missing = @('NEXTAUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AI_API_KEY') | Where-Object { -not (Get-Value $_) }
 if ($missing) {
   Write-Host ''
   Write-Host ("Con thieu: " + ($missing -join ', ') + ". Chay lai script de dien.") -ForegroundColor Yellow

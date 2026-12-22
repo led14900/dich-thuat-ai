@@ -9,8 +9,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { mockLive } = require('./mock-live-upstream');
 const { client, START, AUDIO } = require('./cabin-client');
 
-const port = 3232;
-const base = `http://localhost:${port}`;
+let port, base; // cổng trống do hệ điều hành cấp, đặt trong main()
 const adminEmail = 'admin-cabin@example.org';
 const userEmail = `cabin-${Date.now()}@example.org`;
 const dataDir = '/tmp/cabin-a-data';
@@ -37,9 +36,14 @@ async function api(path, cookie, method = 'GET', body, status = 200) {
 }
 
 async function main() {
+  const free = require('node:net').createServer().listen(0, '127.0.0.1');
+  await once(free, 'listening');
+  port = free.address().port;
+  await new Promise(resolve => free.close(resolve));
+  base = `http://localhost:${port}`;
   process.env.NEXTAUTH_URL = base;
   process.env.AI_API_KEY = 'mock-only';
-  const mock = await mockLive(3231);
+  const mock = await mockLive();
   mock.demo = true;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: require('node:path').join(__dirname, '..'),

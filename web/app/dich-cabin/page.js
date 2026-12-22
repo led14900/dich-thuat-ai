@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { currentUser } from '@/components/currentUser.server';
+import { AppLink } from '@/components/account';
 import DichCabinAppPromoBanner from '@/components/dich-cabin/dich-cabin-app-promo-banner-full-width';
 import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 import { DICH_CABIN_FEATURES } from '@/components/dich-cabin/dich-cabin-app-logo-features-and-store-link';
@@ -23,7 +23,8 @@ export const metadata = {
   twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/opengraph-image.png'] },
 };
 
-export const dynamic = 'force-dynamic';
+// Dựng sẵn cho mọi khách, làm mới mỗi 5 phút; admin lưu cài đặt, đổi model thì làm mới ngay (revalidatePath).
+export const revalidate = 300;
 
 const APP = '/app/cabin';
 const MINUTES = 30;
@@ -66,8 +67,6 @@ const faq = (maxMin) => [
 ];
 
 export default async function DichCabinPage() {
-  const user = await currentUser();
-  const cta = user ? APP : `/login?callbackUrl=${encodeURIComponent(APP)}`;
   const settings = cabinSettings();
   const vnd = Number(getSetting('vnd_per_credit'));
   const p = await cabinPrices(settings);
@@ -102,7 +101,7 @@ export default async function DichCabinPage() {
               Người khác nói tiếng nước ngoài, bạn đọc và nghe bản dịch gần như ngay lập tức. Chạy trên trình duyệt, không cần cài app.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href={cta} className="btn-accent px-6 py-3 text-base">Mở Dịch Cabin</Link>
+              <AppLink to={APP} className="btn-accent px-6 py-3 text-base">Mở Dịch Cabin</AppLink>
               <Link href="#gia" className="btn-ghost px-6 py-3 text-base">Xem giá</Link>
             </div>
           </div>

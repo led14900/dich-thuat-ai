@@ -1,12 +1,13 @@
+import { revalidatePath } from 'next/cache';
 import { handler, requireAdmin, json } from '@/server/session';
 import { listModels, saveModel, deleteModel, estimateMicro } from '@/server/billing';
 import { getDb } from '@/server/db';
 
-/** Model kèm giá ước tính mỗi trang và mức dùng 30 ngày (cho tab Model & giá). */
+/** Model kèm giá ước tính mỗi trang và mức dùng 30 ngày của tài liệu (cho tab Model & giá); video tính riêng. */
 function withStats() {
   const usage = Object.fromEntries(getDb().prepare(
     `SELECT model_id, COUNT(*) AS jobs, COALESCE(SUM(units_done), 0) AS units, COALESCE(SUM(cost_micro), 0) AS cost_micro
-     FROM jobs WHERE created_at >= datetime('now', '-30 days') GROUP BY model_id`
+     FROM jobs WHERE created_at >= datetime('now', '-30 days') AND kind != 'video' GROUP BY model_id`
   ).all().map(r => [r.model_id, r]));
   return listModels().map(m => ({
     ...m,
@@ -15,11 +16,21 @@ function withStats() {
   }));
 }
 
+/** Video 30 ngày: gồm cả chép lời và giọng đọc nên không gán vào model dịch chữ. */
+function videoUsage() {
+  return getDb().prepare(
+    `SELECT COUNT(*) AS jobs, COALESCE(SUM(cost_micro), 0) AS cost_micro
+     FROM jobs WHERE created_at >= datetime('now', '-30 days') AND kind = 'video'`
+  ).get();
+}
+
+const stats = () => ({ models: withStats(), video: videoUsage() });
+
 export const dynamic = 'force-dynamic';
 
 export const GET = handler(async () => {
   await requireAdmin();
-  return json({ models: withStats() });
+  return json(stats());
 });
 
 export const POST = handler(async (req) => {
@@ -31,7 +42,8 @@ export const POST = handler(async (req) => {
   } catch (err) {
     return json({ error: err.message }, 400);
   }
-  return json({ ok: true, models: withStats() });
+  revalidatePath('/', 'layout');
+  return json({ ok: true, ...stats() });
 });
 
 export const DELETE = handler(async (req) => {
@@ -43,5 +55,6 @@ export const DELETE = handler(async (req) => {
   } catch (err) {
     return json({ error: err.message }, 400);
   }
-  return json({ ok: true, models: withStats() });
+  revalidatePath('/', 'layout');
+  return json({ ok: true, ...stats() });
 });

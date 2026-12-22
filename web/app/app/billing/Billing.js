@@ -59,7 +59,7 @@ export default function Billing({ vndPerCredit, promo }) {
   }
 
   const rows = (hist?.rows || []).map(r => r.kind === 'charge'
-    ? { ...r, label: `${r.job_kind === 'video' ? 'Phí lồng tiếng' : 'Phí dịch'}: ${r.file_name || 'job #' + r.job_id}`, note: `${r.units_charged} ${r.job_kind === 'pdf' ? 'trang' : 'phần'} đã ${r.job_kind === 'video' ? 'xong' : 'dịch'}` }
+    ? { ...r, label: `${r.job_kind === 'video' ? 'Phí lồng tiếng' : 'Phí dịch'}: ${r.file_name || 'job #' + r.job_id}`, note: `${r.units_charged} ${r.job_kind === 'pdf' ? 'trang' : 'phần'} đã ${r.job_kind === 'video' ? 'xong' : 'dịch'}${r.estimated ? ' · một phần phí tính theo token ước tính' : ''}` }
     : { ...r, label: LEDGER_KIND[r.kind] || r.kind });
 
   return (

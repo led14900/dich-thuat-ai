@@ -88,10 +88,10 @@ function TranscriptView({
               onClick={onStop}
               disabled={stopping}
               data-testid="cabin-transcript-stop"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+              className="hidden min-h-11 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60 md:inline-flex"
             >
               <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />
-              {stopping ? 'Đang dừng…' : <><span className="sm:hidden">Dừng</span><span className="hidden sm:inline">Dừng phiên</span></>}
+              {stopping ? 'Đang dừng…' : 'Dừng phiên'}
             </button>
           )}
 
@@ -108,8 +108,7 @@ function TranscriptView({
                 <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
               </svg>
               <span className="hidden sm:inline">Phụ đề toàn màn hình</span>
-              {/* Đang chạy trên điện thoại hẹp: chỉ để biểu tượng, nhường chỗ cho nút Dừng */}
-              <span className={isActive ? 'hidden min-[400px]:inline sm:hidden' : 'sm:hidden'}>Chiếu</span>
+              <span className="sm:hidden">Chiếu</span>
             </button>
           )}
         </div>

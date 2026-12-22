@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AppLink } from '@/components/account';
 import ProductScene from '@/components/home/ProductScenes';
 import { PlatformChips, PlatformBase } from '@/components/home/Platforms';
 
@@ -7,7 +8,6 @@ import { PlatformChips, PlatformBase } from '@/components/home/Platforms';
  * Thuần server component; mỗi thẻ có cảnh động: linh vật nhỏ + quét tài liệu / nghe và dịch / video lồng tiếng.
  */
 
-const href = (user, path) => (user ? path : `/login?callbackUrl=${encodeURIComponent(path)}`);
 
 function Check() {
   return (
@@ -45,7 +45,7 @@ function videoPoints({ separation, vieneu, clone }) {
   ];
 }
 
-export default function ProductSuite({ user, separation = false, vieneu = false, clone = false }) {
+export default function ProductSuite({ separation = false, vieneu = false, clone = false }) {
   return (
     <section id="cong-cu" className="relative scroll-mt-20 overflow-hidden border-b border-line">
       <div className="dot-grid pointer-events-none absolute inset-0" aria-hidden />
@@ -74,7 +74,7 @@ export default function ProductSuite({ user, separation = false, vieneu = false,
                   <PlatformChips k={p.key} />
                 </div>
                 <div className="mt-auto pt-6">
-                  <Link href={href(user, p.path)} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</Link>
+                  <AppLink to={p.path} className={`${p.fresh ? 'btn-accent' : 'btn-ghost'} w-full justify-center`}>{p.cta}</AppLink>
                   {p.more && <Link href={p.more} className="mt-2 flex min-h-11 items-center justify-center text-sm font-medium text-accent-dark hover:underline">Tìm hiểu thêm</Link>}
                 </div>
               </article>

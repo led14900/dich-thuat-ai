@@ -32,6 +32,12 @@ function prepay(session, minute) {
   });
 }
 
+/** Mốc thời lượng ghi định kỳ (relay, ~10 giây một lần): máy chủ tắt đột ngột thì biết đã dùng tới đâu để hoàn phần dư. */
+const MARK_SECONDS = 10;
+function markSeconds(id, seconds) {
+  getDb().prepare('UPDATE cabin_sessions SET seconds = ? WHERE id = ? AND ended_at IS NULL AND seconds < ?').run(seconds, id, seconds);
+}
+
 function settle(id, seconds, reason) {
   return tx(d => {
     const row = d.prepare('SELECT * FROM cabin_sessions WHERE id = ?').get(id);
@@ -56,10 +62,13 @@ function settle(id, seconds, reason) {
 }
 
 // Chỉ server.js gọi một lần, KHÔNG gọi từ migrate (worker và route Next cũng mở DB).
-// Không biết phiên chạy thật bao lâu nên giữ nguyên số phút đã trả trước, ghi rõ lý do để không lẫn với mất kết nối.
+// Tính tới mốc ghi cuối cộng một khoảng ghi (phiên có thể đã chạy thêm chừng đó), hoàn phần phút còn lại;
+// ghi rõ lý do để không lẫn với mất kết nối.
 function closeOrphans() {
-  getDb().prepare(`UPDATE cabin_sessions SET ended_at = datetime('now'), end_reason = 'server_restart'
-                   WHERE ended_at IS NULL`).run();
+  for (const { id, seconds } of getDb().prepare('SELECT id, seconds FROM cabin_sessions WHERE ended_at IS NULL').all()) {
+    // Một phiên lỗi không được chặn web khởi động hay các phiên khác.
+    try { settle(id, seconds + MARK_SECONDS, 'server_restart'); } catch { console.error('[cabin]', id, 'orphan_settlement_error'); }
+  }
 }
 
-module.exports = { account, prepay, settle, closeOrphans };
+module.exports = { account, prepay, settle, closeOrphans, markSeconds, MARK_SECONDS };

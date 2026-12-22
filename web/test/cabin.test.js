@@ -10,10 +10,10 @@ const { setTimeout: sleep, setImmediate: yieldIO } = require('node:timers/promis
 const root = '/tmp/cabin-a-data';
 fs.mkdirSync(root, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(root, 'test-'));
-const port = 3222;
+let port = 0; // cổng do hệ điều hành cấp, đặt lại trong beforeEach
 Object.assign(process.env, {
-  DATA_DIR: tmp, DEV_LOGIN: '1', NEXTAUTH_SECRET: 'x', NEXTAUTH_URL: `http://localhost:${port}`,
-  AI_API_KEY: 'mock-only', AI_BASE_URL: 'http://127.0.0.1:3221/v1',
+  DATA_DIR: tmp, DEV_LOGIN: '1', NEXTAUTH_SECRET: 'x', NEXTAUTH_URL: 'http://localhost',
+  AI_API_KEY: 'mock-only', AI_BASE_URL: 'http://127.0.0.1:1/v1',
 });
 
 const { mockLive, MODEL, TRANSCRIBE } = require('./mock-live-upstream');
@@ -74,16 +74,19 @@ async function until(check) {
 }
 
 before(async () => {
-  mock = await mockLive(3221);
+  mock = await mockLive();
   process.env.CABIN_UPSTREAM_URL = mock.url;
+  process.env.AI_BASE_URL = mock.url.replace(/^ws/, 'http').replace(/\/live$/, '');
 });
 
 beforeEach(async () => {
   clock = fakeClock();
   relay = createRelay({ clock });
   server = http.createServer().on('upgrade', relay.upgrade);
-  server.listen(port, '127.0.0.1');
+  server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  port = server.address().port;
+  process.env.NEXTAUTH_URL = `http://localhost:${port}`;
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     if (key.startsWith('cabin_')) setSetting(key, value);
   }
@@ -134,7 +137,7 @@ function setBalance(micro) {
 }
 
 test('Cabin: từ chối khi chưa có giá, cache 10 phút và dùng giá cũ lúc GET lỗi', async t => {
-  const isolated = await mockLive(3223);
+  const isolated = await mockLive();
   process.env.CABIN_UPSTREAM_URL = isolated.url;
   t.after(async () => {
     process.env.CABIN_UPSTREAM_URL = mock.url;
@@ -173,6 +176,7 @@ test('Cabin: phiên đủ tiền, dựng setup an toàn, chỉ chuyển đúng a
     system_instruction: mock.setups[0].system_instruction,
     automatic_activity_detection: { silence_duration_ms: 600 },
     session_resumption: true, language_code: 'en-US', thinking_level: 'minimal', voice: 'Puck',
+    context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 },
   });
   assert.match(mock.setups[0].system_instruction, /consecutive interpreter.*into English/);
   assert.match(mock.setups[0].system_instruction, /repeat the sentence/);
@@ -455,7 +459,7 @@ test('Cabin: origin sai, thiếu cookie, cookie hỏng, user không tồn tại 
 
 test('Cabin: origin HTTPS dùng cookie __Secure- của NextAuth, kể cả khi chia phần', async t => {
   const original = process.env.NEXTAUTH_URL;
-  process.env.NEXTAUTH_URL = 'https://dich.airender.vn';
+  process.env.NEXTAUTH_URL = 'https://dich.example.org';
   t.after(() => { process.env.NEXTAUTH_URL = original; });
   const name = '__Secure-next-auth.session-token';
   const token = auth.slice(auth.indexOf('=') + 1);
@@ -588,17 +592,18 @@ test('Cabin: cài đặt chỉ nhận khoá hợp lệ, model dịch có giá v�
   assert.equal(await updateSettings({ cabin_markup: 1.5 }), null);
   const offer = quote([{ id: MODEL, kind: 'conversation', usd_per_minute: 0.0368 }], cabinSettings());
   assert.equal(offer.credit_micro_per_min, 55200);
-  const plain = makeSetup({ ...START, voice: 'Puck', target_lang: 'lo' }, MODEL, offer);
+  const [compressed, plain] = makeSetup({ ...START, voice: 'Puck', target_lang: 'lo' }, MODEL, offer);
   assert.equal('voice' in plain, false);
+  assert.deepEqual(compressed, { ...plain, context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 } });
   // Model không có thinking_levels (gemini-3.8-live) và ngôn ngữ Live không nhận language_code.
   assert.equal('thinking_level' in plain, false);
   assert.equal('language_code' in plain, false);
   assert.match(plain.system_instruction, /into Lao.*stay silent/);
-  const tab = makeSetup({ ...START, source: 'tab' }, MODEL, offer);
+  const [, tab] = makeSetup({ ...START, source: 'tab' }, MODEL, offer);
   assert.equal(tab.activity_handling, 'NO_INTERRUPTION');
   assert.deepEqual(tab.automatic_activity_detection, { silence_duration_ms: 300, end_of_speech_sensitivity: 1 });
   assert.match(tab.system_instruction, /simultaneous interpreter/);
-  const duplex = makeSetup({ ...START, source: 'tab' }, 'google/gemini-live-duplex-1', offer);
+  const [, duplex] = makeSetup({ ...START, source: 'tab' }, 'google/gemini-live-duplex-1', offer);
   assert.equal('automatic_activity_detection' in duplex, false);
   assert.equal('activity_handling' in duplex, false);
   assert.equal('activity_handling' in plain, false);
@@ -621,31 +626,56 @@ test('Cabin: mất kết nối client hoàn tiền và không giữ chỗ', asyn
   assert.equal(history({ page: 1, size: 1, offset: 0 }, user.id).rows[0].end_reason, 'disconnect');
 });
 
-test('Cabin: dọn phiên treo không hoàn, không ghi lặp phút đã trả', () => {
+test('Cabin: dọn phiên treo hoàn phần phút chưa dùng, không hoàn hai lần', () => {
   const info = { ...START, userId: user.id, id: require('node:crypto').randomUUID(), price: PRICE, model: MODEL };
   prepay(info, 1);
   assert.throws(() => prepay(info, 1));
   closeOrphans();
   closeOrphans();
-  assert.equal(ledger(info.id).length, 1);
-  assert.equal(account(user.id).balance_micro, user.balance_micro - PRICE);
+  // Chưa có mốc nào được lưu: khách được tính tối đa 10 giây (một khoảng ghi mốc), còn lại hoàn.
+  const used = Math.round(PRICE / 6);
+  assert.equal(ledger(info.id).length, 2);
+  assert.equal(ledger(info.id).at(-1).amount_micro, PRICE - used);
+  assert.equal(account(user.id).balance_micro, user.balance_micro - used);
   assert.equal(activeSessions().length, 0);
-  assert.equal(settle(info.id, 0, 'user').charged_micro, PRICE);
+  assert.equal(settle(info.id, 0, 'user').charged_micro, used);
   // Phiên còn mở khi máy chủ khởi động lại: ghi rõ lý do, không lẫn với mất kết nối (A36).
   assert.equal(history({ page: 1, size: 1, offset: 0 }, user.id).rows[0].end_reason, 'server_restart');
   const note = ledgerHistory(getDb(), user.id, { size: 100, offset: 0 }).rows.find(r => r.kind === 'cabin').note;
   assert.match(note, /^Kết thúc bất thường \(máy chủ khởi động lại\)/);
 });
 
+test('Cabin: máy chủ chết giữa phiên thì tính tới mốc đã lưu cộng 10 giây', () => {
+  const { markSeconds } = require('../server/cabin/billing');
+  const info = { ...START, userId: user.id, id: require('node:crypto').randomUUID(), price: PRICE, model: MODEL };
+  prepay(info, 1);
+  markSeconds(info.id, 30);
+  markSeconds(info.id, 20); // mốc cũ tới muộn: không lùi
+  closeOrphans();
+  const row = history({ page: 1, size: 1, offset: 0 }, user.id).rows[0];
+  assert.deepEqual([row.seconds, row.charged_micro], [40, Math.round(PRICE * 4 / 6)]);
+});
+
+test('Cabin: model từ chối nén ngữ cảnh thì phiên micro vẫn chạy bằng setup dự phòng', async () => {
+  mock.rejectField = 'context_window_compression';
+  const c = await open();
+  assert.equal(c.ready.type, 'ready');
+  assert.deepEqual(mock.setups.map(s => 'context_window_compression' in s), [true, false]);
+});
+
 test('Cabin: gửi SIGTERM thật, trả tiền trước khi process thoát (không cần build Next)', async t => {
+  const free = http.createServer().listen(0, '127.0.0.1');
+  await once(free, 'listening');
+  const own = free.address().port;
+  await new Promise(resolve => free.close(resolve));
   // Chỉ thay phần render HTTP, dùng nguyên serve() và lifecycle của server.js.
   const child = spawn(process.execPath, ['-e', `
     require('./server').serve({
       prepare() {}, getRequestHandler() { return (req, res) => res.end(); }, close() {}
-    }, 3224)
+    }, ${own})
   `], {
     cwd: path.resolve(__dirname, '..'),
-    env: { ...process.env, NEXTAUTH_URL: 'http://localhost:3224' },
+    env: { ...process.env, NEXTAUTH_URL: `http://localhost:${own}` },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
@@ -653,7 +683,7 @@ test('Cabin: gửi SIGTERM thật, trả tiền trước khi process thoát (kh�
   let ready = false;
   child.stdout.on('data', data => { if (data.toString().includes('[web] Sẵn sàng')) ready = true; });
   await until(() => ready);
-  const c = await client(3224, auth, 'http://localhost:3224');
+  const c = await client(own, auth, `http://localhost:${own}`);
   c.send(START);
   const { session_id: id } = await c.next('ready');
   child.kill('SIGTERM');
@@ -778,11 +808,11 @@ test('Tab: dịch nháp phần đang nói, bỏ bản nháp về trễ sau khi �
     type: 'translated', seg: 1, text: 'EN[Chúng ta sẽ bàn về kế hoạch kinh doanh]', final: false,
   });
   assert.match(mock.chats[0].request.messages[0].content, /still talking/);
-  // Chưa đủ 1,5 giây hoặc chưa dài thêm đáng kể: không dịch nháp lại.
+  // Chưa đủ 2,5 giây hoặc chưa dài thêm đáng kể: không dịch nháp lại.
   send(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một và ngân sách'));
   await sync(c);
   assert.equal(mock.chats.length, 1);
-  await clock.advance(1500);
+  await clock.advance(2500);
   let release;
   mock.chatHold = new Promise(resolve => { release = resolve; });
   send(interim('Chúng ta sẽ bàn về kế hoạch kinh doanh quý một và ngân sách quảng cáo'));

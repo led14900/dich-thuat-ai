@@ -1,4 +1,4 @@
-# Dịch AI — dich.airender.vn
+# Dịch AI: bản web
 
 Web dịch tài liệu trả theo credit (1 credit = 1 USD), đăng nhập bằng Gmail, gọi AI qua proxy OpenAI-compatible.
 Tái sử dụng phần dịch của app desktop trong `../lib` (đọc trang PDF bằng model vision → Markdown → dịch → xuất Word).
@@ -47,9 +47,10 @@ Lần đầu build mất vài phút. Xong thì mở `http://localhost:3100` trê
 Hai container `dich-thuat-ai-web-1` và `dich-thuat-ai-worker-1` tự chạy lại khi Docker Desktop khởi động.
 
 **3. Cloudflare:** Zero Trust → **Networks → Tunnels** → tunnel đang chạy trên máy này → **Public Hostname → Add**:
-Subdomain `dich`, Domain `airender.vn`, Type `HTTP`, URL `localhost:3100` → Save. Không cần khởi động lại cloudflared.
+Subdomain và Domain là địa chỉ web của bạn (viết tắt `<địa-chỉ-web>` ở dưới), Type `HTTP`, URL `localhost:3100` → Save. Không cần khởi động lại cloudflared.
+Địa chỉ này chỉ khai báo ở `NEXTAUTH_URL` trong `web/.env`. Đổi địa chỉ thì sửa ba nơi: `NEXTAUTH_URL` (rồi `docker compose up -d`), redirect URI của Google, URL webhook SePay. Bỏ trống `NEXTAUTH_URL` thì web dùng `http://localhost:3100` và ghi cảnh báo vào log.
 
-**Google OAuth** (một lần): Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → Web application, Authorized redirect URI `https://dich.airender.vn/api/auth/callback/google`. Ở *OAuth consent screen* bấm **Publish** để mọi Gmail đăng nhập được.
+**Google OAuth** (một lần): Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → Web application, Authorized redirect URI `https://<địa-chỉ-web>/api/auth/callback/google`. Ở *OAuth consent screen* bấm **Publish** để mọi Gmail đăng nhập được.
 
 **Cập nhật bản mới:**
 
@@ -119,6 +120,7 @@ Bản sao lưu đã chép sang ổ khác hoặc lên đám mây thì xoá riêng
 
 ## Vận hành
 
+- Trang chủ và các trang giới thiệu là trang dựng sẵn, làm mới mỗi 5 phút, khi web khởi động và ngay khi lưu cài đặt hoặc giá trong Quản trị.
 - Log: `docker compose logs -f web` và `docker compose logs -f worker`.
 - Worker khởi động lại giữa chừng: job tự quay lại hàng đợi, trang đã dịch được giữ, không trừ tiền lần hai.
 - Chỉ chạy **một** tiến trình worker (mỗi lần khởi động, worker đưa mọi job đang chạy về hàng đợi). Muốn nhanh hơn thì tăng số job/trang song song bên dưới, đừng chạy thêm worker.
@@ -139,7 +141,7 @@ Server AI giả lập để test không tốn tiền: `node test/mock-ai.js 4010
 
 **Triển khai:** vẫn dùng lệnh cập nhật bản mới ở trên. Web chạy `node server.js`, không dùng `next start` vì cần nhận WebSocket tại `/api/cabin/ws` cùng cổng với Next. Giữ nguyên `localhost:3100` → cổng `3000` trong container và Cloudflare Tunnel. Nếu có proxy khác ở giữa, phải chuyển tiếp WebSocket Upgrade, cookie và Origin. Chỉ chạy **một tiến trình web** trên mỗi database: danh sách phiên trong RAM dùng chung với API quản trị. Worker vẫn chạy riêng.
 
-- Kiểm tra `web/.env`: `NEXTAUTH_URL=https://dich.airender.vn`, `AI_BASE_URL=https://par.airender.vn/v1`, `AI_API_KEY` có quyền Live và đủ ngân sách. Đổi khoá bằng `setup-env.ps1`. Không đưa khoá vào biến `NEXT_PUBLIC_*`, URL hay trình duyệt. Không bật `DEV_LOGIN` hoặc đặt `CABIN_UPSTREAM_URL` trên máy thật.
+- Kiểm tra `web/.env`: `NEXTAUTH_URL=https://<địa-chỉ-web>`, `AI_BASE_URL=https://par.airender.vn/v1`, `AI_API_KEY` có quyền Live và đủ ngân sách. Đổi khoá bằng `setup-env.ps1`. Không đưa khoá vào biến `NEXT_PUBLIC_*`, URL hay trình duyệt. Không bật `DEV_LOGIN` hoặc đặt `CABIN_UPSTREAM_URL` trên máy thật.
 - **Quản trị → Cabin**: mặc định bật, hệ số giá 1, tối đa 3 phiên toàn hệ thống, 1 phiên/tài khoản, 60 phút/phiên, dừng sau 120 giây không nhận audio. Chừa đủ hạn mức kết nối của khoá cho cả worker. Tắt tính năng để chặn phiên mới; muốn kết thúc ngay phiên đang chạy, dùng nút Dừng.
   - **Micro**: model hội thoại `cabin_model` (mặc định `google/gemini-live-1`), phiên dịch theo câu như ứng dụng Android. Model dịch đồng thời `*-live-translate` không dùng vì ra từng cụm 2–3 giây. Chọn model song công (`*duplex*`) thì máy chủ không gửi cài đặt VAD (Google từ chối).
   - **Âm thanh tab**: mặc định chạy **phụ đề** (`cabin_tab_pipeline = subtitle`): `google/gemini-transcribe-live-1` chép lời, rồi model chữ `google/gemini-3.5-flash-lite` dịch từng đoạn. Giá mỗi phút = giá phút chép lời + phí token dịch ước tính (16k token vào, 3k token ra mỗi phút), nhân hệ số giá. Chuyển sang **giọng đọc** (dùng model hội thoại như micro) ở mục "Âm thanh tab" trong Quản trị → Cabin.
@@ -154,7 +156,7 @@ cd C:\dich-thuat-ai; docker compose exec web node scripts/probe-live.js
 
 Muốn dùng file riêng: chép WAV PCM16 mono (tần số bất kỳ 8–192 kHz) vào container rồi truyền đường dẫn làm tham số. Script in bảng model, gửi tối đa 10 giây rồi 3 giây im lặng và `media_end`, đợi 5 giây rồi đóng. Kiểm tra `transcription.text`, `finished`, các khung sau `media_end` và mã đóng (1000 là tốt). Đầu ra đã rút gọn `data` và che khoá/token nhưng **có lời nói**, không đưa vào repo hay log công khai.
 
-**Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production cổng 3231–3232, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only`, `AI_BASE_URL=http://127.0.0.1:3211/v1` (dịch chữ của tab phụ đề gọi địa chỉ này) và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
+**Thử không tốn phí** (Linux, trong `web/`): `npm test`, `npm run build`, rồi `node test/cabin-production.js`. Script cuối tự chạy mock và web production trên các cổng trống, đăng nhập thử, dùng client `ws`, kiểm tra quản trị và hoàn tiền khi nhận `SIGTERM`. Dành riêng `/tmp/cabin-a-data` cho thử nghiệm. Nếu thử giao diện thủ công, chạy `node test/mock-live-upstream.js 3211`; ở terminal khác chạy `npm run dev` với `PORT=3212`, `NEXTAUTH_URL=http://localhost:3212`, `DEV_LOGIN=1`, `NEXTAUTH_SECRET=x`, `DATA_DIR=/tmp/cabin-a-data`, `AI_API_KEY=mock-only`, `AI_BASE_URL=http://127.0.0.1:3211/v1` (dịch chữ của tab phụ đề gọi địa chỉ này) và `CABIN_UPSTREAM_URL=ws://127.0.0.1:3211/v1/live`. Chỉ thử trên máy riêng; mock trả chữ mẫu và PCM im lặng.
 
 ## Lồng tiếng video
 
@@ -221,12 +223,12 @@ Code: `server/video.js` (kiểm link, báo giá, tạo job, Range, ack), `worker
 
 ## Nạp tiền tự động qua SePay
 
-Khách vào **Credit** → chọn số tiền → hiện mã VietQR (số tiền + nội dung `DICH000012` điền sẵn) → chuyển khoản → SePay báo webhook → credit được cộng sau vài giây, trang tự báo "Đã nhận tiền".
-Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt → Giá nạp, mặc định 1.500đ / credit — khuyến mại "Nạp 100 credit chỉ 150k", giá gốc gạch ngang lấy từ Giá USD thị trường 26.000đ).
+Khách vào **Credit** → chọn số tiền → hiện mã VietQR (số tiền + nội dung điền sẵn, VD `DICH000012 Q7KM`; 4 ký tự cuối đổi theo từng mã QR để đối soát) → chuyển khoản → SePay báo webhook → credit được cộng sau vài giây, trang tự báo "Đã nhận tiền".
+Credit cộng = số tiền VNĐ ÷ tỷ giá (Quản trị → Cài đặt → Giá nạp, mặc định 1.500đ / credit — khuyến mại "Nạp 100 credit chỉ 150k").
 
 1. Đăng ký [my.sepay.vn](https://my.sepay.vn), liên kết tài khoản ngân hàng nhận tiền.
 2. **Webhooks → Thêm webhook**:
-   - URL: `https://dich.airender.vn/api/sepay/webhook`
+   - URL: `https://<địa-chỉ-web>/api/sepay/webhook`
    - Sự kiện: *Có tiền vào*
    - Chứng thực: **API Key** → tự đặt một chuỗi dài ngẫu nhiên.
 3. Chạy lại `setup-env.ps1`, chọn `y` ở câu hỏi SePay và điền, hoặc sửa tay `web/.env`:

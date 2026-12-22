@@ -7,7 +7,7 @@ import { DichCabinLogo } from '@/components/dich-cabin/dich-cabin-app-logo-featu
  */
 const PRODUCTS = [
   { key: 'dich', name: 'Dịch AI', host: 'Website' /* không ghi tên miền: địa chỉ có thể đổi */, desc: 'Dịch tài liệu giữ nguyên định dạng, phiên dịch trực tiếp trên trình duyệt, lồng tiếng video. Trả theo mức dùng.', icon: 'dichai', here: true },
-  { key: 'cabin', name: 'Dịch Cabin', host: 'App Android', desc: 'Phiên dịch giọng nói trực tiếp, hội thoại 2 chiều, chép lời và biên bản cuộc họp, camera dịch chữ.', apk: true },
+  { key: 'cabin', name: 'Dịch Cabin', host: 'App Android', desc: 'Phiên dịch giọng nói trực tiếp, hội thoại 2 chiều. Trên app Android có thêm biên bản cuộc họp và camera dịch chữ.', apk: true },
   { key: 'proxyai', name: 'ProxyAI', host: 'proxyai.mailpilot.vn', href: 'https://proxyai.mailpilot.vn', desc: 'API chuẩn OpenAI: một API key gọi được cả GPT lẫn Gemini để chat, tạo ảnh, video, nhạc, giọng đọc. Tính theo $, không thuê bao.', icon: 'api' },
   { key: 'cleanai', name: 'CleanAI', host: 'Google Play', href: 'https://play.google.com/store/apps/details?id=vn.airender.cleanai', img: '/apps/cleanai.png', desc: 'Kiểm tra văn bản, tệp và ảnh có dấu hiệu do AI tạo ra; đọc và gắn metadata cho ảnh ngay trên điện thoại.', play: true },
   { key: 'lichvansu', name: 'Lịch Vạn Sự AI', host: 'Google Play', href: 'https://play.google.com/store/apps/details?id=vn.airender.lichvansu', img: '/apps/lichvansu.png', desc: 'Lịch âm dương, ngày tốt xấu, giờ hoàng đạo, lá số Bát tự, phong thuỷ; trợ lý AI luận giải dễ hiểu.', play: true },
@@ -122,10 +122,10 @@ function Card({ p, k, apk, apkUrl, reveal }) {
       {...(p.apk && apk ? { download: 'DichCabin.apk' } : {})}
       aria-current={p.here ? 'page' : undefined}
       style={{ '--d': `${k * 70}ms` }}
-      className={`${reveal ? 'reveal ' : ''}group relative flex flex-col overflow-hidden rounded-2xl border p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg ${cabin ? 'border-[#0B1220] bg-[#0B1220] text-white hover:shadow-[#2563EB]/20' : p.here ? 'border-accent/40 bg-accent/5' : 'border-line bg-white hover:border-accent/50'}`}
+      className={`${reveal ? 'reveal ' : ''}group relative flex flex-col overflow-hidden rounded-2xl border p-5 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg ${cabin ? 'border-ink bg-ink text-white hover:shadow-accent/20' : p.here ? 'border-accent/40 bg-accent/5' : 'border-line bg-white hover:border-accent/50'}`}
     >
       {/* Vệt sáng chạy dọc mép trên khi rê chuột: "đường truyền" vào sản phẩm */}
-      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-gradient-to-r from-accent via-[#60A5FA] to-ink-2 transition-transform duration-500 group-hover:scale-x-100" />
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-gradient-to-r from-accent via-[#2bbfb8] to-ink-2 transition-transform duration-500 group-hover:scale-x-100" />
       <div className="flex items-center gap-3">
         {cabin
           ? <DichCabinLogo size={44} className="shrink-0 rounded-xl" />
@@ -136,10 +136,10 @@ function Card({ p, k, apk, apkUrl, reveal }) {
           <h3 className="font-semibold">{p.name}</h3>
           <div className={`flex items-center gap-1.5 truncate text-xs ${cabin ? 'text-slate-300' : 'text-muted'}`}><span aria-hidden className={`live-dot h-1.5 w-1.5 shrink-0 rounded-full ${cabin ? 'bg-[#2bbfb8]' : 'bg-accent'}`} />{p.play && <Svg d={PATHS.play} className="h-3 w-3" />}{p.host}</div>
         </div>
-        {cabin && <span className="badge ml-auto bg-white/10 text-[#7dd3fc]">Mới</span>}
+        {cabin && <span className="badge ml-auto bg-white/10 text-[#5fd6cf]">Mới</span>}
       </div>
       <p className={`mt-3 flex-1 text-sm ${cabin ? 'text-slate-300' : 'text-muted'}`}>{p.desc}</p>
-      <span className={`mt-4 inline-flex items-center gap-1.5 text-sm font-semibold ${cabin ? 'text-[#7dd3fc]' : p.here ? 'text-accent-deep' : 'text-accent-dark'}`}>
+      <span className={`mt-4 inline-flex items-center gap-1.5 text-sm font-semibold ${cabin ? 'text-[#5fd6cf]' : p.here ? 'text-accent-deep' : 'text-accent-dark'}`}>
         {action}
         {!p.here && <Svg d={p.apk && apk ? PATHS.down : PATHS.arrow} className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
       </span>

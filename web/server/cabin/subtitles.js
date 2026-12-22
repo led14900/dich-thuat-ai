@@ -25,7 +25,7 @@ const MAX_AGE = 4500;      // phần chờ lâu hơn mức này (ms) thì chốt
 const MAX_SEG = 240;       // một đoạn hiển thị không dài quá mức này
 const DRAFT_MIN = 24;      // phần đang nói đủ dài mới dịch nháp
 const DRAFT_STEP = 16;     // dài thêm chừng này mới dịch nháp lại
-const DRAFT_GAP = 1500;    // ms giữa hai lượt dịch nháp
+const DRAFT_GAP = 2500;    // ms giữa hai lượt dịch nháp
 const PARALLEL = 3;         // số lượt gọi model chữ cùng lúc, tính cả lượt dịch nháp
 const ALIGN_CELLS = 400000; // trần ô của bảng căn chỉnh (số từ đã chốt × số từ bản cuối)
 

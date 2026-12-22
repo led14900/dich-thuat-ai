@@ -38,12 +38,16 @@ function interpreter(language, echo, simultaneous) {
   ].join(' ');
 }
 
+// Phiên dài: nhà cung cấp tự rút gọn ngữ cảnh khi gần đầy, phiên không bị ngắt giữa chừng.
+const COMPRESSION = { context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 } };
+
 // Dựng mới hoàn toàn; không chuyển model, chỉ dẫn, glossary hay trường lạ của trình duyệt.
 // Micro: dịch theo câu (người nói dừng 0,6 giây thì dịch).
 // Âm thanh tab khi quản trị chọn kiểu giọng đọc (mặc định là phụ đề trực tiếp, xem makeTranscribeSetup):
 // dịch đồng thời bằng cùng model hội thoại,
 // chốt cụm sau 0,3 giây ngắt nghỉ và không để tiếng mới cắt ngang bản dịch đang đọc.
 function makeSetup(m, model, { voices, languages, thinking }) {
+  // Trả [setup, dự phòng] như makeTranscribeSetup: model nào không nhận nén ngữ cảnh thì chạy bản dự phòng.
   if (!languages.some(([code]) => code === m.target_lang)) return null;
   const [language, speech] = TARGET[m.target_lang] ?? [];
   if (!language) return null;
@@ -68,7 +72,7 @@ function makeSetup(m, model, { voices, languages, thinking }) {
     if (!voices.includes(m.voice)) return null;
     setup.voice = m.voice;
   }
-  return setup;
+  return [{ ...setup, ...COMPRESSION }, setup];
 }
 
 /**
@@ -84,7 +88,7 @@ function makeTranscribeSetup(m, model) {
     interim_transcript_timestamp_enabled: true,
     session_resumption: true,
   };
-  const setup = { ...base, context_window_compression: { trigger_tokens: 104857, target_tokens: 52428 } };
+  const setup = { ...base, ...COMPRESSION };
   // Biết trước ngôn ngữ người nói thì chép đúng hơn; "auto" để máy tự nhận.
   if (m.source_lang && m.source_lang !== 'auto') {
     setup.transcription = { language_codes: [m.source_lang.split('-')[0]] };

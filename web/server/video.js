@@ -349,6 +349,15 @@ const SENT_END = /[.!?。！？…]["'”’)\]]*$/;
 const ABBR_END = /(?:^|[\s("“'])(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|No|Nos|vs|Fig|Vol|TP|TS|ThS|GS|PGS|BS|KS|(?:\p{L}\.)*\p{Lu})\.$/u;
 const MIN_CUE_SEC = 0.8; // câu quá ngắn chớp mất trước khi đọc kịp: kéo dài tới đây nếu câu sau chưa bắt đầu
 const CUE = { maxChars: 84, maxSec: 7, pauseSec: 0.8, commaChars: 50 };
+// Chữ Hán, Kana, Hangul rộng gấp đôi chữ Latin và đọc chậm hơn trên mỗi ký tự: 2 dòng × 20.
+const CUE_WIDE = { maxChars: 40, commaChars: 22 };
+const WIDE = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff]/g;
+/** Giới hạn độ dài câu theo loại chữ chiếm đa số trong cả đoạn (tên riêng Latin xen vào không đổi kết quả). */
+function cueLimits(text, opts) {
+  const letters = text.match(/\p{L}/gu)?.length || 0;
+  const wide = text.match(WIDE)?.length || 0;
+  return { ...CUE, ...(wide > letters / 2 ? CUE_WIDE : {}), ...opts };
+}
 
 /** Nối từ thành câu: thêm dấu cách trừ giữa hai chữ không dùng dấu cách (Hán, Nhật, Thái…) và trước dấu câu. */
 function joinWord(text, word) {
@@ -362,12 +371,12 @@ function joinWord(text, word) {
 }
 
 /**
- * Câu phụ đề từ mốc thời gian từng từ (giây). Cắt khi: hết câu; nghỉ > 0,8 giây; dài quá 84 ký tự (2 dòng × 42)
- * hoặc quá 7 giây; dài hơn 50 ký tự mà gặp dấu phẩy.
+ * Câu phụ đề từ mốc thời gian từng từ (giây). Cắt khi: hết câu; nghỉ > 0,8 giây; dài quá 84 ký tự (2 dòng × 42;
+ * chữ Trung, Nhật, Hàn: 40) hoặc quá 7 giây; dài hơn 50 ký tự (22) mà gặp dấu phẩy.
  * @returns {{start:number, end:number, text:string}[]}
  */
 function buildCues(words, opts = {}) {
-  const o = { ...CUE, ...opts };
+  const o = cueLimits((words || []).map(w => w?.word ?? w?.text ?? '').join(''), opts);
   const out = [];
   let cur = null;
   // Từ thiếu mốc kết thúc: cue tối thiểu 0,3 giây để còn hiện được.
@@ -397,7 +406,7 @@ function buildCues(words, opts = {}) {
 
 /** Không có mốc từng từ: cắt segment thành câu, chia thời gian theo số ký tự. */
 function cuesFromSegments(segments, opts = {}) {
-  const o = { ...CUE, ...opts };
+  const o = cueLimits((segments || []).map(s => s?.text || '').join(''), opts);
   const out = [];
   for (const s of segments || []) {
     const text = String(s?.text || '').replace(/\s+/g, ' ').trim();
@@ -413,7 +422,7 @@ function cuesFromSegments(segments, opts = {}) {
       else if (p.length > o.maxChars) {
         let rest = p;
         while (rest.length > o.maxChars) {
-          let cut = rest.lastIndexOf(' ', o.maxChars);
+          let cut = Math.max(rest.lastIndexOf(' ', o.maxChars), ...['、', '，', '；'].map(c => rest.lastIndexOf(c, o.maxChars - 1) + 1));
           if (cut < o.maxChars / 2) cut = o.maxChars;
           chunks.push(rest.slice(0, cut).trim());
           rest = rest.slice(cut).trim();
@@ -752,8 +761,8 @@ async function createVideoJob(user, input, opts) {
       if (n >= MAX_ACTIVE_JOBS) throw tooMany(n);
       const r = d.prepare(
         `INSERT INTO jobs(user_id, kind, file_name, model_id, target_lang, source_lang, mode, template_id,
-           input_price_per_m, output_price_per_m, units_total, estimate_micro, request_id)
-         VALUES (?, 'video', ?, ?, ?, ?, 'subtitle', 'default', ?, ?, 0, ?, ?)`
+           input_price_per_m, output_price_per_m, units_total, estimate_micro, request_id, queued_at)
+         VALUES (?, 'video', ?, ?, ?, ?, 'subtitle', 'default', ?, ?, 0, ?, ?, datetime('now'))`
       ).run(user.id, src.kind === 'youtube' ? src.title : src.name, prices.textModel, o.targetLang, o.sourceLang,
         prices.text.in, prices.text.out, estimate, opts.requestId || null);
       const id = Number(r.lastInsertRowid);

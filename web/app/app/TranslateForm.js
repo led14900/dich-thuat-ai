@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { balance as fmtBalance, price, usd, MODE_LABEL, sizeLabel } from '@/components/format';
@@ -7,6 +7,8 @@ import { IconFile, IconChevron, Spinner } from '@/components/Icons';
 import { JOBS_CHANGED } from './JobList';
 import Illustration from '@/components/Illustration';
 import PageTitle from '@/components/PageTitle';
+import { docSizeOf, textSizeOf } from '@/components/docSize';
+import { estimateMicro } from '@/server/estimate';
 
 const MODELS_SHOWN = 4; // điện thoại: danh sách dài thì gập bớt
 
@@ -36,7 +38,10 @@ export default function TranslateForm({ models, languages, templates, balance, m
     sourceLang: 'auto',
     mode: 'two-column',
     templateId: 'default',
+    skipFurniture: false,
+    glossary: '',
   });
+  const [fileSize, setFileSize] = useState(null); // cỡ file đọc trong trình duyệt để ước tính giá; null = chưa/không biết
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState(null); // % đã tải lên
   const [allModels, setAllModels] = useState(false);
@@ -64,9 +69,25 @@ export default function TranslateForm({ models, languages, templates, balance, m
     return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
   }, [router]);
 
+  useEffect(() => {
+    let alive = true;
+    setFileSize(null);
+    if (file) docSizeOf(file).then(s => { if (alive) setFileSize(s); });
+    return () => { alive = false; };
+  }, [file]);
+  const size = useMemo(() => (tab === 'text' ? textSizeOf(text) : fileSize), [tab, text, fileSize]);
+  // Biết cỡ tài liệu thì báo giá cả tài liệu, không thì giá một trang A4 nhiều chữ.
+  const priceOf = (m) => (size
+    ? `~${price(estimateMicro({ ...size, bilingual: opts.mode !== 'clean', model: m }))}`
+    : `~${price(m.page_micro)}/trang`);
+  const priceNote = size
+    ? `Giá ước tính cho ${size.kind === 'pdf' ? `cả tài liệu (${size.units.toLocaleString('vi-VN')} trang)` : size.kind === 'image' ? 'ảnh này' : 'cả văn bản này'}, trang nhiều chữ thì cao hơn.`
+    : 'Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ.';
+
   const set = (k) => (e) => setOpts(o => ({ ...o, [k]: e.target.value }));
   const model = models.find(m => m.id === opts.modelId);
   const isVisual = tab === 'file' && !!file && VISUAL_RE.test(file.name);
+  const canSkip = tab === 'file' && (!file || isVisual); // chỉ PDF/ảnh mới có bước đọc trang
   // PDF/ảnh cần model đọc được ảnh: model không đọc được thì khoá lại.
   const usable = (m) => !isVisual || m.vision;
   const noVisionModel = isVisual && !models.some(m => m.vision);
@@ -110,7 +131,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
     const fd = new FormData();
     fd.append('requestId', requestId.current);
     // Chuyên ngành áp dụng cho mọi loại tài liệu: bước đọc PDF/ảnh và bước dịch.
-    Object.entries(opts).forEach(([k, v]) => fd.append(k, v));
+    Object.entries(opts).forEach(([k, v]) => fd.append(k, typeof v === 'boolean' ? (v ? '1' : '') : v));
     if (tab === 'file') fd.append('file', file); else fd.append('text', text);
     try {
       // XHR thay cho fetch để biết % đã tải lên (file PDF lớn mất vài giây đến vài chục giây).
@@ -243,9 +264,8 @@ export default function TranslateForm({ models, languages, templates, balance, m
             <label key={m.id} className={`flex items-start gap-3 rounded-lg border p-2.5 text-sm sm:p-3 transition ${!usable(m) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${opts.modelId === m.id ? 'border-accent bg-accent/5 ring-2 ring-accent/20' : 'border-line hover:border-accent/50'}`}>
               <input type="radio" name="model" className="mt-1 accent-[#0e9f9a]" checked={opts.modelId === m.id} disabled={!usable(m)} onChange={() => setOpts(o => ({ ...o, modelId: m.id }))} />
               <span className="flex-1">
-                <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">~{price(m.page_micro)}/trang</span></span>
+                <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{m.label}</span><span className="shrink-0 whitespace-nowrap text-accent-dark">{priceOf(m)}</span></span>
                 <span className="block text-xs text-muted">{m.description}{!usable(m) && ' (không đọc được PDF/ảnh)'}</span>
-                <span className="hidden text-xs text-muted sm:block">Vào {usd(m.input_price_per_m)} · Ra {usd(m.output_price_per_m)} / 1M token</span>
               </span>
             </label>
           ))}
@@ -257,7 +277,41 @@ export default function TranslateForm({ models, languages, templates, balance, m
             <IconChevron width={16} height={16} className={`transition-transform ${allModels ? 'rotate-180' : ''}`} />
           </button>
         )}
+        <details className="group mt-1 text-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+            Đơn giá theo token <IconChevron width={16} height={16} className="transition-transform group-open:rotate-180" />
+          </summary>
+          <table className="w-full text-xs">
+            <thead className="text-left text-muted"><tr><th className="py-1.5 font-medium">USD / 1 triệu token</th><th className="py-1.5 text-right font-medium">Vào</th><th className="py-1.5 pl-3 text-right font-medium">Ra</th></tr></thead>
+            <tbody>
+              {models.map(m => (
+                <tr key={m.id} className="border-t border-line"><td className="py-1.5">{m.label}</td><td className="py-1.5 text-right tabular-nums">{usd(m.input_price_per_m)}</td><td className="py-1.5 pl-3 text-right tabular-nums">{usd(m.output_price_per_m)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       </div>
+
+      <details className="group mt-2 rounded-lg border border-line px-4 text-sm">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
+          <span>Tuỳ chọn thêm{(opts.glossary.trim() || (opts.skipFurniture && canSkip)) && <span className="ml-2 badge bg-accent/10 text-accent-deep">đang dùng</span>}</span>
+          <IconChevron width={16} height={16} className="transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 pb-4">
+          {canSkip && (
+            <label className="flex cursor-pointer items-start gap-3">
+              <input type="checkbox" className="mt-1 accent-[#0e9f9a]" checked={opts.skipFurniture} onChange={e => setOpts(o => ({ ...o, skipFurniture: e.target.checked }))} />
+              <span>Bỏ đầu trang, chân trang và số trang<span className="block text-xs text-muted">Dành cho PDF và ảnh có dòng lặp lại ở mọi trang. Tài liệu pháp lý cần số hiệu trang thì đừng chọn.</span></span>
+            </label>
+          )}
+          <div>
+            <label className="label" htmlFor={`${uid}-gloss`}>Bảng thuật ngữ</label>
+            <textarea id={`${uid}-gloss`} className="input min-h-24" aria-describedby={`${uid}-gloss-note`} value={opts.glossary} onChange={set('glossary')} maxLength={6000}
+              placeholder={'Party A = Bên A\nforce majeure = bất khả kháng'} />
+            <p id={`${uid}-gloss-note`} className="mt-1 text-xs text-muted">Mỗi dòng một cặp: từ gốc = từ dịch, tối đa 30 cặp. Thuật ngữ được dịch thống nhất giữa các trang, phí mỗi trang tăng rất ít.</p>
+          </div>
+        </div>
+      </details>
 
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
       {balance <= 0 && (
@@ -268,7 +322,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
 
       {/* Ghi chú giá: điện thoại hiện trên nút; máy tính nằm cạnh nút. */}
       <p className="mt-6 border-t border-line pt-5 text-xs text-muted sm:hidden">
-        Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
+        {priceNote} Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
       </p>
       {/* Điện thoại: khung nút là con trực tiếp của form nên "dính" được sát trên thanh menu dưới suốt lúc cuộn form. */}
       <div className="sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-10 -mx-5 mt-3 border-t border-line bg-white px-5 py-3 sm:static sm:mx-0 sm:mt-6 sm:flex sm:flex-row-reverse sm:items-center sm:justify-between sm:gap-3 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5">
@@ -279,7 +333,7 @@ export default function TranslateForm({ models, languages, templates, balance, m
           <button type="button" onClick={() => xhrRef.current?.abort()} className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-sm text-muted underline sm:mt-0 sm:w-auto">Huỷ tải lên</button>
         )}
         <p className="hidden max-w-md text-xs text-muted sm:block">
-          Giá/trang là ước tính cho 1 trang A4 nhiều chữ, dịch song ngữ. Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
+          {priceNote} Credit trừ theo token thật sau mỗi trang hoặc phần{model ? ` (${model.label})` : ''}. Hết credit thì dừng, phần đã dịch vẫn tải được.
         </p>
       </div>
     </form>

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listModels, estimateMicro, cheapestModelPromo } from '@/server/billing';
+import { AppLink, GuestOnly } from '@/components/account';
 import { getSetting } from '@/server/db';
-import { currentUser } from '@/components/currentUser.server';
 import { price, BRAND } from '@/components/format';
 import { siteUrl } from '@/components/site';
 import PromoBanner from '@/components/PromoBanner';
@@ -16,7 +16,8 @@ import { dichCabinApk, DICH_CABIN_APK_URL } from '@/server/apps';
 import { separationAvailable, vieneuAvailable, cloneAvailable, estimateVideoMicro } from '@/server/video';
 import { IconFile, IconMic, IconVideo } from '@/components/Icons';
 
-export const dynamic = 'force-dynamic';
+// Dựng sẵn cho mọi khách, làm mới mỗi 5 phút; admin lưu cài đặt, đổi model thì làm mới ngay (revalidatePath).
+export const revalidate = 300;
 
 // Biểu tượng nét mảnh cho từng ưu điểm (24×24, stroke = currentColor).
 const ICONS = {
@@ -75,15 +76,15 @@ function videoPrices(vieneu) {
 
 const vndOf = (micro, vnd) => (vnd > 0 && micro > 0 ? `≈ ${Math.max(1, Math.round(micro / 1e6 * vnd)).toLocaleString('vi-VN')}đ` : '');
 
-export default async function Home() {
-  const user = await currentUser();
+const ONE_BALANCE = 'Một số dư credit cho cả ba công cụ, luôn báo giá trước khi bắt đầu.';
+
+export default function Home() {
   const models = listModels({ enabledOnly: true });
   const bonus = Number(getSetting('signup_bonus_micro'));
   const vnd = Number(getSetting('vnd_per_credit'));
   const market = Number(getSetting('market_vnd_per_usd'));
   // Banner khuyến mại: số trang 100 credit dịch được với model rẻ nhất đang bật.
   const promo = { vndPerCredit: vnd, marketVnd: market, ...cheapestModelPromo() };
-  const cta = user ? '/app' : '/login';
   const ttl = Math.max(1, Number(getSetting('result_ttl_hours')) || 24);
   const vieneu = vieneuAvailable();
   const video = { separation: separationAvailable(), vieneu, clone: vieneu && cloneAvailable() };
@@ -118,14 +119,14 @@ export default async function Home() {
               ))}
             </ul>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={cta} className="btn-accent px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
+              <AppLink className="btn-accent px-6 py-3 text-base" userLabel="Mở Dịch AI">Dùng thử miễn phí</AppLink>
               <Link href="#bang-gia" className="btn-ghost px-6 py-3 text-base">Xem bảng giá</Link>
             </div>
-            {bonus > 0 && !user && (
-              <p className="mt-4 text-sm text-muted">
+            {bonus > 0 && (
+              <GuestOnly><p className="mt-4 text-sm text-muted">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="-mt-0.5 mr-1.5 inline text-accent-dark" aria-hidden><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1zm0 0c1.5-3 5-3 5-1s-3 1-5 1z" /></svg>Đăng nhập Gmail, nhận <b className="text-accent-dark">{bonusText(bonus)} credit</b> dùng thử
                 {promo.pageMicro > 0 && Math.floor(bonus / promo.pageMicro) >= 10 && <> (khoảng {(Math.floor(bonus / promo.pageMicro / 10) * 10).toLocaleString('vi-VN')} trang tài liệu với {promo.modelLabel})</>}.
-              </p>
+              </p></GuestOnly>
             )}
           </div>
           <div className="relative min-w-0">
@@ -152,7 +153,7 @@ export default async function Home() {
         </div>
       </div>
 
-      <ProductSuite user={user} separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
+      <ProductSuite separation={video.separation} vieneu={video.vieneu} clone={video.clone} />
 
       <section className="relative overflow-hidden bg-white">
         <div className="wrap relative py-14 sm:py-20">
@@ -233,7 +234,7 @@ export default async function Home() {
           </div>
         </div>
         <div className="reveal mt-10 text-center">
-          <Link href={cta} className="btn-accent shine overflow-hidden px-6 py-3 text-base">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
+          <AppLink className="btn-accent shine overflow-hidden px-6 py-3 text-base" userLabel="Mở Dịch AI">Dùng thử miễn phí</AppLink>
         </div>
         </div>
       </section>
@@ -273,10 +274,10 @@ export default async function Home() {
             <div className="min-w-0">
               <h2 className="text-2xl font-bold leading-snug sm:text-4xl sm:leading-snug">Dịch tài liệu, cuộc họp, video.<br /><span className="text-[#2bbfb8]">Bắt đầu trong một phút.</span></h2>
               <p className="mt-4 max-w-xl text-white/75">
-                {bonus > 0 && !user ? `Đăng nhập Gmail, nhận ${bonusText(bonus)} credit dùng thử cho cả ba công cụ.` : 'Một số dư credit cho cả ba công cụ, luôn báo giá trước khi bắt đầu.'}
+                {bonus > 0 ? <GuestOnly other={ONE_BALANCE}>Đăng nhập Gmail, nhận {bonusText(bonus)} credit dùng thử cho cả ba công cụ.</GuestOnly> : ONE_BALANCE}
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link href={cta} className="btn bg-white px-6 py-3 text-base text-ink hover:bg-paper">{user ? 'Mở Dịch AI' : 'Dùng thử miễn phí'}</Link>
+                <AppLink className="btn bg-white px-6 py-3 text-base text-ink hover:bg-paper" userLabel="Mở Dịch AI">Dùng thử miễn phí</AppLink>
                 <Link href="#bang-gia" className="btn border border-white/25 px-6 py-3 text-base text-white hover:bg-white/10">Xem bảng giá</Link>
               </div>
             </div>
@@ -294,7 +295,7 @@ export default async function Home() {
 }
 
 /**
- * Cặp ngôn ngữ cho dải chạy ngang, xáo ngẫu nhiên mỗi lần tải trang:
+ * Cặp ngôn ngữ cho dải chạy ngang, xáo ngẫu nhiên mỗi lần dựng trang:
  * mỗi thứ tiếng có một cặp sang Việt, một cặp từ Việt sang, thêm vài cặp giữa hai ngôn ngữ khác.
  */
 function langPairs() {

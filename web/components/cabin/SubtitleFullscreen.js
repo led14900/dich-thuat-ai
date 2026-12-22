@@ -4,6 +4,7 @@
  * Hỗ trợ Fullscreen API (có fallback phủ toàn cửa sổ) và Document Picture-in-Picture nếu trình duyệt có.
  */
 import { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SessionTimer } from './SessionMeters';
 
 const SIZE_CLASSES = {
@@ -108,10 +109,10 @@ function SubtitleFullscreen({
     try {
       const pipWin = await window.documentPictureInPicture.requestWindow({ width: 520, height: 220 });
       pipWin.document.title = `Phụ đề Dịch Cabin – ${targetLangLabel}`;
-      pipWin.document.body.style.cssText = 'margin:0;padding:16px;background:#071426;color:#f8fafc;font-family:system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;min-height:100vh;box-sizing:border-box;';
+      pipWin.document.body.style.cssText = 'margin:0;padding:16px;background:#0b2545;color:#f7f9fc;font-family:system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;min-height:100vh;box-sizing:border-box;';
       const src = pipWin.document.createElement('div');
       src.id = 'pip-source';
-      src.style.cssText = 'font-size:14px;color:#94a3b8;margin-bottom:8px;';
+      src.style.cssText = 'font-size:14px;color:#cbd5e1;margin-bottom:8px;';
       src.textContent = showSource && lastPair?.source ? lastPair.source : '';
       const dst = pipWin.document.createElement('div');
       dst.id = 'pip-translated';
@@ -133,7 +134,8 @@ function SubtitleFullscreen({
 
   const isRunning = status === 'running' || status === 'reconnecting';
 
-  return (
+  // Gắn thẳng vào body: trình duyệt không có Fullscreen API (iPhone) vẫn phủ được đầu trang và thanh tab.
+  return createPortal(
     <div
       ref={containerRef}
       role="dialog"
@@ -141,12 +143,12 @@ function SubtitleFullscreen({
       tabIndex={-1}
       aria-label="Phụ đề toàn màn hình"
       data-testid="cabin-fullscreen"
-      className="fixed inset-0 z-50 flex flex-col bg-[#071426] text-white outline-none"
+      className="fixed inset-0 z-[60] flex flex-col bg-ink text-white outline-none"
     >
       {/* Thanh điều khiển phía trên */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3 text-sm">
-          <span className="font-semibold text-[#2dd4bf]">Dịch Cabin</span>
+          <span className="font-semibold text-[#2bbfb8]">Dịch Cabin</span>
           {targetLangLabel && <span className="text-slate-300">→ {targetLangLabel}</span>}
           {isRunning && (
             <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs tabular-nums text-slate-200">
@@ -178,7 +180,7 @@ function SubtitleFullscreen({
             type="button"
             onClick={() => setShowSource((v) => !v)}
             aria-pressed={showSource}
-            className={`min-h-11 rounded-lg border px-3 text-xs font-medium ${showSource ? 'border-[#0e9f9a] bg-[#0e9f9a]/20 text-[#5eead4]' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
+            className={`min-h-11 rounded-lg border px-3 text-xs font-medium ${showSource ? 'border-accent bg-accent/20 text-[#5fd6cf]' : 'border-white/15 text-slate-300 hover:bg-white/10'}`}
           >
             Câu gốc
           </button>
@@ -216,7 +218,7 @@ function SubtitleFullscreen({
       {/* Khu vực chữ phụ đề lớn */}
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end overflow-y-auto px-6 py-8 sm:px-10 sm:py-12">
         {latestPairs.length === 0 ? (
-          <p className="text-center text-2xl text-slate-400">
+          <p className="text-center text-2xl text-slate-300">
             {isRunning ? 'Đang lắng nghe… phụ đề sẽ hiện tại đây.' : 'Chưa có câu dịch nào.'}
           </p>
         ) : (
@@ -226,10 +228,10 @@ function SubtitleFullscreen({
               return (
                 <div
                   key={p.seg}
-                  className={isLatest ? 'opacity-100' : 'opacity-45'}
+                  className={isLatest ? 'opacity-100' : 'opacity-60'}
                 >
                   {showSource && p.source && (
-                    <p className={`text-base sm:text-xl ${p.sourceFinal ? 'text-slate-300' : 'text-slate-400 italic'}`}>
+                    <p className={`text-base sm:text-xl ${p.sourceFinal ? 'text-slate-300' : 'text-slate-300 italic'}`}>
                       {p.source}
                     </p>
                   )}
@@ -245,6 +247,7 @@ function SubtitleFullscreen({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

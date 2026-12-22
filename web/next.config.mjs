@@ -29,6 +29,8 @@ const nextConfig = {
   experimental: {
     // CSS (~13 KB) nhúng thẳng vào HTML: bỏ một lượt tải chặn hiển thị, chữ trang chủ hiện sớm hơn trên 4G.
     inlineCss: true,
+    // Trang dựng sẵn làm mới trong bộ nhớ: container chạy bằng user node, không ghi được vào .next.
+    isrFlushToDisk: false,
   },
 };
 export default nextConfig;
