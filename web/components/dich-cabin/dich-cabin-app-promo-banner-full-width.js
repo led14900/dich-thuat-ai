@@ -46,11 +46,11 @@ export default function DichCabinAppPromoBanner({ showLearnMore = true, apk = nu
           </div>
           {!DICH_CABIN_PLAY_URL && <p className="mt-3 text-sm text-white/60">Sắp có trên Google Play.</p>}
         </div>
-        {/* Sóng âm trang trí */}
-        <div className="hidden items-center gap-2 self-end opacity-40 lg:flex" aria-hidden>
-          {[18, 34, 56, 28, 62, 40, 22, 48, 30, 14, 38].map((h, k) => (
-            <span key={k} className="w-2 rounded-full bg-gradient-to-b from-[#5fd6cf] to-accent" style={{ height: h }} />
-          ))}
+        {/* Ảnh chụp app thật, chạm mép dưới banner; ẩn trên màn hẹp để nút tải lên ngay */}
+        <div className="relative hidden w-[270px] shrink-0 self-stretch lg:block" aria-hidden>
+          <div className="absolute inset-x-0 -bottom-16 top-0 overflow-hidden rounded-t-[2rem] border-[7px] border-b-0 border-[#0C1B1A] shadow-[0_20px_60px_rgba(4,16,32,.45)]">
+            <img src="/img/dich-cabin-app-hoi-thoai.webp" alt="" width={540} height={960} loading="lazy" decoding="async" className="block h-auto w-full" />
+          </div>
         </div>
       </div>
     </section>

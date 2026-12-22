@@ -1,5 +1,3 @@
-import { useId } from 'react';
-
 // Thông tin dùng chung của app Android "Dịch Cabin": logo, link Google Play, danh sách tính năng.
 // Dùng ở banner trang chủ và trang giới thiệu /dich-cabin.
 
@@ -16,27 +14,16 @@ export const DICH_CABIN_FEATURES = [
   ['Chép lời file ghi âm', 'Chọn file ghi âm có sẵn, nhận lại văn bản và bản dịch.'],
 ];
 
-/** Logo Dịch Cabin: cùng hình với biểu tượng app (2 bong bóng thoại + sóng âm). */
+/** Logo Dịch Cabin "Tai nghe cabin": cùng hình với biểu tượng app. Xanh ngọc = bản dịch, giọt hổ phách = lời nói. */
 export function DichCabinLogo({ size = 64, className = '' }) {
-  // Logo hiện nhiều lần trên một trang (banner, thẻ hệ sinh thái): id gradient riêng cho mỗi bản.
-  const gradId = `dc-grad${useId().replace(/[^\w-]/g, '')}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 108 108" className={className} role="img" aria-label="Logo Dịch Cabin">
-      <defs>
-        <linearGradient id={gradId} x1="24" y1="37" x2="70" y2="85" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#2563EB" /><stop offset="1" stopColor="#14B8A6" />
-        </linearGradient>
-      </defs>
-      <rect width="108" height="108" rx="24" fill="#0B1220" />
-      <g transform="translate(54 54) scale(0.82) translate(-54 -54)">
-        <path d="M49,23 H75 A9,9 0 0 1 84,32 V66 L74,59 H49 A9,9 0 0 1 40,50 V32 A9,9 0 0 1 49,23 Z" fill="none" stroke="#60A5FA" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M34,37 H60 A10,10 0 0 1 70,47 V67 A10,10 0 0 1 60,77 H36 L24,85 V47 A10,10 0 0 1 34,37 Z" fill={`url(#${gradId})`} />
-        <path d="M37,52 V62 M47,46 V68 M57,50 V64" stroke="#fff" strokeWidth="6" strokeLinecap="round" fill="none" />
-      </g>
+    <svg width={size} height={size} viewBox="0 0 64 64" className={className} role="img" aria-label="Logo Dịch Cabin">
+      <rect width="64" height="64" rx="14.4" fill="#0C1B1A" />
+      <path fill="#7FE3CF" d="M14.84 34.34V28.1A14.04 14.04 0 0 1 28.88 14.06H35.12A14.04 14.04 0 0 1 49.16 28.1V34.34H43.7V28.1A8.58 8.58 0 0 0 35.12 19.52H28.88A8.58 8.58 0 0 0 20.3 28.1V34.34ZM16.4 32H17.18A4.68 4.68 0 0 1 21.86 36.68V45.26A4.68 4.68 0 0 1 17.18 49.94H16.4A4.68 4.68 0 0 1 11.72 45.26V36.68A4.68 4.68 0 0 1 16.4 32ZM46.82 32H47.6A4.68 4.68 0 0 1 52.28 36.68V45.26A4.68 4.68 0 0 1 47.6 49.94H46.82A4.68 4.68 0 0 1 42.14 45.26V36.68A4.68 4.68 0 0 1 46.82 32Z" />
+      <path fill="#FFB23E" d="M32 28.88A7.8 7.8 0 0 1 32 44.48H24.2V36.68A7.8 7.8 0 0 1 32 28.88Z" />
     </svg>
   );
 }
-
 /** Nút Google Play: chỉ hiện khi đã có link (chưa có thì không render, tránh nút giả không bấm được). */
 export function DichCabinPlayButton({ className = '' }) {
   const icon = (
@@ -44,7 +31,7 @@ export function DichCabinPlayButton({ className = '' }) {
   );
   if (!DICH_CABIN_PLAY_URL) return null;
   return (
-    <a href={DICH_CABIN_PLAY_URL} target="_blank" rel="noopener" className={`btn bg-white px-5 py-3 text-base text-[#0B1220] hover:bg-slate-100 ${className}`}>
+    <a href={DICH_CABIN_PLAY_URL} target="_blank" rel="noopener" className={`btn bg-white px-5 py-3 text-base text-[#0C1B1A] hover:bg-slate-100 ${className}`}>
       {icon}Tải trên Google Play
     </a>
   );
